@@ -18,6 +18,10 @@ The baseline is the published unified Compose milestone b9d41ed. Statuses apply 
 | P2 | Fresh developer setup and prior private evidence boundary. | Build and run a fresh checkout with no borrowed volumes. Document private frozen artifacts and prerequisites. | See readiness review |
 | P3 | Agent and developer onboarding lacked a root handover. | Add agent rules, entry-point commands, operational guide and checklist. Check links and commands. | Covered by this milestone |
 
+## SEC-01 Cycle 01 supported dependency updates (2026-12-03)
+
+An isolated candidate image (`stokora:sec01-cycle01`, `sha256:3c8649186b6a349ca45e31125e1f3ede14ddf6fc71e9a8f5fb290cd68f106e03`) qualified coherent Hadoop `3.4.1 → 3.4.3` (relocated Avro `1.11.4`), Bouncy Castle `bcprov-jdk18on` `1.80 → 1.87`, Netty `4.1.118.Final → 4.1.141.Final` (21 aligned JARs), and omission of unused `/opt/spark/examples` and `/opt/spark/jars/connect-repl` (retaining Gosu removal). Fresh Trivy 0.77.0 same-DB scans reduced findings from `10 CRITICAL / 195 HIGH` (`165590623166`) to **`4 CRITICAL / 156 HIGH`** (0 newly introduced CVEs). All 18 contracts, isolated 4-service TLS/SASL_SSL/mTLS/ACL, 28-row non-empty snapshot, pre/post-commit crash recovery, replay, expired-offset denial, Gold `6 → 4 → 6`, frozen STEP 07 parity (all 4 SHA-256 hashes), and 74/74 protected hashes passed. **SEC-01 remains PARTIAL, supply-chain assurance FAIL, and STEP 08 BLOCKED** due to upstream blockers (Derby `10.16.1.1` / Java 17, Bookworm `libxml2` and `libsqlite3-0`), Python 3.10 EOL, and remaining HIGH occurrences. Active `stokora-local` remains on `stokora:local` (`b135920112d9`). [Cycle 01 audit](SEC_01_CYCLE_01.md)
+
 ## Independent STEP 01–07 certification
 
 The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It distinguished the supported benchmark workflow from a separate PostgreSQL-to-forecast synthetic oracle. The Gold synthetic product allowlist and published forecast input scope remain explicit. [Certification and requirements evidence](STOKORA_STEPS_01_07_CERTIFICATION.md) · [STEP 08 prerequisites](../../docs/STEP_08_ENTRY_CONTRACT.md)
