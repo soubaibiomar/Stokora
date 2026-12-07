@@ -79,8 +79,10 @@ FROM postgres:16.16-trixie@sha256:e8a7960781a4aeb21928aa4565124f0e469bd27e0bcc43
 # r6: this base has no CA bundle, so the earlier HTTPS rewrite made every index fetch fail and apt-get update
 # only warned, leaving the r5 image unpatched. Debian's signed InRelease (archive keyring) is the integrity
 # control over HTTP; --error-on=any makes any fetch failure fail the build instead of upgrading nothing.
-RUN mv /etc/apt/sources.list.d/pgdg.list /tmp/pgdg.list \
-    && apt-get update --error-on=any && apt-get -y upgrade \
+# Cycle 03: apt-fail-closed.sh also refuses insecure apt configuration and fails if any update is left unapplied.
+RUN --mount=type=bind,source=infra/docker/apt-fail-closed.sh,target=/tmp/apt-fail-closed.sh \
+    mv /etc/apt/sources.list.d/pgdg.list /tmp/pgdg.list \
+    && sh /tmp/apt-fail-closed.sh \
     && apt-get purge -y --auto-remove gnupg gnupg-l10n gpg gpg-agent gpgconf gpgsm dirmngr \
     && rm -rf /var/lib/apt/lists/* && mv /tmp/pgdg.list /etc/apt/sources.list.d/pgdg.list
 COPY --from=postgres-python /usr/local/bin/python3.13 /usr/local/bin/python
@@ -99,10 +101,15 @@ COPY contracts/events/v1.schema.json /app/contracts/events/v1.schema.json
 RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora
 ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
 
-FROM alpine:3.24.2@sha256:d56c381f961d307a21b3ca004cf1e3910f106644aefb1f43e654c8a56c4fd395 AS kafka-java
-RUN apk upgrade --no-cache && apk add --no-cache bash ca-certificates libstdc++ python3 \
+# Cycle 03 (PERF-02): the broker runs on Temurin 17. An interleaved 6+6 cold/warm trial attributed ~4.2 s of the
+# +6.3 s cold-start regression to JDK 21 start-up cost across provisioning CLI JVMs (docs/evidence .../perf02).
+FROM eclipse-temurin:17-jre-alpine@sha256:2b4113ae80e31f103b284dd3bc3e008add670cf8555417b5b289fa1128f2f0a3 AS jre17
+
+FROM alpine:3.24.2@sha256:d56c381f961d307a21b3ca004cf1e3910f106644aefb1f43e654c8a56c4fd395 AS jvm-role-base
+# Cycle 03: HTTPS-only signed repositories; any index, signature or upgrade failure fails the build.
+RUN --mount=type=bind,source=infra/docker/apk-fail-closed.sh,target=/tmp/apk-fail-closed.sh \
+    sh /tmp/apk-fail-closed.sh bash ca-certificates libstdc++ python3 \
     && ln -s /usr/bin/python3 /usr/local/bin/python
-COPY --from=kafka-source /opt/java/openjdk /opt/java/openjdk
 ENV JAVA_HOME=/opt/java/openjdk PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1
 ENV PATH=/opt/java/openjdk/bin:/opt/kafka/bin:$PATH
 WORKDIR /app
@@ -110,13 +117,15 @@ COPY infra/docker/service.py infra/docker/stokora /app/infra/docker/
 RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora
 ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
 
-FROM kafka-java AS kafka-runtime
+FROM jvm-role-base AS kafka-runtime
+COPY --from=jre17 /opt/java/openjdk /opt/java/openjdk
 COPY --from=kafka-source /opt/kafka/bin /opt/kafka/bin
 COPY --from=kafka-source /opt/kafka/libs /opt/kafka/libs
 COPY --from=kafka-source /opt/kafka/config /opt/kafka/config
 RUN addgroup -g 1000 broker && adduser -D -H -u 1000 -G broker broker
 
-FROM kafka-java AS connect-runtime
+FROM jvm-role-base AS connect-runtime
+COPY --from=kafka-source /opt/java/openjdk /opt/java/openjdk
 COPY --from=kafka-source /opt/kafka/bin/connect-distributed.sh /opt/kafka/bin/kafka-run-class.sh /opt/kafka/bin/
 COPY --from=kafka-source /opt/kafka/libs /opt/kafka/libs
 COPY --from=kafka-source /opt/kafka/config /opt/kafka/config
@@ -145,8 +154,10 @@ ENV PATH=/opt/java/openjdk/bin:/opt/spark/bin:$PATH
 ENV PYTHONPATH=/app:/opt/gx:/opt/spark/python/lib/pyspark.zip:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
 # Signed Debian security updates are applied at build time. pip, ensurepip and their vendored packages are
 # build tooling only: dependencies are installed hash-pinned in the spark-python stage.
-RUN sed -i 's|http://deb.debian.org/|https://deb.debian.org/|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends procps \
+# Cycle 03: HTTPS transport (this base ships ca-certificates) plus signed InRelease; fail-closed as above.
+RUN --mount=type=bind,source=infra/docker/apt-fail-closed.sh,target=/tmp/apt-fail-closed.sh \
+    sed -i 's|http://deb.debian.org/|https://deb.debian.org/|g' /etc/apt/sources.list.d/debian.sources \
+    && sh /tmp/apt-fail-closed.sh procps \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/site-packages/pip \
        /usr/local/lib/python3.13/site-packages/pip-*.dist-info /usr/local/bin/pip /usr/local/bin/pip3* \

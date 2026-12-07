@@ -1,0 +1,79 @@
+{
+  "scanner": {
+    "image": "aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36",
+    "vulnerability_db_schema": 2,
+    "java_db_schema": 1,
+    "max_db_age_hours_at_scan": 72
+  },
+  "allowed_log_warnings": [
+    "Using severities from other vendors for some vulnerabilities",
+    "[cyclonedx] Unable to marshal SPDX licenses"
+  ],
+  "roles": {
+    "postgres": {
+      "os_family": "debian",
+      "result_types": [
+        "debian",
+        "python-pkg"
+      ],
+      "sbom_purl_types": [
+        "deb",
+        "pypi"
+      ],
+      "java_db_required": false,
+      "forbidden_result_types": [
+        "jar"
+      ]
+    },
+    "kafka": {
+      "os_family": "alpine",
+      "result_types": [
+        "alpine",
+        "jar"
+      ],
+      "sbom_purl_types": [
+        "apk",
+        "maven"
+      ],
+      "java_db_required": true,
+      "forbidden_result_types": []
+    },
+    "connect": {
+      "os_family": "alpine",
+      "result_types": [
+        "alpine",
+        "jar"
+      ],
+      "sbom_purl_types": [
+        "apk",
+        "maven"
+      ],
+      "java_db_required": true,
+      "forbidden_result_types": []
+    },
+    "spark": {
+      "os_family": "debian",
+      "result_types": [
+        "debian",
+        "jar",
+        "python-pkg"
+      ],
+      "sbom_purl_types": [
+        "deb",
+        "maven",
+        "pypi"
+      ],
+      "java_db_required": true,
+      "forbidden_result_types": []
+    }
+  },
+  "embedded_sbom": {
+    "warnings": [
+      "Third-party SBOM may lead to inaccurate vulnerability detection",
+      "Recommend using Trivy to generate SBOMs"
+    ],
+    "manual_review": {
+      "pkg:generic/openssl@4.0.3": "Statically linked in the cryptography 50.0.2 wheel (Spark role GX layer). Not matchable by Trivy. Manual review 2026-12-07 against OpenSSL advisories: CVE-2026-120665 (Moderate, ECH server-name check bypass, fixed in 4.0.4) applies; CVE-2026-120667 (Moderate) applicability unconfirmed; no CRITICAL/HIGH advisory open for 4.0.3. Re-review on every cryptography wheel change. docs/security/SCANNER_INTEGRITY.md"
+    }
+  }
+}

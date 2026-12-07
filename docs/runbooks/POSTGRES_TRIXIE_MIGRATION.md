@@ -36,6 +36,7 @@ amcheck reported no ordering violation under glibc 2.41 *before* the rebuild for
    ```
    Abort and roll back if any amcheck call raises an error.
 6. Restart PostgreSQL. Confirm that no `collation version mismatch` warning appears, the system identifier and slot match the baseline, and amcheck passes again. Drop `amcheck` if the owner does not want the extension to remain.
+6a. Before starting any other role on Cycle 02+ images, rotate the legacy demonstration CA with the [TLS CA rotation runbook](TLS_CA_ROTATION.md) on the same stopped stack and the same backup set (CPython 3.13 rejects the legacy CA). Rehearsed together with this procedure in SEC-01 Cycle 03.
 7. Start the remaining services. Verify health, the Connect task state, the Kafka cluster ID, and that a new synthetic change reaches Bronze exactly once.
 
 ## Rollback
@@ -46,5 +47,5 @@ amcheck reported no ordering violation under glibc 2.41 *before* the rebuild for
 
 ## Not covered
 
-* The legacy canonical credentials use a CA without the Key Usage extension. That CA rotation is a separate, still-unrehearsed change (see the Cycle 02 audit).
+* The legacy canonical credentials use a CA without the Key Usage extension. Rotate it with the [TLS CA rotation runbook](TLS_CA_ROTATION.md) (rehearsed on copies in SEC-01 Cycle 03; canonical rotation still needs owner authorization).
 * Real M5 data, other locales and ICU collations were not exercised.

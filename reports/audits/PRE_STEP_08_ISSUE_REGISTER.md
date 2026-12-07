@@ -39,6 +39,37 @@ The release set comprises PostgreSQL 16.16 Trixie r6, Kafka r3, Connect r3 and S
 
 SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** and STEP 08 **BLOCKED**.
 
+## SEC-01 Cycle 03 performance remediation and adoption preparation (2026-12-07)
+
+Candidate set `sec01-cycle03-c1`, uncommitted on `claude/sec01-cycle03`:
+* PostgreSQL `493af144…`
+* Kafka `8b3601a6…` (Temurin 17 JRE)
+* Connect `52fe12a1…`
+* Spark `ffb9ab66…`
+
+Results under the same 2026-12-07 database:
+* The scan is unchanged at **1 CRITICAL / 130 HIGH / 34 distinct**, identical to the Cycle 02 CVE set.
+* The full suite and frozen parity pass, with all 4 SHA-256 values identical. Protected hashes 74/0.
+* Canonical `stokora-local` is untouched.
+
+[Cycle 03 audit](SEC_01_CYCLE_03.md) · [findings](SEC_01_CYCLE_03_FINDINGS.csv) · [performance baseline](../performance/SEC_01_CYCLE_03_BASELINE.md)
+
+| Priority | Issue | Cycle 03 result | State |
+| --- | --- | --- | --- |
+| P0 | libxml2 CVE-2026-6653 in PostgreSQL | Still no Debian fix; fail-closed build guarantees pickup on rebuild | OPEN, upstream |
+| P0 | Debian Trixie HIGH without vendor fixes (+4 util-linux IDs vs Cycle 01, `<no-dsa>`) | Unchanged | OPEN, upstream |
+| P1 | 25 shaded HIGH occurrences (Hadoop 3.4.3, Parquet 1.15.2, Spark 4.0.5) | Spark 4.1.2/4.2.1/4.3.0 and Hadoop 3.5.0 assessed: functional probe 8/8, but no release clears them (4.1.2 adds a CRITICAL) | BLOCKED upstream; recheck triggers recorded |
+| P1 | Legacy CA lacks Key Usage | `rotate_tls.py`, rehearsed on copies with collation migration and rollback, 45/45 | PASS on copies; canonical BLOCKED on owner |
+| P1 | Canonical adoption of the role-specific set | Runbooks updated and rehearsed | BLOCKED on owner |
+| P1 | PERF-01 CDC latency | No JDK effect (p = 0.296); Debezium 500 ms poll cycle, confirmed causally | CLOSED (explained); latency budget is an owner decision |
+| P2 | PERF-02 Kafka cold start | JDK 21 CLI start-up cost confirmed; Kafka moved to JDK 17: 44.4 s vs 43.9 s (Cycle 01) | FIXED; +2.0 s residual OPEN (p = 0.115) |
+| P2 | PERF-03 Connect `memory.peak` 617 MiB vs 437–449 MiB (n = 1) | New | OPEN: repeat with `memory.stat` |
+| P2 | Spark stage lacks `--error-on=any`; manual analyser check | Fail-closed apt/apk helpers in all package stages (15/15 negative tests); verifier automated, including embedded SBOMs (22/22) | CLOSED |
+| P2 | Embedded `pkg:generic/openssl@4.0.3` in the `cryptography` wheel | Manual review: Moderate only, fixed in 4.0.4 | Tracked; re-review on wheel change |
+| P2 | Network partition, sustained backpressure, retry storms | Not exercised | NOT TESTED |
+
+SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** and STEP 08 **BLOCKED**.
+
 ## Independent STEP 01–07 certification
 
 The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It distinguished the supported benchmark workflow from a separate PostgreSQL-to-forecast synthetic oracle. The Gold synthetic product allowlist and published forecast input scope remain explicit. [Certification and requirements evidence](STOKORA_STEPS_01_07_CERTIFICATION.md) · [STEP 08 prerequisites](../../docs/STEP_08_ENTRY_CONTRACT.md)
