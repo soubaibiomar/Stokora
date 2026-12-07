@@ -22,6 +22,23 @@ The baseline is the published unified Compose milestone b9d41ed. Statuses apply 
 
 An isolated candidate image (`stokora:sec01-cycle01`, `sha256:3c8649186b6a349ca45e31125e1f3ede14ddf6fc71e9a8f5fb290cd68f106e03`) qualified coherent Hadoop `3.4.1 → 3.4.3` (relocated Avro `1.11.4`), Bouncy Castle `bcprov-jdk18on` `1.80 → 1.87`, Netty `4.1.118.Final → 4.1.141.Final` (21 aligned JARs), and omission of unused `/opt/spark/examples` and `/opt/spark/jars/connect-repl` (retaining Gosu removal). Fresh Trivy 0.77.0 same-DB scans reduced findings from `10 CRITICAL / 195 HIGH` (`165590623166`) to **`4 CRITICAL / 156 HIGH`** (0 newly introduced CVEs). All 18 contracts, isolated 4-service TLS/SASL_SSL/mTLS/ACL, 28-row non-empty snapshot, pre/post-commit crash recovery, replay, expired-offset denial, Gold `6 → 4 → 6`, frozen STEP 07 parity (all 4 SHA-256 hashes), and 74/74 protected hashes passed. **SEC-01 remains PARTIAL, supply-chain assurance FAIL, and STEP 08 BLOCKED** due to upstream blockers (Derby `10.16.1.1` / Java 17, Bookworm `libxml2` and `libsqlite3-0`), Python 3.10 EOL, and remaining HIGH occurrences. Active `stokora-local` remains on `stokora:local` (`b135920112d9`). [Cycle 01 audit](SEC_01_CYCLE_01.md)
 
+## SEC-01 Cycle 02 role-specific qualification (2026-12-07)
+
+The release set comprises PostgreSQL 16.16 Trixie r6, Kafka r3, Connect r3 and Spark r6 (CPython 3.13.18, in-memory catalog). Under the 2026-12-07 Trivy 0.77.0 database it scans at **1 CRITICAL / 130 HIGH across 34 distinct IDs**. The Cycle 01 image scans at 4 / 147 / 66 under the same database. Derby, SQLite CVE-2025-7458 and the MiniZip row are gone from every release image. The full functional, security, crash, replay, retention and frozen-parity suite passes on the exact images, and the upgrade from copied state is rehearsed. [Cycle 02 audit](SEC_01_CYCLE_02.md) · [per-finding inventory](SEC_01_CYCLE_02_FINDINGS.csv) · [performance baseline](../performance/SEC_01_CYCLE_02_BASELINE.md)
+
+| Priority | Issue and evidence | Fix and acceptance method | State |
+|---|---|---|---|
+| P0 | Debian libxml2 CVE-2026-6653 in PostgreSQL (`2.12.7+dfsg+really2.9.14-2.1+deb13u3`, linked by `postgres`), no Debian fix | Rebuild once Debian ships a fix (the build now fails on index fetch errors); rescan; rerun the suite | OPEN, upstream |
+| P0 | 106 HIGH occurrences in Debian Trixie base packages without vendor fixes (util-linux, ncurses, systemd libraries, libacl, perl-base, SQLite, libxml2) | Track the Debian tracker; rebuild and rescan when fixes are published | OPEN, upstream |
+| P1 | 25 HIGH occurrences shaded inside Hadoop 3.4.3, Parquet 1.15.2 and Spark 4.0.5 JARs | Dedicated cycle: Spark 4.1+ with matching Delta, Hadoop 3.5 and Parquet 1.16+, with full frozen-parity requalification | PLANNED |
+| P1 | The canonical legacy CA lacks Key Usage; Python 3.13 rejects it | Rehearse CA rotation on copied canonical state, preserving IDs, slot and offsets; owner approval before adoption | NOT RUN |
+| P1 | Adoption of the release set on canonical `stokora-local` | [Collation runbook](../../docs/runbooks/POSTGRES_TRIXIE_MIGRATION.md) plus CA rotation, with a verified backup; owner decision | BLOCKED on owner |
+| P1 | PERF-01: CDC median latency up ~130–245 ms in the Debezium → Kafka producer segment | Isolate Connect JDK 17 vs 21, then producer and poll settings; fix or owner-accepted justification | OPEN |
+| P2 | PERF-02: Kafka cold start +6 s (single-sample baseline) | Repeat the baseline ×3; profile JVM start under the 1 CPU limit | OPEN |
+| P2 | Spark stage lacks `--error-on=any`; analyser-type scan check is manual | Apply at the next Spark rebuild; automate the scan check | PLANNED |
+
+SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** and STEP 08 **BLOCKED**.
+
 ## Independent STEP 01–07 certification
 
 The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It distinguished the supported benchmark workflow from a separate PostgreSQL-to-forecast synthetic oracle. The Gold synthetic product allowlist and published forecast input scope remain explicit. [Certification and requirements evidence](STOKORA_STEPS_01_07_CERTIFICATION.md) · [STEP 08 prerequisites](../../docs/STEP_08_ENTRY_CONTRACT.md)

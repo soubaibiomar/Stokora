@@ -4,6 +4,8 @@
 
 STOKORA is an academic retail demand forecasting prototype. It reconciles batch sales and operational changes, then forecasts daily demand by tenant, store and product. The supported profile is local, CPU-only and synthetic. The implemented pipeline ends at statistical baselines. MLlib training, MLflow experiments, purchase decisions, approvals, public application APIs, dashboards and production operations are future work.
 
+Continue development through STEP 12 under the project owner's supervision. There is no developer handover. The owner-designated implementation agent from SEC-01 Cycle 02 onward is Claude Opus. Earlier Cycle 02 preparation by another agent is retained as reviewed input, not as acceptance evidence. Resolve SEC-01 before STEP 08.
+
 ## B. Architecture
 
 The fixture generator writes PostgreSQL sales. Debezium reads the logical slot and publishes Kafka records. Spark Structured Streaming binds the broker and topic identities, records durable receipts and merges unique mutations into Delta Bronze. Separately, the CSV importer atomically records batch rows, load markers and quarantine. Silver reconciles accepted data and tenant scope. Gold materializes validated daily aggregates and quality outcomes. Feature engineering and baselines consume approved Gold snapshots with chronological partitions. Read the [architecture contract](docs/architecture-contract.md), [CDC design](docs/cdc-streaming.md), [Lambda design](docs/lambda.md) and [feature dictionary](docs/ml/feature_dictionary.md).
@@ -41,7 +43,7 @@ Build on first setup or after an approved dependency change. Read the [handover]
 
 ## E. Repository navigation
 
-- infra/compose/local.yml is the canonical stack. infra/docker/Dockerfile pins the shared image and service.py dispatches services and synthetic jobs. Other Compose profiles are historical or specialized.
+- infra/compose/local.yml defines four role-specific build targets in infra/docker/Dockerfile. service.py dispatches services and synthetic jobs. The Cycle 02 images require approval before adoption in the existing stack. Other Compose profiles are historical or specialized.
 - scripts/stokora.ps1 wraps the canonical commands. scripts/verify_local_compose.ps1 deliberately stops and starts the stack to verify lifecycle and persistence.
 - pipelines/generators, adapters, batch, streaming, storage, silver, gold, quality, features and ml contain the processing stages in dependency order.
 - contracts/ holds the event contracts. tests/data has the 18 contract tests and explicitly synthetic CSVs. tests/integration and tests/ml hold storage, CDC and forecasting checks.
@@ -52,13 +54,26 @@ Build on first setup or after an approved dependency change. Read the [handover]
 
 Read this file and the relevant design and issue documents. Inspect Git status and scope the task. Plan the smallest change that preserves established contracts, reuse existing entry points, then run targeted and relevant integration tests. Check security and data integrity, update documentation, record observed results and stop at approval boundaries. Keep historical evidence immutable.
 
+Apply the [performance, scalability, reliability and resilience standard](docs/standards/PERFORMANCE_RELIABILITY_STANDARD.md) to every change and record measured results in the [acceptance matrix](docs/standards/PERFORMANCE_ACCEPTANCE_MATRIX.md). Functional, security, measured-performance and reliability gates are separate. Never invent targets or measurements, compare like for like, and report percentiles only when the sample size supports them. Add no Redis, Kubernetes, extra database or service without a measured need.
+
+**Future frontend milestone (not authorized yet).** When the owner authorizes frontend work:
+- Follow the five owner-provided inventory and SaaS dashboard design references, and preserve the approved STOKORA logo and brand.
+- Build a premium, minimalist, responsive interface. Avoid generic, overcrowded dashboards and decorative fake KPIs.
+- Prepare desktop and mobile previews for owner approval before building.
+- Integrate GSAP for purposeful animation, transitions and micro-interactions. Honour `prefers-reduced-motion` with an accessible reduced or static alternative.
+- Prevent layout thrashing, excessive re-rendering and animation jank: animate `transform` and `opacity`, batch DOM reads and writes, and clean up timelines.
+- Measure Core Web Vitals (LCP, INP, CLS) and interaction performance on desktop and mobile profiles.
+- Do not build the frontend during a security cycle.
+
 ## G. Git policy
 
-Use codex/ branches for agent work unless the owner says otherwise. Keep commits focused on a reviewable milestone. Preserve other contributors’ changes and published ancestry. Preparation, local commits, merges and publication are distinct actions. Obtain authorization before committing or publishing. Avoid force-push, resets, unauthorized merges, remote changes and historical re-dating. Exclude credentials, private keys, environment files, real datasets, volumes, checkpoints, databases and private test evidence.
+Use claude/ branches for Claude Opus work and keep earlier codex/ and gemini/ branches intact, unless the owner says otherwise. Keep commits focused on a reviewable milestone. Preserve other contributors’ changes and published ancestry. Preparation, local commits, merges and publication are distinct actions. Obtain authorization before committing or publishing. Avoid force-push, resets, unauthorized merges, remote changes and historical re-dating. Exclude credentials, private keys, environment files, real datasets, volumes, checkpoints, databases and private test evidence.
 
 ## H. Security policy
 
 Retain TLS, SASL_SSL and scoped ACLs. Keep service ports private, validate input, enforce tenant constraints and preserve least privilege. Use Gitleaks for source and applicable history. Inventory and scan exact runtime digests and preserve SBOM evidence. The active deployed image (`stokora:local`, `sha256:b135920112d909624c3a4370213afa1c68ba6351ef4a347196ba641f4c638e93`) carries 11 critical and 225 high retained scanner occurrences. The isolated Cycle 01 candidate (`stokora:sec01-cycle01`, `sha256:3c8649186b6a349ca45e31125e1f3ede14ddf6fc71e9a8f5fb290cd68f106e03`, CycloneDX SBOM `sha256:a5710b2dd07f66ce8fde4c43a7951a5f95fbb0edbed425a897f11c8d890039f2`) upgrades Hadoop `3.4.3` (Avro `1.11.4`), Bouncy Castle `bcprov-jdk18on 1.87`, Netty `4.1.141.Final` (21 aligned JARs), omits unused `/opt/spark/examples` and `/opt/spark/jars/connect-repl`, retains Gosu removal, and scans at **4 critical and 156 high** (Trivy 0.77.0, DB 2026-12-03, 0 new CVEs). Remaining critical blockers are Derby `10.16.1.1` (Java 17 vs Java 21), Debian Bookworm `libxml2` (`CVE-2026-6653`), `libsqlite3-0` (`CVE-2025-7458`), and bounded non-applicable Bookworm `zlib1g` (`CVE-2023-45853`), plus Python 3.10 EOL and 156 high occurrences. SEC-01 remains **PARTIAL**, supply-chain threshold **FAIL**, and STEP 08 **BLOCKED**. See [SEC-01 Cycle 01 audit](reports/audits/SEC_01_CYCLE_01.md). Treat a fix as verified only after supported update, scan and relevant regression (18 contracts, 4-service TLS/SASL_SSL/mTLS/ACL, 28-row non-empty snapshot, pre/post-commit crashes, replay, retention denial, Gold `6 → 4 → 6`, frozen 4-hash parity, and 74 protected hashes). Waivers, scanner suppression, image promotion and production deployment require formal policy and owner decisions. An agent may never grant an exception on its own.
+
+Cycle 02 splits the runtime into four role images in one Compose project: PostgreSQL 16.16 on Debian Trixie (r6), Kafka 4.3.2 and Connect/Debezium 3.7.1 (r3), and Spark 4.0.5 on CPython 3.13.18 Trixie with the in-memory catalog (r6). Derby, the Hive/Thrift/ZooKeeper/JLine stack, pip and GnuPG are absent from the runtimes. Under the 2026-12-07 Trivy 0.77.0 database the stack has **1 critical and 130 high** occurrences across **34 distinct IDs** (PostgreSQL 1/58, Kafka 0/0, Connect 0/0, Spark 0/72); the single Cycle 01 image scans 4/147 with 66 distinct IDs under the same database. The remaining critical is Debian libxml2 `CVE-2026-6653` (linked by `postgres`, no Debian fix). The remaining highs have no vendor fix or are shaded inside Hadoop, Parquet and Spark JARs ([per-finding inventory](reports/audits/SEC_01_CYCLE_02_FINDINGS.csv)). An existing Bookworm PostgreSQL cluster must follow the [collation migration runbook](docs/runbooks/POSTGRES_TRIXIE_MIGRATION.md). The canonical containers stay stopped on the older shared image; adoption, the legacy-CA rotation and any image promotion are owner decisions. Image builds must fail when package indexes cannot be fetched (`apt-get update --error-on=any`). See the [Cycle 02 audit](reports/audits/SEC_01_CYCLE_02.md).
 
 ## I. Data governance
 

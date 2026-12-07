@@ -1,6 +1,5 @@
 name: stokora-local
 x-runtime: &runtime
-  image: stokora:local
   init: true
   platform: linux/amd64
   restart: "on-failure:2"
@@ -29,9 +28,11 @@ services:
   postgres:
     <<: *runtime
     container_name: stokora-postgres
+    image: stokora-postgres:${STOKORA_IMAGE_TAG:-local}
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile
+      target: postgres-runtime
     command: [postgres]
     environment: {STOKORA_SERVICE: postgres}
     volumes:
@@ -45,6 +46,11 @@ services:
   kafka:
     <<: *runtime
     container_name: stokora-kafka
+    image: stokora-kafka:${STOKORA_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      target: kafka-runtime
     command: [kafka]
     environment: {STOKORA_SERVICE: kafka}
     depends_on:
@@ -58,6 +64,11 @@ services:
   connect:
     <<: *runtime
     container_name: stokora-connect
+    image: stokora-connect:${STOKORA_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      target: connect-runtime
     command: [connect]
     environment: {STOKORA_SERVICE: connect}
     depends_on:
@@ -71,6 +82,11 @@ services:
   spark:
     <<: *runtime
     container_name: stokora-spark
+    image: stokora-spark:${STOKORA_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+      target: spark-runtime
     command: [spark]
     environment: {STOKORA_SERVICE: spark}
     depends_on:

@@ -1,4 +1,4 @@
-"""Single-host synthetic runtime. Compose service startup and synthetic job dispatcher."""
+"""Role-specific synthetic runtime startup and job dispatcher."""
 import argparse
 import grp
 import fcntl
@@ -67,7 +67,9 @@ def provision():
             ca = Path(scratch) / "ca.key"
             public = ROOT / "trust/ca.pem"
             run("openssl","req","-x509","-newkey","rsa:3072","-nodes","-days","90","-subj","/CN=stokora-demo-ca",
-                "-addext","basicConstraints=critical,CA:TRUE","-keyout",ca,"-out",public)
+                "-addext","basicConstraints=critical,CA:TRUE",
+                "-addext","keyUsage=critical,keyCertSign,cRLSign",
+                "-addext","subjectKeyIdentifier=hash","-keyout",ca,"-out",public)
             public.chmod(0o444)
             for directory, name, user in (("pg","postgres","postgres"),("broker","kafka","broker"),
                                          ("connector","localhost","connector"),("connector","operator","root")):
@@ -76,8 +78,13 @@ def provision():
                 key, cert = folder / (stem + ".key"), folder / (stem + ".crt")
                 csr=Path(scratch)/"leaf.csr"
                 ext=Path(scratch)/"usage"
-                ext.write_text("extendedKeyUsage=clientAuth\n" if name=="operator" else
-                               f"extendedKeyUsage=serverAuth\nsubjectAltName=DNS:{name}\n")
+                ext.write_text(
+                    "basicConstraints=critical,CA:FALSE\n"
+                    "keyUsage=critical,digitalSignature,keyEncipherment\n"
+                    "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n"
+                    + ("extendedKeyUsage=clientAuth\n" if name=="operator" else
+                       f"extendedKeyUsage=serverAuth\nsubjectAltName=DNS:{name}\n")
+                )
                 run("openssl","req","-new","-newkey","rsa:2048","-nodes","-subj","/CN="+name,
                     "-keyout",key,"-out",csr)
                 run("openssl","x509","-req","-in",csr,"-CA",public,"-CAkey",ca,"-CAserial",Path(scratch)/"serial",
@@ -132,23 +139,12 @@ log.dirs=/var/lib/stokora-kafka/log
             worker+="".join(prefix+line+"\n" for line in properties("stokora_connect",connector).splitlines())
         worker+=f"listeners.https.ssl.client.auth=required\nlisteners.https.ssl.keystore.type=PEM\nlisteners.https.ssl.keystore.location={ROOT}/connector/server.pem\nlisteners.https.ssl.truststore.type=PEM\nlisteners.https.ssl.truststore.location={ROOT}/trust/ca.pem\n"
         write(ROOT/"connector/worker.properties",worker,"connector")
-        # Jetty's HTTPS listener uses JVM KeyStore formats; Kafka clients separately use PEM.
+        # Create the persistent listener identity. Connect imports the public CA at startup.
         folder=ROOT/"connector"
         if not (folder/"rest.p12").exists():
             write(folder/"rest.pass",secrets.token_hex(32),"connector")
             run("openssl","pkcs12","-export","-inkey",folder/"tls.key","-in",folder/"tls.crt",
                 "-out",folder/"rest.p12","-passout","file:"+str(folder/"rest.pass"),user="connector")
-        if not (folder/"trust.p12").exists():
-            run("keytool","-importcert","-noprompt","-alias","ca","-file",ROOT/"trust/ca.pem",
-                "-storetype","PKCS12","-keystore",folder/"trust.p12","-storepass:file",folder/"rest.pass",user="connector")
-        password=(folder/"rest.pass").read_text()
-        lines=[x for x in (folder/"worker.properties").read_text().splitlines() if not x.startswith("listeners.https.")]
-        lines.extend(("listeners.https.ssl.client.auth=required","listeners.https.ssl.keystore.type=PKCS12",
-                      "listeners.https.ssl.keystore.location="+str(folder/"rest.p12"),
-                      "listeners.https.ssl.keystore.password="+password,"listeners.https.ssl.key.password="+password,
-                      "listeners.https.ssl.truststore.type=PKCS12","listeners.https.ssl.truststore.location="+str(folder/"trust.p12"),
-                      "listeners.https.ssl.truststore.password="+password))
-        write(folder/"worker.properties","\n".join(lines)+"\n","connector")
         run("initdb","-D",ROOT/"pg/db","--auth-local=peer","--auth-host=scram-sha-256","--locale=en_US.utf8",user="postgres")
         write(ROOT/"pg/db/pg_hba.conf","local all all peer\nhostnossl all all all reject\nhostssl all stokora_cdc all scram-sha-256\nhostssl replication stokora_cdc all scram-sha-256\n","postgres")
         marker.write_text("compose-1\n")
@@ -238,7 +234,34 @@ def boot_kafka():
         (Path("/var/lib/stokora-kafka/topics-ready")).touch()
 
 def boot_connect():
-    launch("connect",["connect-distributed.sh",ROOT/"connector/worker.properties"],"connector",dict(ENV,LOG_DIR="/tmp/connect-logs"))
+    folder = ROOT / "connector"
+    runtime = Path("/run/stokora-connect")
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    own(runtime, "connector", 0o700)
+    truststore = runtime / "trust.p12"
+    truststore.unlink(missing_ok=True)
+    run("keytool", "-importcert", "-noprompt", "-alias", "ca", "-file", ROOT / "trust/ca.pem",
+        "-storetype", "PKCS12", "-keystore", truststore, "-storepass:file", folder / "rest.pass",
+        user="connector")
+    own(truststore, "connector", 0o600)
+    # Preserve identity and broker settings from either format of the read-only credential volume.
+    password = (folder / "rest.pass").read_text().strip()
+    lines = [line for line in (folder / "worker.properties").read_text().splitlines()
+             if not line.startswith("listeners.https.")]
+    lines.extend((
+        "listeners.https.ssl.client.auth=required",
+        "listeners.https.ssl.keystore.type=PKCS12",
+        f"listeners.https.ssl.keystore.location={folder / 'rest.p12'}",
+        f"listeners.https.ssl.keystore.password={password}",
+        f"listeners.https.ssl.key.password={password}",
+        "listeners.https.ssl.truststore.type=PKCS12",
+        f"listeners.https.ssl.truststore.location={truststore}",
+        f"listeners.https.ssl.truststore.password={password}",
+    ))
+    config_path = runtime / "worker.properties"
+    # This parent is connector-only. The child starts after the complete file is in place.
+    write(config_path, "\n".join(lines) + "\n", "connector")
+    launch("connect",[ "connect-distributed.sh", config_path],"connector",dict(ENV,LOG_DIR="/tmp/connect-logs"))
     until(lambda:isinstance(rest("connectors"),list))
     config=json.loads((APP/"infra/kafka/connectors/sales.json").read_text().replace("/run/secrets/connect_database",str(ROOT/"connector/database")))
     config.update({"database.sslmode":"verify-full","database.sslrootcert":str(ROOT/"trust/ca.pem")})

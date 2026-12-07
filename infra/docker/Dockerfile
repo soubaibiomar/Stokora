@@ -1,20 +1,45 @@
-FROM python:3.10-slim-bookworm@sha256:5be5aaecb962a41567bc8041f1e9e3432cb085b037fe057f9a562630b2e4b370 AS python
+FROM python:3.13.18-slim-trixie@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d AS spark-python
 COPY infra/docker/spark-gx.lock /tmp/gx.lock
 RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes --target=/opt/gx -r /tmp/gx.lock
 
-FROM apache/kafka:4.3.2@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7 AS broker
-FROM spark:4.0.5-python3@sha256:95949da1491f7fcec98169c1d4039648aa73330bcd73a9628f7b2e6dc66ffab0 AS spark
-FROM postgres:16.16-bookworm@sha256:a49f7438ba03589f9b1ca062f2da82e899b48ea1dc50d2449fa09a70be83ebca
-COPY --from=python /usr/local/ /usr/local/
-COPY --from=python /opt/gx /opt/gx
-COPY --from=spark /opt/java/openjdk /opt/java/openjdk
-COPY --from=spark /opt/spark /opt/spark
-# SEC-01 Cycle 01: coherent supported Spark runtime dependency updates and qualified omissions of unused optional Spark tooling.
+FROM apache/kafka:4.3.2@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7 AS kafka-source
+FROM spark:4.0.5-python3@sha256:95949da1491f7fcec98169c1d4039648aa73330bcd73a9628f7b2e6dc66ffab0 AS spark-bundle
+# The local catalog is in-memory. Embedded Hive/Derby metastore is outside the tested local profile.
 RUN rm -rf /opt/spark/examples /opt/spark/jars/connect-repl \
     /opt/spark/jars/hadoop-client-api-3.4.1.jar \
     /opt/spark/jars/hadoop-client-runtime-3.4.1.jar \
+    /opt/spark/jars/derby*-10.16.1.1.jar \
     /opt/spark/jars/bcprov-jdk18on-1.80.jar \
     /opt/spark/jars/netty-*-4.1.118.Final*.jar
+# SEC-01 Cycle 02 (r5): remove the embedded Hive metastore, Thrift server, ZooKeeper recovery and Scala REPL
+# console stack. STOKORA uses the in-memory catalog in local mode and never starts spark-shell, a Thrift
+# server or standalone-master recovery. hive-storage-api is retained because Spark's ORC source links it.
+# Plain rm (no -f) fails the build if an expected upstream JAR name drifts.
+RUN cd /opt/spark/jars && rm \
+    hive-beeline-2.3.10.jar hive-cli-2.3.10.jar hive-common-2.3.10.jar hive-exec-2.3.10-core.jar \
+    hive-jdbc-2.3.10.jar hive-metastore-2.3.10.jar hive-serde-2.3.10.jar hive-service-rpc-4.0.0.jar \
+    hive-shims-0.23-2.3.10.jar hive-shims-2.3.10.jar hive-shims-common-2.3.10.jar hive-shims-scheduler-2.3.10.jar \
+    spark-hive_2.13-4.0.5.jar spark-hive-thriftserver_2.13-4.0.5.jar libthrift-0.16.0.jar \
+    datanucleus-api-jdo-4.2.4.jar datanucleus-core-4.1.17.jar datanucleus-rdbms-4.1.19.jar \
+    zookeeper-3.9.3.jar zookeeper-jute-3.9.3.jar \
+    curator-client-5.7.1.jar curator-framework-5.7.1.jar curator-recipes-5.7.1.jar \
+    jline-2.14.6.jar jline-3.27.1-jdk8.jar \
+    jackson-annotations-2.18.6.jar jackson-core-2.18.6.jar jackson-databind-2.18.6.jar \
+    jackson-dataformat-yaml-2.18.6.jar jackson-datatype-jsr310-2.18.6.jar jackson-module-scala_2.13-2.18.6.jar \
+    snappy-java-1.1.10.7.jar guava-33.4.0-jre.jar lz4-java-1.8.0.jar
+# Same-minor patch updates. Jackson stays a single aligned 2.18 family; snappy-java stays on the 1.1.10 line.
+# r6: Guava 33.7.2-jre (CVE-2026-102554, same failureaccess 1.0.2 contract). lz4-java moves to the maintained
+# fork (org.lz4 1.8.1 is a relocation POM to at.yawk.lz4), same net.jpountz API, byte-identical to the
+# lz4-java-1.11.4.jar that Kafka 4.3.2 already ships in this stack (CVE-2025-12183, CVE-2025-66566, CVE-2026-106449..106453).
+ADD --chmod=0444 --checksum=sha256:b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c https://repo.maven.apache.org/maven2/com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar /opt/spark/jars/guava-33.7.2-jre.jar
+ADD --chmod=0444 --checksum=sha256:58c8e0b813960d2a248e050c353baea73139b48a2ffc55382d42c69707e17325 https://repo.maven.apache.org/maven2/at/yawk/lz4/lz4-java/1.11.4/lz4-java-1.11.4.jar /opt/spark/jars/lz4-java-1.11.4.jar
+ADD --chmod=0444 --checksum=sha256:143b94dd8caa3d5eb4417672f7d00472cec33626cbcb0fd35f0616de0dbccabf https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.18.12/jackson-annotations-2.18.12.jar /opt/spark/jars/jackson-annotations-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:367afb4be3efa8a1636200b5faefb67d7d0a1b730f64ec55a971229cb673bc23 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.18.12/jackson-core-2.18.12.jar /opt/spark/jars/jackson-core-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:02b62d64819bc1dbad7f1195c805f950ab3dceef1a479d0e9c55d99b7a04c255 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.18.12/jackson-databind-2.18.12.jar /opt/spark/jars/jackson-databind-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:a9ac98af0e0a3e3f2e9491abb8b55a1b431415397ce4e5e215622755a4506871 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.18.12/jackson-dataformat-yaml-2.18.12.jar /opt/spark/jars/jackson-dataformat-yaml-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:bfea00e5943be62b8d126fa679fb607f3ae2c0e0c6495477c866a715bb54a04e https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.18.12/jackson-datatype-jsr310-2.18.12.jar /opt/spark/jars/jackson-datatype-jsr310-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:a3b8577602c1f547367d9efabd7077ad776b0a53568dd4b639460bb518941714 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/module/jackson-module-scala_2.13/2.18.12/jackson-module-scala_2.13-2.18.12.jar /opt/spark/jars/jackson-module-scala_2.13-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:1c03ce77b3f2e926c25a952612e372404d80bc88c6c8052bede964804fabd732 https://repo.maven.apache.org/maven2/org/xerial/snappy/snappy-java/1.1.10.12/snappy-java-1.1.10.12.jar /opt/spark/jars/snappy-java-1.1.10.12.jar
 ADD --chmod=0444 --checksum=sha256:6443332781f26a7199009d9517cd1eb013fbf54ca1c9759a2a9e487542b1d52a https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-api/3.4.3/hadoop-client-api-3.4.3.jar /opt/spark/jars/hadoop-client-api-3.4.3.jar
 ADD --chmod=0444 --checksum=sha256:bd20267b0555766ae84697dd888f074ca326d8e2ec3c0008928a6ac2966c67de https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-runtime/3.4.3/hadoop-client-runtime-3.4.3.jar /opt/spark/jars/hadoop-client-runtime-3.4.3.jar
 ADD --chmod=0444 --checksum=sha256:12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar /opt/spark/jars/bcprov-jdk18on-1.87.jar
@@ -39,22 +64,101 @@ ADD --chmod=0444 --checksum=sha256:ee3dfdb248bafb6d3bae8920df29fa84337dfb4d6bf03
 ADD --chmod=0444 --checksum=sha256:3d659deb5c154c82a6aeef6002ed080b6105cbaf3c4c931d3f532fab350bf799 https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-kqueue/4.1.141.Final/netty-transport-native-kqueue-4.1.141.Final-osx-x86_64.jar /opt/spark/jars/netty-transport-native-kqueue-4.1.141.Final-osx-x86_64.jar
 ADD --chmod=0444 --checksum=sha256:38e5927f5d24185ae604593ea4f4090cfe0fe76733b14f9adf1afb2b6110ef41 https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-kqueue/4.1.141.Final/netty-transport-native-kqueue-4.1.141.Final-osx-aarch_64.jar /opt/spark/jars/netty-transport-native-kqueue-4.1.141.Final-osx-aarch_64.jar
 ADD --chmod=0444 --checksum=sha256:eb0c6fd8134ab04d4abfe9aced91ded318473322ffcefe415b76680c4e8bee02 https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.1.141.Final/netty-transport-native-unix-common-4.1.141.Final.jar /opt/spark/jars/netty-transport-native-unix-common-4.1.141.Final.jar
-COPY --from=broker /opt/kafka /opt/kafka
+
+FROM python:3.13.18-slim-trixie@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d AS postgres-python
+COPY infra/docker/spark-gx.lock /tmp/gx.lock
+RUN grep -E '^(attrs|jsonschema|jsonschema_specifications|referencing|rpds_py|typing_extensions)==' /tmp/gx.lock > /tmp/schema.lock     && python -m pip install --no-cache-dir --only-binary=:all: --require-hashes --target=/opt/stokora-schema -r /tmp/schema.lock     && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/site-packages/pip        /usr/local/lib/python3.13/site-packages/pip-*.dist-info        /usr/local/lib/python3.13/tkinter /usr/local/lib/python3.13/idlelib /usr/local/lib/python3.13/turtledemo        /usr/local/lib/python3.13/lib-dynload/_tkinter.*.so
+
+# SEC-01 Cycle 02 (r5): PostgreSQL 16.16 on Debian 13 Trixie, the same PostgreSQL major and minor as before.
+# Debian 13 carries fixed SQLite (CVE-2025-7458), zlib without the MiniZip finding (CVE-2023-45853) and fixed
+# Kerberos libraries. glibc moves 2.36 -> 2.41: fresh clusters are unaffected; an existing Bookworm cluster
+# must follow docs/runbooks/POSTGRES_TRIXIE_MIGRATION.md (amcheck, REINDEX, collation refresh) before use.
+# Signed Debian updates only: PGDG is set aside so the PostgreSQL binaries stay those of the pinned image.
+# GnuPG is image-build tooling (apt verifies with sqv); it is purged from the runtime.
+FROM postgres:16.16-trixie@sha256:e8a7960781a4aeb21928aa4565124f0e469bd27e0bcc4321d8b9102145312f84 AS postgres-runtime
+# r6: this base has no CA bundle, so the earlier HTTPS rewrite made every index fetch fail and apt-get update
+# only warned, leaving the r5 image unpatched. Debian's signed InRelease (archive keyring) is the integrity
+# control over HTTP; --error-on=any makes any fetch failure fail the build instead of upgrading nothing.
+RUN mv /etc/apt/sources.list.d/pgdg.list /tmp/pgdg.list \
+    && apt-get update --error-on=any && apt-get -y upgrade \
+    && apt-get purge -y --auto-remove gnupg gnupg-l10n gpg gpg-agent gpgconf gpgsm dirmngr \
+    && rm -rf /var/lib/apt/lists/* && mv /tmp/pgdg.list /etc/apt/sources.list.d/pgdg.list
+COPY --from=postgres-python /usr/local/bin/python3.13 /usr/local/bin/python
+COPY --from=postgres-python /usr/local/lib/libpython3.13.so.1.0 /usr/local/lib/
+COPY --from=postgres-python /usr/local/lib/python3.13 /usr/local/lib/python3.13
+COPY --from=postgres-python /opt/stokora-schema /opt/stokora-schema
+RUN rm /usr/local/bin/gosu && ldconfig && useradd -M -U -u 1000 broker \
+    && useradd -M -U -u 1001 connector && useradd -M -U -u 1003 reader
+ENV PYTHONPATH=/app:/opt/stokora-schema PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+COPY infra/docker/service.py infra/docker/stokora /app/infra/docker/
+COPY infra/db/migrations /app/infra/db/migrations
+COPY infra/kafka/connectors/worker.properties /app/infra/kafka/connectors/
+COPY pipelines/generators /app/pipelines/generators
+COPY contracts/events/v1.schema.json /app/contracts/events/v1.schema.json
+RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora
+ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
+
+FROM alpine:3.24.2@sha256:d56c381f961d307a21b3ca004cf1e3910f106644aefb1f43e654c8a56c4fd395 AS kafka-java
+RUN apk upgrade --no-cache && apk add --no-cache bash ca-certificates libstdc++ python3 \
+    && ln -s /usr/bin/python3 /usr/local/bin/python
+COPY --from=kafka-source /opt/java/openjdk /opt/java/openjdk
+ENV JAVA_HOME=/opt/java/openjdk PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1
+ENV PATH=/opt/java/openjdk/bin:/opt/kafka/bin:$PATH
+WORKDIR /app
+COPY infra/docker/service.py infra/docker/stokora /app/infra/docker/
+RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora
+ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
+
+FROM kafka-java AS kafka-runtime
+COPY --from=kafka-source /opt/kafka/bin /opt/kafka/bin
+COPY --from=kafka-source /opt/kafka/libs /opt/kafka/libs
+COPY --from=kafka-source /opt/kafka/config /opt/kafka/config
+RUN addgroup -g 1000 broker && adduser -D -H -u 1000 -G broker broker
+
+FROM kafka-java AS connect-runtime
+COPY --from=kafka-source /opt/kafka/bin/connect-distributed.sh /opt/kafka/bin/kafka-run-class.sh /opt/kafka/bin/
+COPY --from=kafka-source /opt/kafka/libs /opt/kafka/libs
+COPY --from=kafka-source /opt/kafka/config /opt/kafka/config
+COPY infra/kafka/connectors/sales.json /app/infra/kafka/connectors/
+RUN addgroup -g 1001 connector && adduser -D -H -u 1001 -G connector connector \
+    && rm /opt/kafka/libs/kafka_2.13-*.jar /opt/kafka/libs/kafka-server-4.3.2.jar
 ADD --checksum=sha256:0b2ec2bb5b84dacf4501773aca754bba05c299ca2ae278985f1af260460af955 https://repo.maven.apache.org/maven2/io/debezium/debezium-connector-postgres/3.7.1.Final/debezium-connector-postgres-3.7.1.Final-plugin.tar.gz /tmp/plugin.tgz
 RUN mkdir -p /kafka/connect && tar xzf /tmp/plugin.tgz -C /kafka/connect && rm /tmp/plugin.tgz
+
+FROM spark-python AS spark-runtime
+COPY --from=spark-bundle /opt/java/openjdk /opt/java/openjdk
+COPY --from=spark-bundle /opt/spark /opt/spark
+# The offset probe runs the official Kafka tool with a separate client classpath.
+COPY --from=kafka-source /opt/kafka/libs/kafka-tools-4.3.2.jar /opt/kafka/libs/kafka-tools-api-4.3.2.jar \
+    /opt/kafka/libs/kafka-server-common-4.3.2.jar /opt/kafka/libs/kafka-clients-4.3.2.jar \
+    /opt/kafka/libs/jopt-simple-*.jar /opt/kafka/libs/slf4j-api-*.jar /opt/kafka/libs/argparse4j-*.jar /opt/kafka-client/
 ADD --chmod=0444 --checksum=sha256:a1e76860b19fe1e6b205a4ea7a9099a2f9575d39bb71d49b3e679b299d0efb91 https://repo.maven.apache.org/maven2/io/delta/delta-spark_2.13/4.0.1/delta-spark_2.13-4.0.1.jar /opt/bronze-jars/delta-spark_2.13-4.0.1.jar
 ADD --chmod=0444 --checksum=sha256:ecc42c5aaa51c423312d9e4e48aa4a12b34740bf2c37de0e8f279277ec3d12e4 https://repo.maven.apache.org/maven2/io/delta/delta-storage/4.0.1/delta-storage-4.0.1.jar /opt/bronze-jars/delta-storage-4.0.1.jar
 ADD --chmod=0444 --checksum=sha256:33a3b8b04df4a2e43c9d5bf8ca5972936a1ac662f2714e014d00ef6f27468bf3 https://repo.maven.apache.org/maven2/org/apache/spark/spark-sql-kafka-0-10_2.13/4.0.0/spark-sql-kafka-0-10_2.13-4.0.0.jar /opt/kafka-jars/spark-sql-kafka-0-10_2.13-4.0.0.jar
 ADD --chmod=0444 --checksum=sha256:f2be3b76f9e6cbe63379d4e4e0dc14f59dbf056ae2ad16ff15ac108004c86767 https://repo.maven.apache.org/maven2/org/apache/spark/spark-token-provider-kafka-0-10_2.13/4.0.0/spark-token-provider-kafka-0-10_2.13-4.0.0.jar /opt/kafka-jars/spark-token-provider-kafka-0-10_2.13-4.0.0.jar
 ADD --chmod=0444 --checksum=sha256:014b4ef36884478a932641818b080c36a8f8e2e92dc771e800c9d2694f4f83d8 https://repo.maven.apache.org/maven2/org/apache/kafka/kafka-clients/3.9.2/kafka-clients-3.9.2.jar /opt/kafka-jars/kafka-clients-3.9.2.jar
 ADD --chmod=0444 --checksum=sha256:6d3bd18df8410f3e31b031aca582cc109342358a62a2759ebd0c4cdf30d06f8b https://repo.maven.apache.org/maven2/org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar /opt/kafka-jars/commons-pool2-2.12.0.jar
+
 ENV JAVA_HOME=/opt/java/openjdk SPARK_HOME=/opt/spark SPARK_LOCAL_IP=127.0.0.1 PYTHONDONTWRITEBYTECODE=1
-ENV PATH=/opt/java/openjdk/bin:/opt/kafka/bin:/opt/spark/bin:$PATH
+ENV PATH=/opt/java/openjdk/bin:/opt/spark/bin:$PATH
 ENV PYTHONPATH=/app:/opt/gx:/opt/spark/python/lib/pyspark.zip:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
-# service.py launches processes under their service UIDs. The inherited PostgreSQL entrypoint is unused.
-RUN rm /usr/local/bin/gosu && chmod 0555 /opt/bronze-jars /opt/kafka-jars && ldconfig && for u in broker connector jobs reader forecast; do useradd -M -s /usr/sbin/nologin $u; done
-RUN mkdir -p /home/jovyan && ln -s /var/lib/postgresql/data/forecast /home/jovyan/work && ln -s /var/lib/postgresql/data/reader /stream && ln -s /var/lib/postgresql/data/jobs /gold && ln -s /var/lib/postgresql/data/batch /batch && ln -s /app /workspace && ln -s /app/tests/data/fixtures/m5 /fixtures
+# Signed Debian security updates are applied at build time. pip, ensurepip and their vendored packages are
+# build tooling only: dependencies are installed hash-pinned in the spark-python stage.
+RUN sed -i 's|http://deb.debian.org/|https://deb.debian.org/|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends procps \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/site-packages/pip \
+       /usr/local/lib/python3.13/site-packages/pip-*.dist-info /usr/local/bin/pip /usr/local/bin/pip3* \
+    && useradd -M -U -u 1002 jobs && useradd -M -U -u 1003 reader && useradd -M -U -u 1004 forecast
+RUN mkdir -p /home/jovyan && ln -s /var/lib/postgresql/data/forecast /home/jovyan/work \
+    && ln -s /var/lib/postgresql/data/reader /stream && ln -s /var/lib/postgresql/data/jobs /gold \
+    && ln -s /var/lib/postgresql/data/batch /batch && ln -s /app /workspace \
+    && ln -s /app/tests/data/fixtures/m5 /fixtures
 WORKDIR /app
 COPY . /app
-RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora
+RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora \
+    && chmod 0555 /opt/bronze-jars /opt/kafka-jars /opt/kafka-client \
+    && printf '%s\n' '#!/bin/sh' 'exec java -cp "/opt/kafka-client/*" org.apache.kafka.tools.GetOffsetShell "$@"' > /usr/local/bin/kafka-get-offsets.sh \
+    && chmod 0555 /usr/local/bin/kafka-get-offsets.sh
 ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
