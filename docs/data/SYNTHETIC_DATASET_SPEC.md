@@ -1,6 +1,6 @@
 # STOKORA Synthetic Dataset Specification (Pre-STEP 08)
 
-**Version:** `sim-spec-v1` (2026-12-08)
+**Version:** `sim-spec-v1.0` (implemented in DATA-01, 2026-12-08 — see `pipelines/generators/business_dataset.py`, `pipelines/batch/import_business_sim.py`, and [DATA_01_DICTIONARY.md](DATA_01_DICTIONARY.md))
 **Purpose:** Define an authoritative, deterministic, 100% synthetic retail dataset specification capable of exercising **A01, A02, P01, P02, and D01** without importing unauthorized Kaggle M5 data or fabricating real-world business claims.
 
 ---

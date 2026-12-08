@@ -151,7 +151,11 @@ Offline Trivy 0.77.0 scan `PASS` integrity at **0 CRITICAL / 24 HIGH / 16 distin
 
 ## Pre-STEP 08 final qualification (2026-12-08)
 
-Branch `gemini/pre-step08-final` (uncommitted, from SCALE-02 commit `3d5d30c`): targeted 20k CDC thread/PID profiling passed (`346/512` PIDs, `337` JVM threads, `16/16/16` SQL caps), upstream advisory check confirmed no supported Spark 4.0.x/Hadoop 3.4.x/Parquet 1.15.x patch clears the 16 remaining HIGH CVEs, and [business KPI data contracts](../../contracts/business_kpis.md) + [synthetic dataset specification](../../docs/data/SYNTHETIC_DATASET_SPEC.md) + contract tests (`3/3 PASS`) were established. [Pre-STEP 08 Final Readiness](PRE_STEP_08_FINAL_READINESS.md)
+Committed locally on `gemini/pre-step08-final` (`93d95c7`): targeted 20k CDC thread/PID profiling passed (`346/512` PIDs, `337` JVM threads, `16/16/16` SQL caps), upstream advisory check confirmed no supported Spark 4.0.x/Hadoop 3.4.x/Parquet 1.15.x patch clears the 16 remaining HIGH CVEs, and [business KPI data contracts](../../contracts/business_kpis.md) + [synthetic dataset specification](../../docs/data/SYNTHETIC_DATASET_SPEC.md) + contract tests (`3/3 PASS`) were established. [Pre-STEP 08 Final Readiness](PRE_STEP_08_FINAL_READINESS.md)
+
+## DATA-01 synthetic business dataset implementation & qualification (2026-12-08)
+
+Branch `gemini/data01` (uncommitted, from `93d95c7`), candidate Spark image `stokora-spark:data01-s1` (`sha256:a8ca8ae1…`): implemented deterministic `sim-spec-v1.0` generator (`pipelines/generators/business_dataset.py`, 4 profiles up to 1,096 days / 3 annual cycles), batch Delta Bronze ingestion with idempotency & quarantine (`pipelines/batch/import_business_sim.py`), [data dictionary](../../docs/data/DATA_01_DICTIONARY.md), and automated quality/conservation/leakage/A01–D01 readiness tests (`PASS`). Offline Trivy 0.77.0 `PASS` integrity at **0 CRITICAL / 24 HIGH / 16 distinct** (`0` new CVEs, `552` SBOM); frozen STEP 07 4-hash parity exact; `74/74` protected hashes intact; Gitleaks `0` leaks; canonical `stokora-local` untouched. [DATA-01 acceptance](DATA_01_ACCEPTANCE.md)
 
 SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (24 upstream-blocked JVM HIGH), and STEP 08 **BLOCKED**.
 
