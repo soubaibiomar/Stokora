@@ -43,17 +43,21 @@ Several things are not yet numbered in the roadmap: the future business-logic mi
 ## 3. Preserved limitations relevant to these requirements
 
 These bounds stay in place until a scalable replacement is implemented and verified ([performance matrix](../standards/PERFORMANCE_ACCEPTANCE_MATRIX.md)):
-* Gold driver-side collection with a 10,000-row source limit (`read_source`, F1).
-* pandas-based data-quality validation.
-* Fixed Spark parallelism.
-* Full snapshot recomputation on every publish.
-* Delta small-file accumulation (J3).
+* ~~Gold driver-side collection with a 10,000-row source limit (`read_source`, F1).~~ **Resolved in SCALE-01** (`pipelines/silver/distributed.py`, `pipelines/gold/publish.py`: distributed Spark SQL verified to 500,000 CDC Bronze rows; explicit bound `STOKORA_GOLD_MAX_SOURCE_ROWS=1_000_000`).
+* ~~pandas-based data-quality validation.~~ **Resolved in SCALE-01** (`pipelines/quality/silver.py`: distributed Spark SQL 11-expectation gate matching pandas GX).
+* Fixed Spark `local[2]` single-node parallelism (appropriate for local CPU-only prototype; cluster scaling is future work).
+* Full snapshot recomputation on every publish (evaluated in SCALE-01C; retained for exact equivalence across late arrivals, date moves, and pinned version switches; incremental partitioning deferred to SCALE-02).
+* Delta snapshot accumulation without `VACUUM` on protected volumes (measured in SCALE-01D / J3; adaptive output coalescing `2..8` files applied; owner-approved retention policy deferred to SCALE-02).
 * Bounded Kafka batches (`maxOffsetsPerTrigger=1000`, `MAX_BATCH=10_000`).
 
-A01 and A02 at real volume depend on replacing the first and fourth items with distributed, incremental aggregation, measured on a representative workload.
+A01 and A02 at real volume now have distributed Spark Gold aggregation and quality validation (SCALE-01A/B), while remaining blocked on real data rights, acquisition cost, category dimension, and holiday/event sources.
 
 ## 4. SEC-01 Cycle 05 review (2026-12-08)
 
 The five statements were re-verified verbatim (one exact match each in [BUSINESS_REQUIREMENTS.md](BUSINESS_REQUIREMENTS.md)); D01 now carries its approved label, *Optimisation décisionnelle*. No requirement was implemented in SEC-01, no M5 data was imported, and no cost, supplier, holiday or budget data was invented. Statuses are unchanged: A01 PARTIAL, A02 PARTIAL, P01 PARTIAL, P02 PLANNED, D01 PLANNED.
 
 Runtime impact for P01/P02: if the owner adopts the UBI 10 Spark candidate, STEP 08 MLlib work would run on CPython 3.12 and OpenJDK 21 instead of CPython 3.13 and Temurin 17. Frozen STEP 07 parity must be re-proved on whichever runtime is adopted (see the [Cycle 05 audit](../../reports/audits/SEC_01_CYCLE_05.md)). CDC freshness ([cdc_health](../../scripts/ops/cdc_health.py)) is a prerequisite for any dashboard claiming data freshness (A01, A02 UI rows).
+
+## 5. SCALE-01 scalability review (2026-12-08)
+
+The five approved business requirements (A01, A02, P01, P02, D01) remain preserved verbatim with unchanged statuses (A01 PARTIAL, A02 PARTIAL, P01 PARTIAL, P02 PLANNED, D01 PLANNED). SCALE-01 removed the 10,000-row driver-side Gold collection cliff and driver-side pandas quality bottleneck (verified to 500,000 CDC Bronze rows with exact 4-hash STEP 07 parity), unblocking future real-volume A01/A02 Gold mart processing once external data rights and missing cost/category/holiday inputs are authorized. See [SCALE-01 acceptance](../../reports/audits/SCALE_01_ACCEPTANCE.md).

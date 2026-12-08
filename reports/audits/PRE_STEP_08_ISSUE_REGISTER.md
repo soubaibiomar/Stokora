@@ -121,6 +121,22 @@ Same 2026-12-07 database: **0 CRITICAL / 24 HIGH / 16 distinct** (Cycle 04: 0 / 
 
 SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (24 upstream-blocked JVM HIGH), Performance **PASS**, Reliability & Resilience **PASS**, and STEP 08 **BLOCKED**.
 
+## SCALE-01 distributed Gold, quality validation and storage efficiency (2026-12-08)
+
+Candidate Spark image `stokora-spark:scale01-s1` (`sha256:dfb0c3ba6336cd000dd36ed0840568d6ca815591ba1764587a113aca120a4263`), uncommitted on `gemini/scale01` (branched from Cycle 05 local commit `e5cf54c` on `claude/sec01-cycle05`), paired with Cycle 05 `f1` PostgreSQL, Kafka, and Connect.
+
+| Priority | Issue | SCALE-01 result | State |
+| --- | --- | --- | --- |
+| P1 | Gold driver-side `take(10001)` failing above 10,000 Bronze rows (F1) | Replaced by distributed Spark SQL Silver/Gold (`pipelines/silver/distributed.py`, `pipelines/gold/publish.py`) + explicit bound `STOKORA_GOLD_MAX_SOURCE_ROWS=1_000_000`; verified to **500,000 CDC Bronze rows** (`35.39 s`, `7,064.1 events/s`, `2,146.7 MiB` peak) | **RESOLVED on `gemini/scale01`** |
+| P1 | Driver-side pandas Great Expectations bottleneck | Replaced by Spark-native 11-expectation `validate_spark(df)` (`pipelines/quality/silver.py`) matching pandas GX on all 11 negative controls | **RESOLVED on `gemini/scale01`** |
+| P1 | Multi-rebuild distributed Gold hitting `pids_limit=512` (`bronze.spark_session()` lacked thread caps) | Applied the 3 Spark SQL thread-pool caps of 16 to `pipelines/storage/bronze.py`; 15/15 isolated suite phases `rc=0` | **FIXED & VERIFIED** |
+| P2 | Incremental Silver/Gold mart updates (SCALE-01C) | Evaluated; full-rebuild distributed oracle retained to guarantee exact equivalence across late arrivals, date moves, calendar/price corrections, and overlap approvals | **DEFERRED to SCALE-02** |
+| P2 | Delta storage growth & small-file efficiency (SCALE-01D / J3) | Measured across 5 consecutive snapshots (`2` Parquet + `4` log files/snapshot at `<50k` rows; adaptive `2..8` files; `5` files at `225k` rows); zero destructive `VACUUM` on protected volumes | **MEASURED & BOUNDED** |
+
+Offline Trivy 0.77.0 scan `PASS` integrity at **0 CRITICAL / 24 HIGH / 16 distinct** (`0` new CVEs, `552` SBOM components); frozen STEP 07 4-hash parity exact; 20,000-row backlog `60.8 s` / `328.9 rows/s` (`0` missing/`0` unexpected); `74/74` protected hashes intact; Gitleaks `0` leaks; canonical `stokora-local` untouched. [SCALE-01 acceptance](SCALE_01_ACCEPTANCE.md) · [SCALE-01 baseline](../performance/SCALE_01_BASELINE.md)
+
+SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (24 upstream-blocked JVM HIGH), and STEP 08 **BLOCKED**.
+
 ## Independent STEP 01–07 certification
 
 The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It distinguished the supported benchmark workflow from a separate PostgreSQL-to-forecast synthetic oracle. The Gold synthetic product allowlist and published forecast input scope remain explicit. [Certification and requirements evidence](STOKORA_STEPS_01_07_CERTIFICATION.md) · [STEP 08 prerequisites](../../docs/STEP_08_ENTRY_CONTRACT.md)

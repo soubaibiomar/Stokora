@@ -4,6 +4,7 @@ import argparse
 from datetime import date, datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import time
 
@@ -12,11 +13,12 @@ from pyspark.sql.window import Window
 
 from pipelines.generators.transactions import generate
 from pipelines.quality.silver import validate
+from pipelines.silver.distributed import batch_sales_df, cdc_sales_df, reconcile_df
 from pipelines.silver.overlap_policy import APPROVALS, VERSION, fingerprint
-from pipelines.silver.reconcile import batch_sales, cdc_sales, reconcile
 from pipelines.storage.bronze import spark_session, writer_lock
 
 SPEC = "step06-fixture-v3"
+DEFAULT_MAX_SOURCE_ROWS = 1_000_000
 BRONZE = "/batch/m5-fixture/m5_bronze"
 CDC = "/stream/cdc_bronze"
 OUTPUT = Path("/home/jovyan/work")
@@ -29,17 +31,23 @@ MARTS = {"sales_daily", "sales_weekly", "forecast_features", "product_store_metr
          "products", "stores", "stock_snapshot_simulated", "stock_movement"}
 
 
-def read_source(spark, path, version):
+def open_source(spark, path, version, max_rows=None):
+    """Open a pinned Delta Bronze table distributedly with an explicit workload row bound (SCALE-01A)."""
     if any(char in str(path) for char in ("`", "\r", "\n")):
         raise ValueError("invalid_delta_path")
+    if max_rows is None:
+        max_rows = int(os.environ.get("STOKORA_GOLD_MAX_SOURCE_ROWS", str(DEFAULT_MAX_SOURCE_ROWS)))
     table = spark.read.format("delta").option("versionAsOf", version).load(path)
-    # shortcut: bounded fixture snapshots, use distributed normalization before licensed M5.
-    limit = 10000
-    rows = table.take(limit + 1)
-    if len(rows) > limit:
-        raise ValueError("fixture_bronze_row_limit")
+    if table.limit(max_rows + 1).count() > max_rows:
+        raise ValueError("gold_source_row_limit_exceeded")
     detail = spark.sql(f"DESCRIBE DETAIL delta.`{path}`").first()
-    return rows, detail.id, detail.properties
+    return table, detail.id, detail.properties
+
+
+def read_source(spark, path, version):
+    """Legacy driver-side bounded helper retained only for explicit fixture inspection."""
+    table, table_id, properties = open_source(spark, path, version, max_rows=10000)
+    return table.collect(), table_id, properties
 
 
 def inventory():
@@ -88,11 +96,8 @@ def rebuild(spark, root, batch_path, stream_path, batch_version, cdc_version, ma
     output = root / "lambda_snapshot"
     with writer_lock(root):
         now = datetime.now(timezone.utc)
-        batch_rows, batch_id, _ = read_source(spark, batch_path, batch_version)
-        cdc_rows, stream_id, properties = read_source(spark, stream_path, cdc_version)
-        batch, batch_rejects = batch_sales(batch_rows, batch_version)
-        events, latest, cdc_rejects = cdc_sales(cdc_rows, cdc_version, json.loads(properties["stokora.kafkaBinding"]))
-        sales = reconcile(batch, events, latest, mapping, source_table_id=batch_id, as_of=now.date())
+        batch_table, batch_id, _ = open_source(spark, batch_path, batch_version)
+        cdc_table, stream_id, properties = open_source(spark, stream_path, cdc_version)
         policy_digest = fingerprint()
         identity = json.dumps([SPEC, batch_id, batch_version, stream_id, cdc_version, mapping, policy_digest],
                               sort_keys=True, separators=(",", ":"))
@@ -102,23 +107,55 @@ def rebuild(spark, root, batch_path, stream_path, batch_version, cdc_version, ma
             if not prior.where((F.col("snapshot") == snapshot) & (F.col("kind") == "quality")).isEmpty():
                 return snapshot, False
 
-        quality = validate(sales)
-        frame = spark.createDataFrame([dict(r, kind="silver_sales") for r in sales], SCHEMA)
-        stock = spark.createDataFrame(list(inventory()), SCHEMA)
-        rows = [dict(r, kind="silver_batch") for r in batch] + [dict(r, kind="silver_cdc") for r in events]
-        rows += [dict(r, kind="quarantine") for r in batch_rejects + cdc_rejects]
-        rows.append(dict(kind="quality", detail=json.dumps({
-            "gx_expectations_passed": quality, "batch": len(batch), "cdc_mutations": len(events),
-            "quarantine": len(batch_rejects) + len(cdc_rejects), "accepted_sales": len(sales),
-            "inputs": json.loads(identity),
-            "policy_version": VERSION, "policy_sha256": policy_digest,
-        })))
-        result = spark.createDataFrame(rows, SCHEMA).unionByName(frame)
-        for name, table in aggregate(frame, stock).items():
-            result = result.unionByName(table.withColumn("kind", F.lit(name)), allowMissingColumns=True)
-        (result.withColumn("snapshot", F.lit(snapshot)).withColumn("published_at", F.lit(now))
-         .withColumn("schema_version", F.lit(1)).withColumn("unit", F.lit("each"))
-         .coalesce(2).write.format("delta").mode("append").option("userMetadata", snapshot).save(str(output)))
+        silver_batch, batch_rejects = batch_sales_df(spark, batch_table, batch_version)
+        silver_cdc, latest, cdc_rejects = cdc_sales_df(
+            spark, cdc_table, cdc_version, json.loads(properties["stokora.kafkaBinding"])
+        )
+        silver_batch = silver_batch.cache()
+        silver_cdc = silver_cdc.cache()
+        latest = latest.cache()
+        rejects = batch_rejects.unionByName(cdc_rejects).cache()
+        frame = None
+        daily_cached = None
+        try:
+            frame = reconcile_df(
+                spark, silver_batch, silver_cdc, latest, mapping,
+                source_table_id=batch_id, as_of=now.date(),
+            ).cache()
+            quality = validate(frame)
+            n_batch = silver_batch.count()
+            n_cdc = silver_cdc.count()
+            n_quarantine = rejects.count()
+            n_sales = frame.count()
+            stock = spark.createDataFrame(list(inventory()), SCHEMA)
+            quality_row = spark.createDataFrame([dict(kind="quality", detail=json.dumps({
+                "gx_expectations_passed": quality, "batch": n_batch, "cdc_mutations": n_cdc,
+                "quarantine": n_quarantine, "accepted_sales": n_sales,
+                "inputs": json.loads(identity),
+                "policy_version": VERSION, "policy_sha256": policy_digest,
+            }))], SCHEMA)
+
+            marts = aggregate(frame, stock)
+            daily_cached = marts["sales_daily"].cache()
+            marts["sales_daily"] = daily_cached
+            result = (
+                silver_batch
+                .unionByName(silver_cdc)
+                .unionByName(rejects)
+                .unionByName(quality_row)
+                .unionByName(frame)
+            )
+            for name, table in marts.items():
+                result = result.unionByName(table.withColumn("kind", F.lit(name)), allowMissingColumns=True)
+
+            out_parts = max(2, min(8, (n_sales + 49_999) // 50_000))
+            (result.withColumn("snapshot", F.lit(snapshot)).withColumn("published_at", F.lit(now))
+             .withColumn("schema_version", F.lit(1)).withColumn("unit", F.lit("each"))
+             .coalesce(out_parts).write.format("delta").mode("append").option("userMetadata", snapshot).save(str(output)))
+        finally:
+            for cached in (daily_cached, frame, rejects, latest, silver_cdc, silver_batch):
+                if cached is not None:
+                    cached.unpersist()
         if after_commit:
             after_commit()
         return snapshot, True

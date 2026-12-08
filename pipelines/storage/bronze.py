@@ -25,6 +25,11 @@ def spark_session():
              .config("spark.sql.session.timeZone", "UTC")
              .config("spark.sql.shuffle.partitions", "2")
              .config("spark.databricks.delta.snapshotPartitions", "2")
+             # SCALE-01: Apply the same 3 SQL exchange/stage thread-pool caps of 16 used in consume_cdc.py
+             # so multi-rebuild distributed Gold sessions stay bounded within the container pids_limit (512).
+             .config("spark.sql.broadcastExchange.maxThreadThreshold", "16")
+             .config("spark.sql.shuffleExchange.maxThreadThreshold", "16")
+             .config("spark.sql.resultQueryStage.maxThreadThreshold", "16")
              .config("spark.databricks.delta.properties.defaults.appendOnly", "true")
              .config("spark.jars", JARS)
              .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
