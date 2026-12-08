@@ -1,0 +1,99 @@
+# STOKORA STEP 09E Isolated Qualification Stack (Disposable — NEVER touches canonical stokora-local)
+# Services: PostgreSQL 16.16 UBI (0C/0H) + FastAPI Integrated Predictive & Decision Service
+
+services:
+  step09-postgres:
+    image: stokora-postgres:sec01-cycle05-f1
+    container_name: stokora-step09-postgres
+    user: "postgres"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+      - /run/postgresql:rw,nosuid,nodev,size=32m
+      - /var/lib/postgresql/data:rw,nosuid,nodev,size=256m
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_DB: stokora_step09
+      POSTGRES_USER: stokora_admin
+      POSTGRES_PASSWORD: ${STOKORA_STEP09_DB_ADMIN_PW}
+      APP_PASSWORD: ${STOKORA_STEP09_DB_APP_PW}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        printf '%s' "$$POSTGRES_PASSWORD" > /tmp/pw
+        /usr/pgsql-16/bin/initdb -D "$$PGDATA" --auth=scram-sha-256 --username=stokora_admin --pwfile=/tmp/pw
+        rm -f /tmp/pw
+        echo "host all all 0.0.0.0/0 scram-sha-256" >> "$$PGDATA/pg_hba.conf"
+        echo "listen_addresses = '*'" >> "$$PGDATA/postgresql.conf"
+        echo "unix_socket_directories = '/tmp'" >> "$$PGDATA/postgresql.conf"
+        echo "logging_collector = off" >> "$$PGDATA/postgresql.conf"
+        /usr/pgsql-16/bin/pg_ctl -D "$$PGDATA" -w start
+        export PGPASSWORD="$$POSTGRES_PASSWORD"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d postgres -c "CREATE DATABASE stokora_step09;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -f /init/step09_decisions.sql
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "CREATE ROLE stokora_api_user LOGIN PASSWORD '$$APP_PASSWORD';"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT USAGE ON SCHEMA step09 TO stokora_api_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT SELECT, INSERT, UPDATE ON step09.budget_allocations, step09.decision_scenarios, step09.decisions TO stokora_api_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT SELECT, INSERT ON step09.decision_audit_log TO stokora_api_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA step09 TO stokora_api_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "REVOKE UPDATE, DELETE, TRUNCATE ON step09.decision_audit_log FROM stokora_api_user;"
+        /usr/pgsql-16/bin/pg_ctl -D "$$PGDATA" -w stop
+        exec /usr/pgsql-16/bin/postgres -D "$$PGDATA"
+    volumes:
+      - ../../infra/sql/step09_decisions.sql:/init/step09_decisions.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/pgsql-16/bin/pg_isready -U stokora_api_user -d stokora_step09 -h 127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - step09-net
+
+  step09-api:
+    image: stokora-api:step09-s1
+    container_name: stokora-step09-api
+    user: "1002:1002"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3072m
+    cpus: 2.0
+    pids_limit: 512
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=512m
+    environment:
+      HOME: /tmp
+      JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp
+      STOKORA_API_GOLD_ROOT: /data/business_gold
+      STOKORA_API_FORECAST_ROOT: /data/forecasts
+      STOKORA_API_JWT_SECRET: ${STOKORA_STEP09_JWT_SECRET}
+      STOKORA_DECISION_DB_HOST: step09-postgres
+      STOKORA_DECISION_DB_PORT: "5432"
+      STOKORA_DECISION_DB_NAME: stokora_step09
+      STOKORA_DECISION_DB_USER: stokora_api_user
+      STOKORA_DECISION_DB_PASSWORD: ${STOKORA_STEP09_DB_APP_PW}
+      STOKORA_ALLOW_TEST_FAULT_INJECTION: "true"
+    volumes:
+      - ${STOKORA_STEP09_DATA_DIR}:/data:ro
+    depends_on:
+      step09-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks:
+      - step09-net
+
+networks:
+  step09-net:
+    driver: bridge
+    internal: true

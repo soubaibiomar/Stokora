@@ -175,7 +175,11 @@ Committed locally on `gemini/decision01` (`68b0a12`): implemented standalone HiG
 
 ## STEP 08 predictive intelligence with Spark MLlib and MLflow (2026-12-08)
 
-Branch `gemini/step08` (uncommitted, from `68b0a12`), candidate image `stokora-spark:step08-s1` (`sha256:d4f5d2c3…`, `mlflow-skinny==3.18.0` + 20 hash-locked wheels, `0` new CVEs): executed under **explicit owner authorization separating isolated synthetic development eligibility from canonical deployment and production release eligibility**. `10/10` E2E checks PASS (`STEP 08A–08D`), zero leakage (`historical_diffs=0`), P01 `mllib_gbt_regressor` MAE `3.0578` (`-16.47%` vs best baseline, reload diff `0.0`), P02 `p02_logistic_classifier` F1 `0.8312` / `p02_rf_regressor` demand MAE `1.3356` (experimental `+20%` threshold), private local MLflow `3.18.0` tracking, atomic Delta forecast marts (`publish_attempt_id` barrier, crash/retry/idempotency, tenant isolation), and live D01 HiGHS `OPTIMAL` compatibility. **Governance invariants preserved:** `SEC-01` remains **PARTIAL**, supply-chain assurance **FAIL** (24 upstream-blocked JVM HIGH), canonical deployment **BLOCKED**, and production release **BLOCKED**. [STEP 08 acceptance](STEP_08_ACCEPTANCE.md) · [MODEL_EVALUATION.md](../../docs/ml/MODEL_EVALUATION.md) · [STEP 08 baseline](../performance/STEP_08_BASELINE.md)
+Committed locally on `gemini/step08` (`b1d0f5d`): `10/10` E2E PASS (`STEP 08A–08D`). [STEP 08 acceptance](STEP_08_ACCEPTANCE.md) · [MODEL_EVALUATION.md](../../docs/ml/MODEL_EVALUATION.md)
+
+## STEP 09 integrated predictive and decision intelligence (2026-12-08)
+
+Branch `gemini/step09` (uncommitted, from `b1d0f5d`), candidate images `stokora-api:step09-s1` (`sha256:0afe17f0…`) and `stokora-spark:step09-s1` (`sha256:c8f32184…`), adding hash-locked pure-Python `pg8000==1.31.8` + `scramp==1.5.0` + `asn1crypto==1.5.1` (`0` new CVEs): `9/9` STEP 09A/09B horizon reconciliation, forward inference, eligibility, P02 dual-model & time-phased binding-budget D01 tests PASS + `15/15` live HTTP/PostgreSQL STEP 09E tests PASS (all 22 scenarios, `23` OpenAPI paths, append-only audit DB `DELETE` denied). **Governance invariants preserved:** `SEC-01` remains **PARTIAL**, supply-chain assurance **FAIL** (`24` upstream-blocked JVM HIGH), canonical deployment **BLOCKED**, and production release **BLOCKED**. [STEP 09 acceptance](STEP_09_ACCEPTANCE.md) · [STEP 09 baseline](../performance/STEP_09_BASELINE.md)
 
 ## Independent STEP 01–07 certification
 

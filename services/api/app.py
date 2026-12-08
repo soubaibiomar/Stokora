@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from services.api.auth import PrincipalContext, enforce_site_scope, get_principal, load_jwt_secret
+from services.api.decision_store import DecisionStore
+from services.api.forecast_serving import ForecastServingEngine
 from services.api.schemas import (
     DashboardOverviewResponse,
     EventSalesResponse,
@@ -30,6 +32,7 @@ from services.api.serving import (
     query_seasonality,
     query_stock_risk,
 )
+from services.api.step09_routes import build_step09_router
 
 ID_PAT = r"^[A-Za-z0-9_:-]{1,64}$"
 MONTH_PAT = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
@@ -37,8 +40,16 @@ SEASON_PAT = r"^(winter|spring|summer|autumn)$"
 EVENT_TYPE_PAT = r"^(regular|holiday|commercial_event|holiday_and_promo)$"
 
 
-def create_app(gold_root: Path | None = None, *, max_concurrent: int = 4, query_timeout_s: float = 15.0) -> FastAPI:
+def create_app(
+    gold_root: Path | None = None,
+    forecast_root: Path | None = None,
+    *,
+    max_concurrent: int = 4,
+    query_timeout_s: float = 15.0,
+) -> FastAPI:
     g_root = Path(gold_root or os.environ.get("STOKORA_API_GOLD_ROOT", "/gold/business_gold"))
+    f_root_raw = forecast_root or os.environ.get("STOKORA_API_FORECAST_ROOT", "")
+    f_root = Path(f_root_raw) if f_root_raw else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -46,17 +57,30 @@ def create_app(gold_root: Path | None = None, *, max_concurrent: int = 4, query_
         engine = BusinessServingEngine(g_root, max_concurrent=max_concurrent, query_timeout_s=query_timeout_s)
         engine.start()
         app.state.engine = engine
+        app.state.forecast_engine = (
+            ForecastServingEngine(
+                f_root,
+                spark_provider=lambda: engine.spark,
+                max_concurrent=max_concurrent,
+                query_timeout_s=query_timeout_s,
+            )
+            if f_root is not None
+            else None
+        )
+        app.state.decision_store = DecisionStore.from_env()
         try:
             yield
         finally:
+            if app.state.decision_store is not None:
+                app.state.decision_store.close()
             engine.stop()
 
     app = FastAPI(
-        title="STOKORA Business Analytics API",
-        version="1.0.0",
+        title="STOKORA Integrated Business, Predictive & Decision API",
+        version="1.1.0",
         description=(
-            "API analytique sécurisée (v1) exposant les marts Gold validés pour A01 "
-            "(ruptures de stock et surstocks) et A02 (saisonnalité, jours fériés et événements commerciaux)."
+            "API sécurisée (v1) exposant les marts Gold validés pour A01/A02, les prévisions Spark MLlib "
+            "versionnées (P01/P02), et l'optimisation décisionnelle HiGHS avec approbation humaine transactionnelle (D01)."
         ),
         lifespan=lifespan,
     )
@@ -67,8 +91,8 @@ def create_app(gold_root: Path | None = None, *, max_concurrent: int = 4, query_
         CORSMiddleware,
         allow_origins=origins,
         allow_credentials=False,
-        allow_methods=["GET", "OPTIONS"],
-        allow_headers=["Authorization", "Accept"],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Accept", "Content-Type", "Idempotency-Key", "X-Requested-With", "X-Correlation-ID"],
     )
 
     @app.middleware("http")
@@ -251,6 +275,7 @@ def create_app(gold_root: Path | None = None, *, max_concurrent: int = 4, query_
             query_product_rankings, dataset=dataset,
         )
 
+    app.include_router(build_step09_router())
     return app
 
 

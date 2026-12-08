@@ -1,7 +1,8 @@
-"""Standalone HiGHS MILP solver for D01 budget-constrained replenishment optimization."""
+"""Time-aware HiGHS MILP solver for D01 budget-constrained replenishment optimization (STEP 09B)."""
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal, InvalidOperation
 import math
 import threading
@@ -35,6 +36,7 @@ def _error_result(
     *,
     budget_minor: int = 0,
     forecast_source: str = "unknown",
+    excluded_products: tuple[dict[str, object], ...] = (),
 ) -> OptimizationResult:
     return OptimizationResult(
         scenario_id=scenario.scenario_id,
@@ -66,13 +68,80 @@ def _error_result(
         assumptions={
             "unsupported_constraints": ["supplier_aggregate_capacity", "warehouse_storage_capacity"],
             "no_automatic_orders": True,
+            "human_approval_required": True,
         },
         error_message=message,
+        has_feasible_incumbent=False,
+        optimality_gap_unit="relative_fraction",
+        excluded_products=excluded_products,
     )
 
 
 def _ceil_div(a: int, b: int) -> int:
     return (a + b - 1) // b
+
+
+def _compute_time_phased_balance(
+    *,
+    daily_demands: tuple[int, ...],
+    opening_inventory: int,
+    expected_receipts: int,
+    expected_receipts_by_day: tuple[int, ...] | None,
+    safety_stock: int,
+    lead_time_days: int,
+    horizon_days: int,
+) -> dict:
+    """Compute exact day-by-day inventory balance separating unpreventable pre-arrival shortage from actionable post-arrival demand."""
+    receipt_notes: list[str] = []
+    if expected_receipts_by_day is not None:
+        receipts = list(expected_receipts_by_day)
+    elif expected_receipts > 0:
+        # Conservative documented treatment when receipt dates are missing: do NOT count on day 1 before arrival
+        receipts = [0] * horizon_days
+        arrival_slot = min(horizon_days - 1, max(0, lead_time_days - 1))
+        receipts[arrival_slot] = expected_receipts
+        receipt_notes.append("receipt_schedule_missing_conservative_treatment")
+    else:
+        receipts = [0] * horizon_days
+
+    pre_days = min(lead_time_days, horizon_days)
+    inv = opening_inventory
+    pre_shortage = 0
+    for day_idx in range(pre_days):
+        inv += receipts[day_idx]
+        d = daily_demands[day_idx]
+        if inv >= d:
+            inv -= d
+        else:
+            pre_shortage += d - inv
+            inv = 0
+
+    if lead_time_days >= horizon_days:
+        return {
+            "earliest_arrival_day": None,
+            "lead_time_ok": False,
+            "pre_arrival_unpreventable_shortage": pre_shortage,
+            "inv_at_arrival": inv,
+            "post_arrival_demand": 0,
+            "post_arrival_receipts": 0,
+            "net_req": 0,
+            "receipt_notes": receipt_notes,
+        }
+
+    earliest_arrival_day = lead_time_days + 1
+    post_demand = sum(daily_demands[lead_time_days:])
+    post_receipts = sum(receipts[lead_time_days:])
+    net_req = max(0, post_demand + safety_stock - inv - post_receipts)
+    return {
+        "earliest_arrival_day": earliest_arrival_day,
+        "lead_time_ok": True,
+        "pre_arrival_unpreventable_shortage": pre_shortage,
+        "inv_at_arrival": inv,
+        "post_arrival_demand": post_demand,
+        "post_arrival_receipts": post_receipts,
+        "net_req": net_req,
+        "receipt_notes": receipt_notes,
+    }
 
 
 def solve_replenishment(scenario: OptimizationScenario) -> OptimizationResult:
@@ -113,7 +182,7 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
     if not scenario.products:
         return _error_result(scenario, SolverStatus.UNAVAILABLE, "No products provided in scenario", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor)
 
-    # 2. Index and validate forecasts (strict tenant/site isolation, horizon, availability timestamp)
+    # 2. Index and validate forecasts (strict tenant/site isolation, horizon, availability, completeness, staleness)
     fc_map: dict[str, ForecastInputRecord] = {}
     fc_sources: set[str] = set()
     for fc in scenario.forecasts:
@@ -130,6 +199,14 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
                 scenario,
                 SolverStatus.INVALID_INPUT,
                 f"Forecast horizon mismatch for {fc.product_id}: {fc.horizon_days} != {scenario.horizon_days}",
+                (time.perf_counter() - t0) * 1000.0,
+                budget_minor=budget_minor,
+            )
+        if fc.horizon_completeness != "complete_7d":
+            return _error_result(
+                scenario,
+                SolverStatus.UNAVAILABLE,
+                f"Incomplete forecast horizon rejected for {fc.product_id}: {fc.horizon_completeness}",
                 (time.perf_counter() - t0) * 1000.0,
                 budget_minor=budget_minor,
             )
@@ -153,6 +230,20 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
                 (time.perf_counter() - t0) * 1000.0,
                 budget_minor=budget_minor,
             )
+        if scenario.max_forecast_age_days is not None:
+            try:
+                orig_d = date.fromisoformat(str(fc.forecast_origin)[:10])
+                age_d = (decision_dt.date() - orig_d).days
+            except Exception:
+                return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Invalid forecast_origin for {fc.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor)
+            if age_d > scenario.max_forecast_age_days:
+                return _error_result(
+                    scenario,
+                    SolverStatus.UNAVAILABLE,
+                    f"Stale forecast snapshot rejected for {fc.product_id}: age={age_d}d > {scenario.max_forecast_age_days}d",
+                    (time.perf_counter() - t0) * 1000.0,
+                    budget_minor=budget_minor,
+                )
         fc_map[fc.product_id] = fc
         fc_sources.add(fc.forecast_source)
 
@@ -161,6 +252,9 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
     # 3. Validate products deterministically sorted by product_id
     seen_pids: set[str] = set()
     prepared = []
+    excluded: list[dict[str, object]] = []
+    time_phased_used = False
+
     for prod in sorted(scenario.products, key=lambda p: p.product_id):
         if prod.product_id in seen_pids:
             return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Duplicate product_id {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
@@ -184,6 +278,29 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
                 budget_minor=budget_minor,
                 forecast_source=forecast_source_label,
             )
+        if prod.inventory_snapshot_id is not None and prod.inventory_snapshot_id != scenario.snapshot_id:
+            return _error_result(
+                scenario,
+                SolverStatus.INVALID_INPUT,
+                f"Incompatible inventory snapshot for {prod.product_id}: {prod.inventory_snapshot_id} != {scenario.snapshot_id}",
+                (time.perf_counter() - t0) * 1000.0,
+                budget_minor=budget_minor,
+                forecast_source=forecast_source_label,
+            )
+        if prod.cost_available_at is not None:
+            try:
+                cost_dt = parse_iso_utc(prod.cost_available_at)
+            except Exception:
+                return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Invalid cost_available_at for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
+            if cost_dt > decision_dt:
+                return _error_result(
+                    scenario,
+                    SolverStatus.INVALID_INPUT,
+                    f"Future acquisition cost rejected for {prod.product_id}: cost_available_at > decision_timestamp",
+                    (time.perf_counter() - t0) * 1000.0,
+                    budget_minor=budget_minor,
+                    forecast_source=forecast_source_label,
+                )
         if prod.unit_acquisition_cost is None or prod.available_inventory is None:
             return _error_result(
                 scenario,
@@ -209,6 +326,10 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         ):
             return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Negative or invalid operational parameter for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
 
+        if prod.expected_receipts_by_day is not None:
+            if len(prod.expected_receipts_by_day) != scenario.horizon_days or any(r < 0 for r in prod.expected_receipts_by_day):
+                return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Invalid expected_receipts_by_day for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
+
         fc = fc_map.get(prod.product_id)
         if fc is None:
             return _error_result(scenario, SolverStatus.UNAVAILABLE, f"Missing forecast input for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
@@ -224,9 +345,58 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         if weight is None or weight <= 0:
             return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Invalid priority tier {prod.product_priority_tier} for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
 
-        net_req = max(0, demand_units + prod.safety_stock_units - prod.available_inventory - prod.expected_receipts)
-        lead_time_ok = prod.lead_time_days <= scenario.horizon_days
-        can_order = prod.is_eligible and lead_time_ok and (net_req > 0 or prod.mandatory_min_order_qty > 0)
+        # Time-phased vs legacy aggregate demand/receipt calculation
+        receipt_notes: list[str] = []
+        if fc.daily_quantities is not None:
+            if len(fc.daily_quantities) != scenario.horizon_days:
+                return _error_result(scenario, SolverStatus.INVALID_INPUT, f"daily_quantities length mismatch for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
+            try:
+                daily_ints = tuple(int(math.ceil(Decimal(str(q)))) for q in fc.daily_quantities)
+                if any(q < 0 for q in daily_ints):
+                    raise ValueError("negative_daily")
+            except (InvalidOperation, ValueError):
+                return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Invalid daily_quantities for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
+            time_phased_used = True
+            bal = _compute_time_phased_balance(
+                daily_demands=daily_ints,
+                opening_inventory=prod.available_inventory,
+                expected_receipts=prod.expected_receipts,
+                expected_receipts_by_day=prod.expected_receipts_by_day,
+                safety_stock=prod.safety_stock_units,
+                lead_time_days=prod.lead_time_days,
+                horizon_days=scenario.horizon_days,
+            )
+            net_req = bal["net_req"]
+            lead_time_ok = bal["lead_time_ok"]
+            earliest_arrival = bal["earliest_arrival_day"]
+            pre_shortage = bal["pre_arrival_unpreventable_shortage"]
+            inv_at_arrival = bal["inv_at_arrival"]
+            post_demand = bal["post_arrival_demand"]
+            post_receipts = bal["post_arrival_receipts"]
+            receipt_notes = bal["receipt_notes"]
+        else:
+            net_req = max(0, demand_units + prod.safety_stock_units - prod.available_inventory - prod.expected_receipts)
+            lead_time_ok = prod.lead_time_days <= scenario.horizon_days
+            earliest_arrival = prod.lead_time_days + 1 if prod.lead_time_days < scenario.horizon_days else (scenario.horizon_days if lead_time_ok else None)
+            pre_shortage = 0
+            inv_at_arrival = prod.available_inventory
+            post_demand = demand_units
+            post_receipts = prod.expected_receipts
+
+        fc_eligible = fc.eligibility_status in ("eligible", "eligible_with_censoring_warning")
+        effective_eligible = prod.is_eligible and fc_eligible
+        if not effective_eligible:
+            excluded.append({
+                "product_id": prod.product_id,
+                "reason": "product_ineligible" if not prod.is_eligible else f"forecast_{fc.eligibility_status}",
+            })
+        elif not lead_time_ok:
+            excluded.append({
+                "product_id": prod.product_id,
+                "reason": f"lead_time_exceeds_horizon:{prod.lead_time_days}d",
+            })
+
+        can_order = effective_eligible and lead_time_ok and (net_req > 0 or prod.mandatory_min_order_qty > 0)
 
         z_min = _ceil_div(max(prod.moq_units, prod.mandatory_min_order_qty, 1), prod.order_multiple)
         if can_order:
@@ -235,28 +405,33 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         else:
             z_max = 0
             if prod.mandatory_min_order_qty > 0:
-                # Mandatory order required on ineligible or lead-time-blocked item -> mathematically infeasible
-                return _error_result(scenario, SolverStatus.INFEASIBLE, f"Mandatory order on ineligible/lead-time-exceeded product {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
+                return _error_result(scenario, SolverStatus.INFEASIBLE, f"Mandatory order on ineligible/lead-time-exceeded product {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label, excluded_products=tuple(excluded))
 
         prepared.append({
             "prod": prod,
+            "fc": fc,
             "cost_minor": cost_minor,
             "demand_units": demand_units,
             "weight": float(weight),
             "net_req": net_req,
             "lead_time_ok": lead_time_ok,
+            "earliest_arrival_day": earliest_arrival,
+            "pre_arrival_unpreventable_shortage": pre_shortage,
+            "inv_at_arrival": inv_at_arrival,
+            "post_arrival_demand": post_demand,
+            "post_arrival_receipts": post_receipts,
+            "receipt_notes": receipt_notes,
+            "effective_eligible": effective_eligible,
             "can_order": can_order,
             "z_min": z_min,
             "z_max": z_max,
         })
 
-    # 4. Build MILP over active (orderable) products:
-    # For each active product j: variables [y_j (binary), z_j (integer lots), u_j (integer uncovered)]
+    # 4. Build MILP over active (orderable) products
     active_idx = [idx for idx, item in enumerate(prepared) if item["can_order"]]
     m_act = len(active_idx)
 
     if m_act == 0:
-        # No orderable demand: trivial optimal 0-order solution
         return _assemble_result(
             scenario=scenario,
             prepared=prepared,
@@ -269,17 +444,24 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
             num_vars=0,
             num_cons=0,
             t0=t0,
+            time_phased_used=time_phased_used,
+            excluded_products=tuple(excluded),
         )
 
-    # Objective scaling so primary (priority-weighted uncovered) strictly dominates cost,
-    # and cost strictly dominates deterministic lexicographical tie-breaking.
+    # Objective scaling mathematically guaranteed so primary (priority-weighted uncovered)
+    # strictly dominates secondary (expenditure), which strictly dominates tie-breaking.
     max_possible_cost_minor = sum(
         prepared[idx]["cost_minor"] * prepared[idx]["prod"].order_multiple * prepared[idx]["z_max"]
         for idx in active_idx
     )
+    min_weight = min(prepared[idx]["weight"] for idx in active_idx)
     w_primary = 1_000_000.0
     eps_cost = 1.0 / max(1.0, float(max_possible_cost_minor) * 100.0)
     eps_tie = eps_cost / max(10.0, float(m_act + 1) * 100.0)
+    max_secondary_total = float(max_possible_cost_minor) * eps_cost + sum(
+        eps_tie * float(j + 1) * float(prepared[idx]["net_req"]) for j, idx in enumerate(active_idx)
+    )
+    assert max_secondary_total < w_primary * min_weight * 0.01, "Objective scaling invariant violated"
 
     n_vars = 3 * m_act
     c = np.zeros(n_vars, dtype=np.float64)
@@ -293,15 +475,13 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
     con_lb: list[float] = []
     con_ub: list[float] = []
 
-    # Row 0: Exact integer budget constraint: sum(c_i * k_i * z_i) <= budget_minor
-    row_id = 0
+    # Row 0: Exact integer budget constraint
     for j, idx in enumerate(active_idx):
         item = prepared[idx]
         prod: ProductReplenishmentInput = item["prod"]
         lot_cost_minor = item["cost_minor"] * prod.order_multiple
         y_col, z_col, u_col = 3 * j, 3 * j + 1, 3 * j + 2
 
-        # Bounds
         lb[y_col] = 1.0 if prod.mandatory_min_order_qty > 0 else 0.0
         ub[y_col] = 1.0
         lb[z_col] = 0.0
@@ -309,12 +489,10 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         lb[u_col] = 0.0
         ub[u_col] = float(item["net_req"])
 
-        # Objective coefficients
         c[y_col] = 0.0
         c[z_col] = eps_cost * float(lot_cost_minor)
         c[u_col] = w_primary * item["weight"] + eps_tie * float(j + 1)
 
-        # Budget row 0
         rows.append(0)
         cols.append(z_col)
         vals.append(float(lot_cost_minor))
@@ -323,16 +501,11 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
     con_ub.append(float(budget_minor))
     row_id = 1
 
-    # Per-product constraints:
-    #   (a) z_j - z_min * y_j >= 0
-    #   (b) z_j - z_max * y_j <= 0
-    #   (c) u_j + k_j * z_j >= N_j
     for j, idx in enumerate(active_idx):
         item = prepared[idx]
         prod = item["prod"]
         y_col, z_col, u_col = 3 * j, 3 * j + 1, 3 * j + 2
 
-        # (a) z_j - z_min * y_j >= 0
         rows.extend([row_id, row_id])
         cols.extend([z_col, y_col])
         vals.extend([1.0, -float(item["z_min"])])
@@ -340,7 +513,6 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         con_ub.append(np.inf)
         row_id += 1
 
-        # (b) z_j - z_max * y_j <= 0
         rows.extend([row_id, row_id])
         cols.extend([z_col, y_col])
         vals.extend([1.0, -float(item["z_max"])])
@@ -348,7 +520,6 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         con_ub.append(0.0)
         row_id += 1
 
-        # (c) u_j + k_j * z_j >= N_j
         rows.extend([row_id, row_id])
         cols.extend([u_col, z_col])
         vals.extend([1.0, float(prod.order_multiple)])
@@ -368,7 +539,6 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         options={"time_limit": float(scenario.time_limit_s), "mip_rel_gap": 0.0, "presolve": True, "disp": False},
     )
 
-    # 5. Honest status mapping (NEVER label TIME_LIMIT as OPTIMAL!)
     if res.status == 2:
         return _error_result(
             scenario,
@@ -377,9 +547,9 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
             (time.perf_counter() - t0) * 1000.0,
             budget_minor=budget_minor,
             forecast_source=forecast_source_label,
+            excluded_products=tuple(excluded),
         )
     if res.status == 1:
-        # Time limit reached
         if res.x is None:
             return _error_result(
                 scenario,
@@ -388,6 +558,7 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
                 (time.perf_counter() - t0) * 1000.0,
                 budget_minor=budget_minor,
                 forecast_source=forecast_source_label,
+                excluded_products=tuple(excluded),
             )
         final_status = SolverStatus.TIME_LIMIT
     elif res.status == 0 and res.x is not None:
@@ -401,9 +572,10 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
             (time.perf_counter() - t0) * 1000.0,
             budget_minor=budget_minor,
             forecast_source=forecast_source_label,
+            excluded_products=tuple(excluded),
         )
 
-    # 6. Extract integer quantities and perform exact integer minor-unit budget reconciliation
+    # 6. Extract integer quantities and verify exact constraints
     order_qtys: dict[str, int] = {item["prod"].product_id: 0 for item in prepared}
     total_exp_minor = 0
     for j, idx in enumerate(active_idx):
@@ -421,11 +593,11 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
                 (time.perf_counter() - t0) * 1000.0,
                 budget_minor=budget_minor,
                 forecast_source=forecast_source_label,
+                excluded_products=tuple(excluded),
             )
         order_qtys[prod.product_id] = q_val
         total_exp_minor += q_val * item["cost_minor"]
 
-    # Hard post-solve monetary reconciliation: NEVER exceed authorized budget due to float rounding!
     if total_exp_minor > budget_minor:
         return _error_result(
             scenario,
@@ -434,6 +606,7 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
             (time.perf_counter() - t0) * 1000.0,
             budget_minor=budget_minor,
             forecast_source=forecast_source_label,
+            excluded_products=tuple(excluded),
         )
 
     raw_gap = getattr(res, "mip_gap", None)
@@ -453,6 +626,8 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         num_vars=n_vars,
         num_cons=row_id,
         t0=t0,
+        time_phased_used=time_phased_used,
+        excluded_products=tuple(excluded),
     )
 
 
@@ -469,28 +644,43 @@ def _assemble_result(
     num_vars: int,
     num_cons: int,
     t0: float,
+    time_phased_used: bool,
+    excluded_products: tuple[dict[str, object], ...],
 ) -> OptimizationResult:
     recs_raw = []
     total_exp_minor = 0
     total_net = 0
     total_rec = 0
     total_unc = 0
+    censoring_warnings = 0
 
     for item in prepared:
         prod: ProductReplenishmentInput = item["prod"]
+        fc: ForecastInputRecord = item["fc"]
         q = order_qtys[prod.product_id]
         line_cost_minor = q * item["cost_minor"]
         uncovered = max(0, item["net_req"] - q)
+        moq_overstock = max(0, q - item["net_req"]) if q > 0 else 0
+        proj_end_inv = max(0, item["inv_at_arrival"] + item["post_arrival_receipts"] + q - item["post_arrival_demand"])
+
         total_exp_minor += line_cost_minor
         total_net += item["net_req"]
         total_rec += q
         total_unc += uncovered
+        if fc.censoring_warning:
+            censoring_warnings += 1
 
-        explanations: list[str] = []
+        explanations: list[str] = list(item["receipt_notes"])
         if not prod.is_eligible:
             explanations.append("product_ineligible")
+        if fc.eligibility_status not in ("eligible", "eligible_with_censoring_warning"):
+            explanations.append(f"forecast_{fc.eligibility_status}")
+        if fc.censoring_warning:
+            explanations.append("historical_stockout_censoring_warning")
         if not item["lead_time_ok"]:
-            explanations.append(f"lead_time_exceeds_horizon:{prod.lead_time_days}d>{scenario.horizon_days}d")
+            explanations.append(f"lead_time_exceeds_horizon:{prod.lead_time_days}d")
+        if item["pre_arrival_unpreventable_shortage"] > 0:
+            explanations.append(f"pre_arrival_unpreventable_shortage:{item['pre_arrival_unpreventable_shortage']}u")
         if item["net_req"] == 0:
             explanations.append("sufficient_inventory_and_receipts")
         elif q == 0 and item["can_order"]:
@@ -503,14 +693,15 @@ def _assemble_result(
                 explanations.append(f"moq_and_multiple_applied:moq={prod.moq_units},mult={prod.order_multiple}")
             elif prod.order_multiple > 1:
                 explanations.append(f"order_multiple_applied:{prod.order_multiple}")
+            if moq_overstock > 0:
+                explanations.append(f"moq_or_multiple_exceeds_net_req:overstock={moq_overstock}u")
             if uncovered > 0:
                 explanations.append("partial_coverage_due_to_budget")
             else:
                 explanations.append("full_net_requirement_covered")
 
-        recs_raw.append((item, q, uncovered, line_cost_minor, tuple(explanations)))
+        recs_raw.append((item, q, uncovered, line_cost_minor, moq_overstock, proj_end_inv, tuple(explanations)))
 
-    # Deterministic priority ranking: ordered items first (by weight desc, line cost desc, product_id asc), then unfunded
     recs_raw.sort(
         key=lambda x: (
             0 if x[1] > 0 else 1,
@@ -542,8 +733,15 @@ def _assemble_result(
             order_multiple=item["prod"].order_multiple,
             constraint_explanations=expl,
             approval_status="pending_human_approval",
+            earliest_arrival_day=item["earliest_arrival_day"],
+            pre_arrival_unpreventable_shortage=item["pre_arrival_unpreventable_shortage"],
+            post_arrival_net_requirement=item["net_req"],
+            projected_ending_inventory=proj_inv,
+            moq_overstock_units=moq_ov,
+            forecast_eligibility_status=item["fc"].eligibility_status,
+            censoring_warning=item["fc"].censoring_warning,
         )
-        for rank, (item, q, unc, line_cost_minor, expl) in enumerate(recs_raw, start=1)
+        for rank, (item, q, unc, line_cost_minor, moq_ov, proj_inv, expl) in enumerate(recs_raw, start=1)
     )
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -578,9 +776,18 @@ def _assemble_result(
             "priority_weights": dict(scenario.priority_weights),
             "priority_weights_origin": "configurable_synthetic_scenario_defaults",
             "monetary_precision": "exact_integer_minor_units_1e-2",
+            "time_phased_balance_enabled": time_phased_used,
+            "forecast_target_type": "observed_fulfilled_sales",
+            "censoring_warning_products": censoring_warnings,
+            "optimization_scope_notice": (
+                "Controlled synthetic observed-sales optimization; NOT verified unconstrained-demand optimization."
+            ),
             "unsupported_constraints": ["supplier_aggregate_capacity", "warehouse_storage_capacity"],
             "no_automatic_orders": True,
             "human_approval_required": True,
         },
         error_message=None,
+        has_feasible_incumbent=True,
+        optimality_gap_unit="relative_fraction",
+        excluded_products=excluded_products,
     )

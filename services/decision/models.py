@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from enum import Enum
 from typing import Mapping
 
-MODEL_VERSION = "d01-milp-v1.0"
+MODEL_VERSION = "d01-milp-v1.1-timephased"
 MINOR_SCALE = Decimal("100")
 MAX_MINOR_AMOUNT = 10**14  # 1 trillion major units cap to prevent integer/float precision overflow
 
@@ -77,6 +77,13 @@ class ForecastInputRecord:
     available_at: str
     lower_bound: Decimal | str | int | None = None
     upper_bound: Decimal | str | int | None = None
+    daily_quantities: tuple[Decimal | str | int, ...] | None = None
+    horizon_completeness: str = "complete_7d"
+    eligibility_status: str = "eligible"
+    censoring_warning: bool = False
+    forecast_target_type: str = "observed_fulfilled_sales"
+    model_name: str = ""
+    mlflow_run_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -97,6 +104,9 @@ class ProductReplenishmentInput:
     product_priority_tier: str
     is_eligible: bool = True
     mandatory_min_order_qty: int = 0  # Optional hard floor (e.g. contractual commitment) for feasibility tests
+    expected_receipts_by_day: tuple[int, ...] | None = None
+    inventory_snapshot_id: str | None = None
+    cost_available_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -117,6 +127,7 @@ class OptimizationScenario:
     forecasts: tuple[ForecastInputRecord, ...]
     priority_weights: Mapping[str, float] = field(default_factory=lambda: dict(DEFAULT_SYNTHETIC_PRIORITY_WEIGHTS))
     time_limit_s: float = 5.0
+    max_forecast_age_days: int | None = None
 
 
 @dataclass(frozen=True)
@@ -144,6 +155,13 @@ class ProductRecommendation:
     order_multiple: int
     constraint_explanations: tuple[str, ...]
     approval_status: str = "pending_human_approval"
+    earliest_arrival_day: int | None = None
+    pre_arrival_unpreventable_shortage: int = 0
+    post_arrival_net_requirement: int = 0
+    projected_ending_inventory: int = 0
+    moq_overstock_units: int = 0
+    forecast_eligibility_status: str = "eligible"
+    censoring_warning: bool = False
 
 
 @dataclass(frozen=True)
@@ -178,3 +196,6 @@ class OptimizationResult:
     recommendations: tuple[ProductRecommendation, ...]
     assumptions: dict[str, object]
     error_message: str | None = None
+    has_feasible_incumbent: bool = True
+    optimality_gap_unit: str = "relative_fraction"
+    excluded_products: tuple[dict[str, object], ...] = ()

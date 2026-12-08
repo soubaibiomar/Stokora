@@ -10,7 +10,8 @@ import time
 
 from fastapi import Depends, HTTPException, Request
 
-ALLOWED_ROLES = {"analyst", "admin"}
+ALLOWED_ROLES = {"analyst", "approver", "admin"}
+APPROVER_ROLES = {"approver", "admin"}
 
 
 @dataclass(frozen=True)
@@ -124,3 +125,24 @@ def enforce_site_scope(principal: PrincipalContext, requested_site: str | None) 
 def enforce_dataset_scope(principal: PrincipalContext, dataset: str) -> None:
     if principal.allowed_datasets and dataset not in principal.allowed_datasets:
         raise HTTPException(status_code=403, detail={"code": "dataset_scope_denied", "message": "Dataset is outside authorized scope"})
+
+
+def enforce_approver_role(principal: PrincipalContext) -> None:
+    if not any(r in APPROVER_ROLES for r in principal.roles):
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "approval_role_required", "message": "Only explicitly authorized approvers or admins may approve or reject decisions"},
+        )
+
+
+def enforce_csrf_for_browser_write(request: Request) -> None:
+    """Reject cross-site browser state-changing requests lacking JSON content-type or X-Requested-With."""
+    origin = request.headers.get("Origin")
+    if origin:
+        ctype = (request.headers.get("Content-Type") or "").lower()
+        xrw = request.headers.get("X-Requested-With")
+        if "application/json" not in ctype and not xrw:
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "csrf_check_failed", "message": "State-changing browser request requires application/json or X-Requested-With"},
+            )

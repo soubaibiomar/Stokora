@@ -100,3 +100,8 @@ $$\min \sum_{i=1}^{n} \Bigl( W \cdot w_i \cdot u_i \;+\; \epsilon_{\text{cost}} 
 | `INFEASIBLE` | Mathematically infeasible constraint set (e.g., mandatory order floor exceeding budget); distinct from zero-budget where $q_i = 0$ is `OPTIMAL` |
 | `INVALID_INPUT` | Validation failure (tenant/site/currency mismatch, negative quantity, invalid MOQ/multiple, future `available_at`) |
 | `UNAVAILABLE` | Essential operational input missing (e.g., missing `unit_acquisition_cost` or inventory observation) |
+
+
+## STEP 09B Time-Phased Revision (`d01-milp-v1.1-timephased`, 2026-12-08)
+
+- Extended `services/decision/models.py` and `services/decision/solver.py` with day-by-day pre-arrival inventory balance separating `pre_arrival_unpreventable_shortage` from actionable post-arrival `net_requirement_units`, conservative treatment when receipt schedules are missing (`receipt_schedule_missing_conservative_treatment`), explicit `moq_overstock_units`, `has_feasible_incumbent`, `optimality_gap_unit = "relative_fraction"`, and typed STEP 08/09A adapter (`services/decision/adapter.py`). See [INTEGRATED_DECISION_CONTRACT.md](INTEGRATED_DECISION_CONTRACT.md).

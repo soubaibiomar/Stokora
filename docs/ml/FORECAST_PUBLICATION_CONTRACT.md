@@ -38,3 +38,10 @@ flowchart TD
 - **Idempotency:** Re-running publication for an already-committed `(feature_contract_version, dataset_id, source_snapshot_id, p01_run_id, p02_run_id)` returns `mode="idempotent_skip"` (`written=False`) without duplicating rows.
 - **Tenant Isolation:** `forecast_view()` binds `tenant_id` server-side before returning any DataFrame.
 - **D01 Compatibility:** `to_d01_forecast_inputs()` maps `demand_forecasts_7d` (aggregated 7-day demand, never single-day rows) to typed `services.decision.models.ForecastInputRecord` objects with UTC `available_at`, preserving `approval_status = "pending_human_approval"`.
+
+
+## 5. STEP 09 Horizon Completeness, Eligibility & Dual-Model P02 Extensions (2026-12-08)
+
+- **Horizon Reconciliation:** Exact STEP 08 locked 2025 accounting: `197,984` daily scored rows = `25,824` complete 7-day horizons (`180,768` rows) + `2,896` excluded incomplete horizons (`160` with 5 days + `2,736` with 6 days = `17,216` rows; `0` duplicates, `0` continuity violations). Partial sums are never published or served as complete 7-day forecasts (`422 incomplete_forecast_horizon`).
+- **Forward-Looking Inference (`pipelines/ml/step09/forecast_serving.py`):** Reloads persisted `mllib_gbt_regressor` without requiring future targets (`2025-12-24` → `560` daily / `80` complete 7d rows; `2025-12-28` → explicit `unavailable` due to missing 2026 calendar), separating true `generated_at` UTC from simulated `forecast_origin`.
+- **P02 Dual-Model Mart:** Preserves both `p02_rf_regressor` (`e36d5eb6…`) and `p02_logistic_classifier` (`525939d2…`) identities, `probability_calibrated = False`, and explicit disagreement flagging. See [INTEGRATED_DECISION_CONTRACT.md](../optimization/INTEGRATED_DECISION_CONTRACT.md).

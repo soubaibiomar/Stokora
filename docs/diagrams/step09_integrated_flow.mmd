@@ -1,0 +1,24 @@
+flowchart LR
+    subgraph ML["STEP 08 / 09A — Predictive Layer (Spark MLlib + MLflow)"]
+        M8["Persisted MLflow Models<br/>mllib_gbt_regressor (P01)<br/>p02_rf_regressor + p02_logistic_classifier (P02)"]
+        FWD["Forward Inference &<br/>Horizon Reconciliation<br/>(25,824 complete / 2,896 incomplete)"]
+        DELTA["Committed Delta Forecast Marts<br/>forecast_snapshot_manifest barrier"]
+        M8 --> FWD --> DELTA
+    end
+
+    subgraph OPT["STEP 09B — Decision Engine"]
+        ELIG["Decision-Time Eligibility &<br/>Stockout Censoring Gate"]
+        ADAPT["Typed ForecastToDecisionAdapter<br/>(tenant/site/dataset/snapshot)"]
+        SOLVER["Time-Aware HiGHS MILP<br/>d01-milp-v1.1-timephased<br/>(Exact Integer Minor Units)"]
+        DELTA --> ELIG --> ADAPT --> SOLVER
+    end
+
+    subgraph API["STEP 09C/09D — FastAPI & Transactional PostgreSQL"]
+        AUTH["HS256 JWT + RBAC/ABAC<br/>(analyst / approver / admin)"]
+        ROUTES["FastAPI v1 (23 paths)<br/>11 A01/A02 + 5 Forecast + 7 Decision"]
+        PG["PostgreSQL 16.16 UBI (step09)<br/>FOR UPDATE Decisions & Shared Budgets<br/>Append-Only decision_audit_log"]
+        AUTH --> ROUTES
+        ROUTES --> DELTA
+        ROUTES --> SOLVER
+        ROUTES --> PG
+    end
