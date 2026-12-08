@@ -1,0 +1,81 @@
+# Isolated UI-01 + API-01 qualification compose stack (never modifies canonical stokora-local).
+# Exposes ONLY the Next.js loopback browser entry point (127.0.0.1:13000 -> 3000).
+# FastAPI has ZERO host ports exposed and is reachable only over the private bridge network.
+name: stokora-ui-qualify
+
+services:
+  stokora-api:
+    image: ${STOKORA_API_IMAGE:-stokora-api:api01-s1}
+    container_name: stokora-ui-qualify-api
+    hostname: stokora-api
+    user: "1002:1002"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 3328m
+    cpus: "2.0"
+    environment:
+      STOKORA_API_GOLD_ROOT: /data/gold
+      STOKORA_API_JWT_SECRET_FILE: /run/secrets/api_jwt_secret
+      STOKORA_API_CORS_ORIGINS: http://127.0.0.1:13000,http://localhost:13000
+      HOME: /tmp
+      JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=/tmp"
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=1024m
+    volumes:
+      - ${STOKORA_UI_GOLD_HOST_DIR:-./.tmp/ui-qualify-gold}:/data/gold:ro
+      - ${STOKORA_UI_JWT_SECRET_HOST_FILE:-./.tmp/ui_jwt_secret}:/run/secrets/api_jwt_secret:ro
+    networks:
+      - ui_isolated
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  stokora-web:
+    image: ${STOKORA_WEB_IMAGE:-stokora-web:ui01-s1}
+    container_name: stokora-ui-qualify-web
+    hostname: stokora-web
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: "1.0"
+    depends_on:
+      stokora-api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${STOKORA_UI_PORT:-13000}:3000"
+    environment:
+      STOKORA_API_INTERNAL_URL: http://stokora-api:8000
+      STOKORA_API_JWT_SECRET_FILE: /run/secrets/api_jwt_secret
+      STOKORA_DEMO_AUTH_ENABLED: "true"
+      STOKORA_DEMO_USERS_FILE: /run/secrets/demo_users.json
+      STOKORA_COOKIE_SECURE: "false"
+      STOKORA_SESSION_TTL_S: "3600"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+    volumes:
+      - ${STOKORA_UI_JWT_SECRET_HOST_FILE:-./.tmp/ui_jwt_secret}:/run/secrets/api_jwt_secret:ro
+      - ${STOKORA_UI_DEMO_USERS_HOST_FILE:-./.tmp/ui_demo_users.json}:/run/secrets/demo_users.json:ro
+    networks:
+      - ui_isolated
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/connexion').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+networks:
+  ui_isolated:
+    driver: bridge
