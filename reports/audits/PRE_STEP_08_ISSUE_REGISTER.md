@@ -149,6 +149,10 @@ Candidate Spark image `stokora-spark:scale02-s1` (`sha256:90ef152d32a7e7457dd8bd
 
 Offline Trivy 0.77.0 scan `PASS` integrity at **0 CRITICAL / 24 HIGH / 16 distinct** (`0` new CVEs, `552` SBOM components); 15/15 isolated suite phases `rc=0`; frozen STEP 07 4-hash parity exact; 20,000-row backlog `67.4 s` / `296.7 rows/s` (`0` missing/`0` unexpected); `74/74` protected hashes intact; Gitleaks `0` leaks; canonical `stokora-local` untouched. [SCALE-02 acceptance](SCALE_02_ACCEPTANCE.md) · [SCALE-02 baseline](../performance/SCALE_02_BASELINE.md)
 
+## Pre-STEP 08 final qualification (2026-12-08)
+
+Branch `gemini/pre-step08-final` (uncommitted, from SCALE-02 commit `3d5d30c`): targeted 20k CDC thread/PID profiling passed (`346/512` PIDs, `337` JVM threads, `16/16/16` SQL caps), upstream advisory check confirmed no supported Spark 4.0.x/Hadoop 3.4.x/Parquet 1.15.x patch clears the 16 remaining HIGH CVEs, and [business KPI data contracts](../../contracts/business_kpis.md) + [synthetic dataset specification](../../docs/data/SYNTHETIC_DATASET_SPEC.md) + contract tests (`3/3 PASS`) were established. [Pre-STEP 08 Final Readiness](PRE_STEP_08_FINAL_READINESS.md)
+
 SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (24 upstream-blocked JVM HIGH), and STEP 08 **BLOCKED**.
 
 ## Independent STEP 01–07 certification
