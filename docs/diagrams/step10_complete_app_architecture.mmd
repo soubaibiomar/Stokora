@@ -1,0 +1,11 @@
+flowchart LR
+    Browser["Real Chrome / User Browser<br/>Next.js 16.5.1 + React 19 + GSAP 3.15 + Recharts<br/>A01 · A02 · P01 · P02 · D01 (French UI)"]
+    BFF["Next.js Server-Side BFF (stokora-web:step10-s1)<br/>127.0.0.1:3010 -> 3000<br/>HttpOnly HS256 JWT + Double-Submit CSRF<br/>Strict 23-Route GET/POST Allowlist"]
+    API["FastAPI Service (stokora-api:step09-s1)<br/>Internal step10-net:8000<br/>Single SparkSession + LRU Cache + HiGHS MILP"]
+    Delta["Committed Delta Marts (RO)<br/>business_gold (A01/A02)<br/>forecasts (P01/P02)"]
+    PG["PostgreSQL 16.16 UBI (step10-postgres)<br/>step09 Schema (ACID FOR UPDATE)<br/>Append-Only decision_audit_log"]
+
+    Browser -->|"Same-Origin HTTPS/HTTP + Cookies"| BFF
+    BFF -->|"Bearer JWT + Idempotency-Key"| API
+    API --> Delta
+    API -->|"pg8000 Pool (SCRAM-SHA-256)"| PG

@@ -1,7 +1,8 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getApiBaseUrl, loadJwtSecret, SESSION_COOKIE, verifyHs256Jwt } from "@/lib/server-auth";
+import { CSRF_COOKIE, getApiBaseUrl, loadJwtSecret, SESSION_COOKIE, verifyHs256Jwt } from "@/lib/server-auth";
 
-const ALLOWED_PATHS = new Set([
+const ALLOWED_GET_STATIC = new Set([
   "health/live",
   "health/ready",
   "api/v1/snapshots/current",
@@ -13,22 +14,60 @@ const ALLOWED_PATHS = new Set([
   "api/v1/sales/seasonality",
   "api/v1/sales/events",
   "api/v1/products/rankings",
+  "api/v1/forecasts/metadata",
+  "api/v1/forecasts/daily",
+  "api/v1/forecasts/weekly",
+  "api/v1/forecasts/seasonal",
+  "api/v1/forecasts/models",
+  "api/v1/decisions",
 ]);
 
-export async function GET(
+const ALLOWED_POST_STATIC = new Set([
+  "api/v1/decisions/scenarios",
+  "api/v1/decisions/optimize",
+]);
+
+const DECISION_GET_RE = /^api\/v1\/decisions\/dec-[a-f0-9]{16}(\/audit)?$/;
+const DECISION_POST_RE = /^api\/v1\/decisions\/dec-[a-f0-9]{16}\/(approve|reject)$/;
+
+function isAllowed(method: "GET" | "POST", joined: string): boolean {
+  if (method === "GET") {
+    return ALLOWED_GET_STATIC.has(joined) || DECISION_GET_RE.test(joined);
+  }
+  return ALLOWED_POST_STATIC.has(joined) || DECISION_POST_RE.test(joined);
+}
+
+function timingSafeMatch(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const ab = Buffer.from(a, "utf8");
+  const bb = Buffer.from(b, "utf8");
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
+
+async function handleProxy(
   req: NextRequest,
+  method: "GET" | "POST",
   context: { params: Promise<{ path: string[] }> }
 ) {
   const { path } = await context.params;
   const joined = path.join("/");
-  if (!ALLOWED_PATHS.has(joined)) {
+
+  if (!isAllowed(method, joined)) {
     return NextResponse.json(
-      { error: { code: "not_found", message: "Endpoint analytique non autorisé." } },
+      { error: { code: "not_found", message: "Endpoint API non autorisé." } },
       { status: 404, headers: { "Cache-Control": "no-store" } }
     );
   }
 
-  const isHealth = joined.startsWith("health/");
+  // Block client-supplied tenant_id override at BFF boundary
+  if (req.nextUrl.searchParams.has("tenant_id")) {
+    return NextResponse.json(
+      { error: { code: "tenant_override_forbidden", message: "Le périmètre tenant est dérivé uniquement de la session." } },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const isHealth = method === "GET" && joined.startsWith("health/");
   const token = req.cookies.get(SESSION_COOKIE)?.value || "";
 
   if (!isHealth) {
@@ -55,6 +94,18 @@ export async function GET(
     }
   }
 
+  // Double-submit CSRF enforcement on every state-changing BFF POST route
+  if (method === "POST") {
+    const csrfCookie = req.cookies.get(CSRF_COOKIE)?.value || "";
+    const csrfHeader = req.headers.get("x-stokora-csrf") || "";
+    if (!timingSafeMatch(csrfCookie, csrfHeader)) {
+      return NextResponse.json(
+        { error: { code: "csrf_invalid", message: "Jeton CSRF manquant ou invalide." } },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+  }
+
   const targetUrl = new URL(`${getApiBaseUrl()}/${joined}`);
   req.nextUrl.searchParams.forEach((value, key) => {
     targetUrl.searchParams.append(key, value);
@@ -69,9 +120,20 @@ export async function GET(
     if (token && !isHealth) {
       headers.Authorization = `Bearer ${token}`;
     }
+    let bodyPayload: string | undefined;
+    if (method === "POST") {
+      headers["Content-Type"] = "application/json";
+      const idem = req.headers.get("idempotency-key");
+      if (idem) headers["Idempotency-Key"] = idem;
+      const corr = req.headers.get("x-correlation-id");
+      if (corr) headers["X-Correlation-ID"] = corr;
+      bodyPayload = await req.text();
+    }
+
     const upstream = await fetch(targetUrl.toString(), {
-      method: "GET",
+      method,
       headers,
+      body: bodyPayload,
       cache: "no-store",
       signal: controller.signal,
     });
@@ -99,4 +161,12 @@ export async function GET(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function GET(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  return handleProxy(req, "GET", context);
+}
+
+export async function POST(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  return handleProxy(req, "POST", context);
 }

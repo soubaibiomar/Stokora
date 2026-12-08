@@ -9,13 +9,14 @@ import {
   AlertTriangle,
   BarChart3,
   CalendarRange,
+  ClipboardCheck,
   LayoutDashboard,
-  Lock,
   LogOut,
   Menu,
   Package,
   Settings,
   ShoppingCart,
+  Sparkles,
   TrendingUp,
   X,
 } from "lucide-react";
@@ -32,18 +33,35 @@ interface NavItem {
   future?: boolean;
 }
 
-const PRIMARY_NAV: NavItem[] = [
-  { href: "/", label: "Vue d'ensemble", icon: LayoutDashboard },
-  { href: "/stocks", label: "Gestion des stocks", icon: Package },
-  { href: "/ruptures-surstocks", label: "Ruptures et surstocks", icon: AlertTriangle },
-  { href: "/ventes", label: "Analyse des ventes", icon: BarChart3 },
-  { href: "/saisonnalite-evenements", label: "Saisonnalité & événements", icon: CalendarRange },
-  { href: "/parametres", label: "Profil et paramètres", icon: Settings },
-];
-
-const FUTURE_NAV: NavItem[] = [
-  { href: "/previsions", label: "Prévisions (P01/P02)", icon: TrendingUp, badge: "Bientôt", future: true },
-  { href: "/reapprovisionnement", label: "Réapprovisionnement (D01)", icon: ShoppingCart, badge: "Bientôt", future: true },
+const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: "Analytique (A01 & A02)",
+    items: [
+      { href: "/", label: "Vue d'ensemble", icon: LayoutDashboard },
+      { href: "/stocks", label: "Gestion des stocks", icon: Package },
+      { href: "/ruptures-surstocks", label: "Ruptures et surstocks", icon: AlertTriangle },
+      { href: "/ventes", label: "Analyse des ventes", icon: BarChart3 },
+      { href: "/saisonnalite-evenements", label: "Saisonnalité & événements", icon: CalendarRange },
+    ],
+  },
+  {
+    title: "Prévisions (P01 & P02)",
+    items: [
+      { href: "/previsions", label: "Prévisions 7 jours", icon: TrendingUp },
+      { href: "/previsions-saisonnieres", label: "Prévisions saisonnières", icon: Sparkles },
+    ],
+  },
+  {
+    title: "Décisions (D01)",
+    items: [
+      { href: "/reapprovisionnement", label: "Réapprovisionnement", icon: ShoppingCart },
+      { href: "/decisions", label: "Validations & Audit", icon: ClipboardCheck },
+    ],
+  },
+  {
+    title: "Compte",
+    items: [{ href: "/parametres", label: "Profil et paramètres", icon: Settings }],
+  },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -77,67 +95,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const renderLinks = (onNavigate?: () => void) => (
     <div className="flex flex-1 flex-col justify-between overflow-y-auto px-3 py-4">
-      <div className="space-y-6">
-        <nav aria-label="Navigation principale" className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--stokora-text-muted)]">
-            Analytique A01 & A02
-          </p>
-          {PRIMARY_NAV.map((item) => {
-            const active = pathname === item.href;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--stokora-navy)] text-white shadow-xs"
-                    : "text-[var(--stokora-text)] hover:bg-[var(--stokora-surface-subtle)]"
-                }`}
-              >
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${active ? "text-[var(--stokora-sky)]" : "text-[var(--stokora-text-muted)]"}`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <nav aria-label="Modules futurs non implémentés" className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--stokora-text-muted)]">
-            Modules à venir
-          </p>
-          {FUTURE_NAV.map((item) => {
-            const active = pathname === item.href;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
-                className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--stokora-surface-subtle)] text-[var(--stokora-navy)]"
-                    : "text-[var(--stokora-text-muted)] hover:bg-[var(--stokora-surface-subtle)]"
-                }`}
-              >
-                <span className="flex items-center gap-2.5 truncate">
-                  <Icon className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+      <div className="space-y-5">
+        {NAV_GROUPS.map((group) => (
+          <nav key={group.title} aria-label={group.title} className="space-y-1">
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--stokora-text-muted)]">
+              {group.title}
+            </p>
+            {group.items.map((item) => {
+              const active = pathname === item.href;
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                    active
+                      ? "bg-[var(--stokora-navy)] text-white shadow-xs"
+                      : "text-[var(--stokora-text)] hover:bg-[var(--stokora-surface-subtle)]"
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${active ? "text-[var(--stokora-sky)]" : "text-[var(--stokora-text-muted)]"}`}
+                    aria-hidden="true"
+                  />
                   <span className="truncate">{item.label}</span>
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--stokora-border)] bg-white px-2 py-0.5 text-[10px] font-medium text-[var(--stokora-text-muted)]">
-                  <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                  {item.badge}
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
+                </Link>
+              );
+            })}
+          </nav>
+        ))}
       </div>
 
       <div className="mt-6 border-t border-[var(--stokora-border)] pt-4">

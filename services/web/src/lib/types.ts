@@ -198,3 +198,356 @@ export interface ApiErrorBody {
     message?: string;
   };
 }
+
+
+/* ---------------- STEP 09 / STEP 10: Forecasts (P01/P02) & Decisions (D01) ---------------- */
+
+export interface ForecastMetadataResponse {
+  dataset: string;
+  tenant_id: string;
+  snapshot_id: string;
+  source_snapshot_id: string;
+  publish_attempt_id: string;
+  p01_mlflow_run_id: string;
+  p02_mlflow_run_id: string;
+  feature_contract_version: string;
+  forecast_target_type: string;
+  is_simulated: boolean;
+  published_at: string;
+  available_sites: string[];
+  latest_complete_origins: string[];
+  mart_counts: Record<string, number>;
+  experimental_assumptions: Record<string, string>;
+  cache_hit?: boolean;
+}
+
+export interface ForecastDailyItem {
+  dataset: string;
+  tenant_id: string;
+  site_id: string;
+  product_id: string;
+  category_id: string;
+  forecast_origin: string;
+  horizon_day: number;
+  target_date: string;
+  predicted_quantity: number;
+  forecast_target_type: string;
+  model_name: string;
+  mlflow_run_id: string;
+  snapshot_id: string;
+  available_at: string;
+  is_simulated: boolean;
+}
+
+export interface ForecastDailyResponse {
+  dataset: string;
+  snapshot_id: string;
+  is_simulated: boolean;
+  total_count: number;
+  limit: number;
+  offset: number;
+  items: ForecastDailyItem[];
+}
+
+export interface ForecastWeeklyItem {
+  dataset: string;
+  tenant_id: string;
+  site_id: string;
+  product_id: string;
+  category_id: string;
+  forecast_origin: string;
+  horizon_days: number;
+  horizon_days_present: number;
+  horizon_completeness: string;
+  predicted_7d_quantity: number;
+  forecast_target_type: string;
+  model_name: string;
+  mlflow_run_id: string;
+  snapshot_id: string;
+  eligibility_status: string;
+  available_at: string;
+  is_simulated: boolean;
+}
+
+export interface ForecastWeeklyResponse {
+  dataset: string;
+  snapshot_id: string;
+  is_simulated: boolean;
+  total_count: number;
+  limit: number;
+  offset: number;
+  items: ForecastWeeklyItem[];
+}
+
+export interface ForecastSeasonalItem {
+  dataset: string;
+  tenant_id: string;
+  site_id: string;
+  product_id: string;
+  category_id: string;
+  target_year: number;
+  target_season: string;
+  reference_demand_daily: number | null;
+  predicted_seasonal_demand_daily: number | null;
+  predicted_seasonal_uplift_pct: number | null;
+  experimental_threshold_pct: number;
+  regression_model_name: string;
+  regression_mlflow_run_id: string;
+  regression_derived_increase_flag: boolean;
+  classification_model_name: string | null;
+  classification_mlflow_run_id: string | null;
+  classification_increase_flag: boolean | null;
+  classification_raw_score: number | null;
+  probability_calibrated: boolean;
+  models_agree: boolean | null;
+  disagreement_note: string | null;
+  snapshot_id: string;
+  is_simulated: boolean;
+}
+
+export interface ForecastSeasonalResponse {
+  dataset: string;
+  snapshot_id: string;
+  is_simulated: boolean;
+  experimental_threshold_pct: number;
+  annual_cycles_limitation: string;
+  total_count: number;
+  limit: number;
+  offset: number;
+  items: ForecastSeasonalItem[];
+}
+
+export interface ForecastModelMetricItem {
+  business_requirement: string;
+  model_name: string;
+  model_role: string;
+  split: string;
+  mae: number | null;
+  rmse: number | null;
+  wape: number | null;
+  mase: number | null;
+  bias: number | null;
+  f1: number | null;
+  pr_auc: number | null;
+  mlflow_run_id: string;
+  snapshot_id: string;
+  evaluation_note: string;
+  is_simulated: boolean;
+}
+
+export interface ForecastModelsResponse {
+  dataset: string;
+  snapshot_id: string;
+  is_simulated: boolean;
+  items: ForecastModelMetricItem[];
+}
+
+export interface OperationalProductInput {
+  product_id: string;
+  unit_acquisition_cost: string;
+  currency: string;
+  available_inventory: number;
+  expected_receipts: number;
+  safety_stock_units: number;
+  lead_time_days: number;
+  moq_units: number;
+  order_multiple: number;
+  product_priority_tier: "A" | "B" | "C";
+  is_eligible: boolean;
+}
+
+export interface CreateScenarioPayload {
+  site_id: string;
+  dataset?: string;
+  forecast_origin: string;
+  budget_cap: string;
+  budget_allocation_key: string;
+  currency: string;
+  decision_timestamp: string;
+  max_forecast_age_days: number;
+  time_limit_s: number;
+  products: OperationalProductInput[];
+}
+
+export interface ScenarioResponse {
+  scenario_id: string;
+  tenant_id: string;
+  site_id: string;
+  dataset: string;
+  forecast_snapshot_id: string;
+  budget_allocation_key: string;
+  budget_cap_minor: number;
+  currency: string;
+  decision_timestamp: string;
+  is_simulated: boolean;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ProductRecommendationItem {
+  product_id: string;
+  tenant_id: string;
+  site_id: string;
+  priority_tier: string;
+  priority_weight: number;
+  priority_rank: number;
+  forecast_demand_units: number;
+  available_inventory: number;
+  expected_receipts: number;
+  safety_stock_units: number;
+  net_requirement_units: number;
+  recommended_order_qty: number;
+  remaining_uncovered_units: number;
+  unit_acquisition_cost: string;
+  estimated_line_cost: string;
+  currency: string;
+  lead_time_days: number;
+  moq_units: number;
+  order_multiple: number;
+  constraint_explanations: string[];
+  approval_status: string;
+  earliest_arrival_day: number | null;
+  pre_arrival_unpreventable_shortage: number;
+  post_arrival_net_requirement: number;
+  projected_ending_inventory: number;
+  moq_overstock_units: number;
+  forecast_eligibility_status: string;
+  censoring_warning: boolean;
+}
+
+export interface OptimizationResultPayload {
+  scenario_id: string;
+  dataset: string;
+  snapshot_id: string;
+  tenant_id: string;
+  site_id: string;
+  currency: string;
+  forecast_source: string;
+  horizon_days: number;
+  is_simulated: boolean;
+  status: string;
+  approval_status: string;
+  model_version: string;
+  solver_name: string;
+  total_budget: string;
+  total_expenditure: string;
+  remaining_budget: string;
+  total_net_requirement_units: number;
+  total_recommended_units: number;
+  total_remaining_uncovered_units: number;
+  objective_value: number | null;
+  optimality_gap: number | null;
+  optimality_gap_unit?: string;
+  has_feasible_incumbent: boolean;
+  num_products: number;
+  num_variables: number;
+  num_constraints: number;
+  solve_time_ms: number;
+  recommendations: ProductRecommendationItem[];
+  excluded_products?: Array<{ product_id: string; reason: string }>;
+  assumptions: Record<string, unknown>;
+  error_message: string | null;
+}
+
+export interface OptimizeDecisionResponse {
+  decision_id: string;
+  scenario_id: string;
+  approval_status: string;
+  idempotent_replay: boolean;
+  input_digest: string;
+  recommendation_digest: string;
+  created_at: string;
+  correlation_id: string;
+  result: OptimizationResultPayload;
+}
+
+export interface DecisionListItem {
+  decision_id: string;
+  scenario_id: string;
+  tenant_id: string;
+  site_id: string;
+  dataset: string;
+  forecast_snapshot_id: string;
+  budget_allocation_key: string;
+  approval_status: string;
+  solver_status: string;
+  total_budget_minor: number;
+  total_expenditure_minor: number;
+  total_recommended_units: number;
+  created_by: string;
+  created_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+}
+
+export interface DecisionListResponse {
+  total_count: number;
+  limit: number;
+  offset: number;
+  items: DecisionListItem[];
+}
+
+export interface DecisionDetailResponse {
+  decision_id: string;
+  scenario_id: string;
+  tenant_id: string;
+  site_id: string;
+  dataset: string;
+  forecast_snapshot_id: string;
+  forecast_model_identity: string;
+  solver_model_version: string;
+  budget_allocation_key: string;
+  input_digest: string;
+  recommendation_digest: string;
+  approval_status: string;
+  solver_status: string;
+  total_budget_minor: number;
+  total_expenditure_minor: number;
+  remaining_budget_minor: number;
+  total_recommended_units: number;
+  total_uncovered_units: number;
+  optimality_gap: number | null;
+  solve_time_ms: number;
+  has_feasible_incumbent: boolean;
+  created_by: string;
+  created_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  result: OptimizationResultPayload;
+}
+
+export interface DecisionTransitionResponse {
+  decision_id: string;
+  scenario_id: string;
+  previous_status: string;
+  approval_status: string;
+  decided_by: string;
+  decided_at: string;
+  reason: string;
+  correlation_id: string;
+  no_automatic_orders: boolean;
+}
+
+export interface DecisionAuditItem {
+  audit_id: number;
+  decision_id: string;
+  scenario_id: string;
+  tenant_id: string;
+  site_id: string;
+  previous_status: string | null;
+  new_status: string;
+  actor_sub: string;
+  actor_roles: string[];
+  reason: string | null;
+  input_digest: string;
+  recommendation_digest: string;
+  correlation_id: string;
+  created_at: string;
+}
+
+export interface DecisionAuditResponse {
+  decision_id: string;
+  count: number;
+  items: DecisionAuditItem[];
+}

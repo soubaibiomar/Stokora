@@ -20,7 +20,11 @@ import {
   formatRatePct,
   formatSignedUpliftRatio,
 } from "@/lib/format";
-import type { DashboardOverviewResponse, FilterMetadataResponse } from "@/lib/types";
+import type {
+  DashboardOverviewResponse,
+  FilterMetadataResponse,
+  ForecastMetadataResponse,
+} from "@/lib/types";
 import { useSession } from "@/components/SessionContext";
 import { KpiCard } from "@/components/KpiCard";
 import { MotionSection } from "@/components/MotionSection";
@@ -41,6 +45,16 @@ export default function DashboardOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ status?: number; message: string } | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [fcMeta, setFcMeta] = useState<ForecastMetadataResponse | null>(null);
+  const [pendingDecisionsCount, setPendingDecisionsCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!session) return;
+    const ctrl = new AbortController();
+    apiClient.getForecastMetadata(selectedDataset || undefined, ctrl.signal).then(setFcMeta).catch(() => {});
+    apiClient.listDecisions({ status: "pending_human_approval", limit: 1 }, ctrl.signal).then((r) => setPendingDecisionsCount(r.total_count)).catch(() => {});
+    return () => ctrl.abort();
+  }, [session, selectedDataset]);
 
   useEffect(() => {
     if (!session || !data) return;
@@ -110,7 +124,7 @@ export default function DashboardOverviewPage() {
             Vue d&apos;ensemble
           </h1>
           <p className="mt-1 text-sm text-[var(--stokora-text-muted)]">
-            Synthèse des risques de stock (A01) et des associations événementielles observées (A02).
+            Synthèse intégrée : stocks (A01), événements (A02), prévisions (P01/P02) et validations (D01).
           </p>
         </div>
 
@@ -401,6 +415,56 @@ export default function DashboardOverviewPage() {
               </div>
             </section>
           ) : null}
+
+          {/* Integrated Predictive & Decision Summary (P01, P02, D01) */}
+          <section data-animate="item" className="stokora-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[var(--stokora-navy)]">
+                Intelligence prédictive &amp; décisions (P01 · P02 · D01)
+              </h2>
+              <span className="text-[11px] text-[var(--stokora-text-muted)]">
+                Origine simulée : {fcMeta?.latest_complete_origins?.[0] || "—"} · Snapshot : {fcMeta?.snapshot_id?.slice(0, 12) || "—"}
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Link
+                href="/previsions"
+                className="rounded-xl border border-[var(--stokora-border)] bg-[var(--stokora-surface)] p-4 transition-colors hover:bg-[var(--stokora-surface-subtle)]"
+              >
+                <p className="text-xs font-semibold text-[var(--stokora-violet)]">P01 · Prévisions 7 jours</p>
+                <p className="mt-1 text-lg font-semibold text-[var(--stokora-navy)]">
+                  {fcMeta?.mart_counts?.demand_forecasts_7d?.toLocaleString("fr-FR") ?? "—"} horizons
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--stokora-text-muted)]">
+                  Modèle mllib_gbt_regressor · Consulter les courbes →
+                </p>
+              </Link>
+              <Link
+                href="/previsions-saisonnieres"
+                className="rounded-xl border border-[var(--stokora-border)] bg-[var(--stokora-surface)] p-4 transition-colors hover:bg-[var(--stokora-surface-subtle)]"
+              >
+                <p className="text-xs font-semibold text-[var(--stokora-violet)]">P02 · Prévisions saisonnières</p>
+                <p className="mt-1 text-lg font-semibold text-[var(--stokora-navy)]">
+                  {fcMeta?.mart_counts?.seasonal_demand_predictions?.toLocaleString("fr-FR") ?? "—"} séries
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--stokora-text-muted)]">
+                  Double modèle RF + Logistique (seuil +20 % exp.) →
+                </p>
+              </Link>
+              <Link
+                href="/decisions"
+                className="rounded-xl border border-[var(--stokora-border)] bg-[var(--stokora-surface)] p-4 transition-colors hover:bg-[var(--stokora-surface-subtle)]"
+              >
+                <p className="text-xs font-semibold text-[var(--stokora-violet)]">D01 · Validations humaines</p>
+                <p className="mt-1 text-lg font-semibold text-[var(--stokora-navy)]">
+                  {pendingDecisionsCount !== null ? `${pendingDecisionsCount} en attente` : "—"}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--stokora-text-muted)]">
+                  Optimisation HiGHS &amp; approbation PostgreSQL →
+                </p>
+              </Link>
+            </div>
+          </section>
         </MotionSection>
       ) : null}
     </div>

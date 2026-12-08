@@ -7,12 +7,24 @@
  */
 
 import type {
+  CreateScenarioPayload,
   DashboardOverviewResponse,
+  DecisionAuditResponse,
+  DecisionDetailResponse,
+  DecisionListResponse,
+  DecisionTransitionResponse,
   EventSalesResponse,
   FilterMetadataResponse,
+  ForecastDailyResponse,
+  ForecastMetadataResponse,
+  ForecastModelsResponse,
+  ForecastSeasonalResponse,
+  ForecastWeeklyResponse,
   HealthResponse,
   InventoryMetricsResponse,
+  OptimizeDecisionResponse,
   ProductRankingsResponse,
+  ScenarioResponse,
   SeasonalSalesResponse,
   SessionInfo,
   SnapshotMeta,
@@ -123,6 +135,55 @@ async function fetchJson<T>(
   } finally {
     inflightMap.delete(cacheKey);
   }
+}
+
+function readCsrfCookie(): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.match(/(?:^|; )stokora_csrf=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+async function postJson<T>(
+  url: string,
+  payload: unknown,
+  options?: { idempotencyKey?: string; correlationId?: string; signal?: AbortSignal }
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  };
+  const csrf = readCsrfCookie();
+  if (csrf) headers["x-stokora-csrf"] = csrf;
+  if (options?.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+  if (options?.correlationId) headers["X-Correlation-ID"] = options.correlationId;
+
+  const res = await fetch(url, {
+    method: "POST",
+    credentials: "same-origin",
+    headers,
+    body: JSON.stringify(payload),
+    signal: options?.signal,
+  });
+  const text = await res.text();
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    const errObj = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new ApiClientError(
+      res.status,
+      errObj?.code ?? `http_${res.status}`,
+      errObj?.message ?? `Erreur API (${res.status})`
+    );
+  }
+  // Invalidate cached decision lists after state-changing mutations
+  for (const k of Array.from(responseCache.keys())) {
+    if (k.includes("/api/v1/decisions")) responseCache.delete(k);
+  }
+  return body as T;
 }
 
 export const apiClient = {
@@ -245,6 +306,114 @@ export const apiClient = {
     return fetchJson<ProductRankingsResponse>(
       `/api/proxy/api/v1/products/rankings${buildQuery(params)}`,
       { signal }
+    );
+  },
+
+  /* ---- STEP 09 / STEP 10: Forecasts (P01/P02) & Decisions (D01) ---- */
+  getForecastMetadata(dataset?: string, signal?: AbortSignal): Promise<ForecastMetadataResponse> {
+    return fetchJson<ForecastMetadataResponse>(
+      `/api/proxy/api/v1/forecasts/metadata${buildQuery({ dataset })}`,
+      { signal }
+    );
+  },
+
+  getForecastsDaily(
+    params: { dataset?: string; site_id?: string; product_id?: string; forecast_origin?: string; limit?: number; offset?: number },
+    signal?: AbortSignal
+  ): Promise<ForecastDailyResponse> {
+    return fetchJson<ForecastDailyResponse>(
+      `/api/proxy/api/v1/forecasts/daily${buildQuery(params)}`,
+      { signal }
+    );
+  },
+
+  getForecastsWeekly(
+    params: { dataset?: string; site_id?: string; product_id?: string; forecast_origin?: string; limit?: number; offset?: number },
+    signal?: AbortSignal
+  ): Promise<ForecastWeeklyResponse> {
+    return fetchJson<ForecastWeeklyResponse>(
+      `/api/proxy/api/v1/forecasts/weekly${buildQuery(params)}`,
+      { signal }
+    );
+  },
+
+  getForecastsSeasonal(
+    params: { dataset?: string; site_id?: string; product_id?: string; target_season?: string; target_year?: number; limit?: number; offset?: number },
+    signal?: AbortSignal
+  ): Promise<ForecastSeasonalResponse> {
+    return fetchJson<ForecastSeasonalResponse>(
+      `/api/proxy/api/v1/forecasts/seasonal${buildQuery(params)}`,
+      { signal }
+    );
+  },
+
+  getForecastModels(dataset?: string, signal?: AbortSignal): Promise<ForecastModelsResponse> {
+    return fetchJson<ForecastModelsResponse>(
+      `/api/proxy/api/v1/forecasts/models${buildQuery({ dataset })}`,
+      { signal }
+    );
+  },
+
+  createDecisionScenario(payload: CreateScenarioPayload): Promise<ScenarioResponse> {
+    return postJson<ScenarioResponse>("/api/proxy/api/v1/decisions/scenarios", payload);
+  },
+
+  optimizeDecision(
+    scenarioId: string,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<OptimizeDecisionResponse> {
+    return postJson<OptimizeDecisionResponse>(
+      "/api/proxy/api/v1/decisions/optimize",
+      { scenario_id: scenarioId },
+      options
+    );
+  },
+
+  listDecisions(
+    params: { site_id?: string; status?: string; limit?: number; offset?: number },
+    signal?: AbortSignal
+  ): Promise<DecisionListResponse> {
+    return fetchJson<DecisionListResponse>(
+      `/api/proxy/api/v1/decisions${buildQuery(params)}`,
+      { signal, bypassCache: true }
+    );
+  },
+
+  getDecision(decisionId: string, signal?: AbortSignal): Promise<DecisionDetailResponse> {
+    return fetchJson<DecisionDetailResponse>(
+      `/api/proxy/api/v1/decisions/${encodeURIComponent(decisionId)}`,
+      { signal, bypassCache: true }
+    );
+  },
+
+  approveDecision(
+    decisionId: string,
+    payload: { reason: string; expected_recommendation_digest?: string },
+    options?: { correlationId?: string }
+  ): Promise<DecisionTransitionResponse> {
+    return postJson<DecisionTransitionResponse>(
+      `/api/proxy/api/v1/decisions/${encodeURIComponent(decisionId)}/approve`,
+      payload,
+      options
+    );
+  },
+
+  rejectDecision(
+    decisionId: string,
+    payload: { reason: string; expected_recommendation_digest?: string },
+    options?: { correlationId?: string }
+  ): Promise<DecisionTransitionResponse> {
+    return postJson<DecisionTransitionResponse>(
+      `/api/proxy/api/v1/decisions/${encodeURIComponent(decisionId)}/reject`,
+      payload,
+      options
+    );
+  },
+
+  getDecisionAudit(decisionId: string, signal?: AbortSignal): Promise<DecisionAuditResponse> {
+    return fetchJson<DecisionAuditResponse>(
+      `/api/proxy/api/v1/decisions/${encodeURIComponent(decisionId)}/audit`,
+      { signal, bypassCache: true }
     );
   },
 };

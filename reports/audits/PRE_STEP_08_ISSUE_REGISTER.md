@@ -179,7 +179,11 @@ Committed locally on `gemini/step08` (`b1d0f5d`): `10/10` E2E PASS (`STEP 08A–
 
 ## STEP 09 integrated predictive and decision intelligence (2026-12-08)
 
-Branch `gemini/step09` (uncommitted, from `b1d0f5d`), candidate images `stokora-api:step09-s1` (`sha256:0afe17f0…`) and `stokora-spark:step09-s1` (`sha256:c8f32184…`), adding hash-locked pure-Python `pg8000==1.31.8` + `scramp==1.5.0` + `asn1crypto==1.5.1` (`0` new CVEs): `9/9` STEP 09A/09B horizon reconciliation, forward inference, eligibility, P02 dual-model & time-phased binding-budget D01 tests PASS + `15/15` live HTTP/PostgreSQL STEP 09E tests PASS (all 22 scenarios, `23` OpenAPI paths, append-only audit DB `DELETE` denied). **Governance invariants preserved:** `SEC-01` remains **PARTIAL**, supply-chain assurance **FAIL** (`24` upstream-blocked JVM HIGH), canonical deployment **BLOCKED**, and production release **BLOCKED**. [STEP 09 acceptance](STEP_09_ACCEPTANCE.md) · [STEP 09 baseline](../performance/STEP_09_BASELINE.md)
+Committed locally on `gemini/step09` (`eefc1c7`): `9/9` STEP 09A/09B + `15/15` STEP 09E live HTTP/PostgreSQL PASS. [STEP 09 acceptance](STEP_09_ACCEPTANCE.md)
+
+## STEP 10 complete business application, predictive UI, decision workflows & GSAP (2026-12-08)
+
+Branch `gemini/step10` (uncommitted, from `eefc1c7`), candidate frontend `stokora-web:step10-s1` (`sha256:8332ebbb…`, `0C/0H/0M/0L`, `39` SBOM components, `0` new npm deps): activated P01 (`/previsions`), P02 (`/previsions-saisonnieres`), D01 (`/reapprovisionnement`), and human approval/audit (`/decisions`) alongside A01/A02 with double-submit CSRF BFF (`23` routes), verified by real Chrome CDP (`LCP=244 ms`, `CLS=0.0213`, `0` console/page errors, `0 px` overflow across 6 viewports, `12` runtime PNG screenshots). Visual conformity against the 5 external references & owner visual approval remain `NOT VERIFIED`. **Governance invariants preserved:** `SEC-01: PARTIAL`, supply-chain assurance `FAIL`, canonical deployment `BLOCKED`, production release `BLOCKED`. [STEP 10 acceptance](STEP_10_ACCEPTANCE.md) · [STEP 10 baseline](../performance/STEP_10_BASELINE.md)
 
 ## Independent STEP 01–07 certification
 
