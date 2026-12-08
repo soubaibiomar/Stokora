@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import time
 from urllib.parse import unquote
+from uuid import uuid4
 
 from pyspark.sql import functions as F
 from pyspark.sql.types import DecimalType, DoubleType, StringType
@@ -61,7 +62,7 @@ def _append_only_files(table_path: Path, base_ver: int, target_ver: int):
     return tuple(added), "ok"
 
 
-def _compute_marts(silver: dict, snapshot_id: str, published_at: datetime) -> dict:
+def _compute_marts(silver: dict, snapshot_id: str, published_at: datetime, publish_attempt_id: str = "") -> dict:
     """Compute all 6 A01 & A02 Gold KPI marts from validated Silver DataFrames."""
     cat = F.broadcast(silver["sim_product_catalog"].select(
         "dataset", "tenant_id", "product_id", "category_id", "unit_acquisition_cost", "sell_price", "currency", "product_priority_tier"
@@ -254,6 +255,7 @@ def _compute_marts(silver: dict, snapshot_id: str, published_at: datetime) -> di
         return (
             df.withColumn("snapshot_id", F.lit(snapshot_id))
             .withColumn("published_at", F.lit(published_at))
+            .withColumn("publish_attempt_id", F.lit(publish_attempt_id))
             .withColumn("kpi_version", F.lit(KPI_VERSION))
         )
 
@@ -306,6 +308,7 @@ def publish_business_marts(
         mode_reason = "no_base_snapshot"
         base_snapshot = None
         base_published_at = None
+        base_attempt_id = None
         affected_keys_df = None
         if allow_incremental and prior_committed:
             base = prior_committed[0]
@@ -331,6 +334,7 @@ def publish_business_marts(
                         mode_reason = "fact_append_delta"
                         base_snapshot = base.snapshot_id
                         base_published_at = base.published_at
+                        base_attempt_id = getattr(base, "publish_attempt_id", None)
                         affected_keys_df = delta_keys.cache()
                     else:
                         mode_reason = "no_fact_delta_files"
@@ -343,6 +347,7 @@ def publish_business_marts(
         try:
             t_gold = time.perf_counter()
             now = datetime.now(timezone.utc)
+            attempt_id = uuid4().hex
             if mode == "incremental" and affected_keys_df is not None:
                 # Recompute affected (dataset, tenant_id, site_id, product_id) series for inventory_daily/period + sales_seasonal,
                 # carry forward unchanged series from base_snapshot, then derive site/season rankings cleanly.
@@ -350,15 +355,19 @@ def publish_business_marts(
                 sub_silver = dict(silver)
                 sub_silver["sim_sales_daily"] = silver["sim_sales_daily"].join(F.broadcast(affected_keys_df), key_cols, "left_semi")
                 sub_silver["sim_inventory_daily"] = silver["sim_inventory_daily"].join(F.broadcast(affected_keys_df), key_cols, "left_semi")
-                inc_marts, daily_base = _compute_marts(sub_silver, snapshot_id, now)
+                inc_marts, daily_base = _compute_marts(sub_silver, snapshot_id, now, attempt_id)
 
                 def _merge_series(mart_name):
+                    raw_base = spark.read.format("delta").load(str(g_root / mart_name))
+                    pred = (F.col("snapshot_id") == base_snapshot) & (F.col("published_at") == F.lit(base_published_at))
+                    if base_attempt_id and "publish_attempt_id" in raw_base.columns:
+                        pred = (F.col("snapshot_id") == base_snapshot) & (F.col("publish_attempt_id") == F.lit(base_attempt_id))
                     base_df = (
-                        spark.read.format("delta").load(str(g_root / mart_name))
-                        .where((F.col("snapshot_id") == base_snapshot) & (F.col("published_at") == F.lit(base_published_at)))
+                        raw_base.where(pred)
                         .join(F.broadcast(affected_keys_df), key_cols, "left_anti")
                         .withColumn("snapshot_id", F.lit(snapshot_id))
                         .withColumn("published_at", F.lit(now))
+                        .withColumn("publish_attempt_id", F.lit(attempt_id))
                     )
                     return base_df.unionByName(inc_marts[mart_name])
 
@@ -388,6 +397,7 @@ def publish_business_marts(
                     .withColumn("overstock_rank", F.dense_rank().over(w_ov))
                     .withColumn("snapshot_id", F.lit(snapshot_id))
                     .withColumn("published_at", F.lit(now))
+                    .withColumn("publish_attempt_id", F.lit(attempt_id))
                     .withColumn("kpi_version", F.lit(KPI_VERSION))
                 )
                 w_srank = Window.partitionBy("dataset", "tenant_id", "season_label").orderBy(F.desc("avg_daily_units"), F.asc("product_id"))
@@ -403,10 +413,11 @@ def publish_business_marts(
                     .withColumn("seasonal_rank", F.dense_rank().over(w_srank))
                     .withColumn("snapshot_id", F.lit(snapshot_id))
                     .withColumn("published_at", F.lit(now))
+                    .withColumn("publish_attempt_id", F.lit(attempt_id))
                     .withColumn("kpi_version", F.lit(KPI_VERSION))
                 )
                 # Event metrics depend on category-level regular baseline; recompute cleanly for affected categories or full silver
-                full_marts_ev, ev_base = _compute_marts(silver, snapshot_id, now)
+                full_marts_ev, ev_base = _compute_marts(silver, snapshot_id, now, attempt_id)
                 ev_base.unpersist()
                 marts = {
                     "inventory_daily_metrics": inv_daily_full,
@@ -418,7 +429,7 @@ def publish_business_marts(
                     "silver_business_quarantine": inc_marts["silver_business_quarantine"],
                 }
             else:
-                marts, daily_base = _compute_marts(silver, snapshot_id, now)
+                marts, daily_base = _compute_marts(silver, snapshot_id, now, attempt_id)
 
             mart_counts = {}
             for name, df in marts.items():
@@ -433,6 +444,7 @@ def publish_business_marts(
             # Atomic publication barrier: commit manifest row LAST so readers never observe partial snapshots!
             manifest_row = spark.createDataFrame([{
                 "snapshot_id": snapshot_id,
+                "publish_attempt_id": attempt_id,
                 "dataset": dataset_id,
                 "kpi_version": KPI_VERSION,
                 "status": "committed",
@@ -455,6 +467,7 @@ def publish_business_marts(
 
     return {
         "snapshot_id": snapshot_id,
+        "publish_attempt_id": attempt_id,
         "dataset": dataset_id,
         "written": True,
         "processing_mode": mode,
@@ -485,14 +498,18 @@ def business_view(spark, gold_root: Path, mart: str, snapshot_id: str, *, princi
     if dataset is not None and m_row.dataset != dataset:
         raise PermissionError("business_dataset_scope_mismatch")
 
-    df = (
-        spark.read.format("delta").load(str(g_root / mart))
-        .where(
-            (F.col("snapshot_id") == snapshot_id)
-            & (F.col("published_at") == F.lit(m_row.published_at))
-            & (F.col("tenant_id") == tenant)
-            & (F.col("dataset") == m_row.dataset)
-        )
+    raw_mart = spark.read.format("delta").load(str(g_root / mart))
+    m_attempt = getattr(m_row, "publish_attempt_id", None)
+    attempt_pred = (
+        (F.col("publish_attempt_id") == F.lit(m_attempt))
+        if (m_attempt and "publish_attempt_id" in raw_mart.columns)
+        else (F.col("published_at") == F.lit(m_row.published_at))
+    )
+    df = raw_mart.where(
+        (F.col("snapshot_id") == snapshot_id)
+        & attempt_pred
+        & (F.col("tenant_id") == tenant)
+        & (F.col("dataset") == m_row.dataset)
     )
     if filters:
         for k, v in filters.items():

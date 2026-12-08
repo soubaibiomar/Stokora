@@ -263,7 +263,7 @@ def main():
                       "sales_seasonal_metrics", "sales_event_metrics", "product_seasonal_rankings"):
                 di = spark.read.format("delta").load(str(ora_gold / m)).where(F.col("snapshot_id") == pub_inc["snapshot_id"])
                 df = spark.read.format("delta").load(str(ora_gold_full / m)).where(F.col("snapshot_id") == pub_full["snapshot_id"])
-                cols = [c for c in df.columns if c != "published_at"]
+                cols = [c for c in df.columns if c not in ("published_at", "publish_attempt_id")]
                 ri = sorted(tuple(str(r[c]) for c in cols) for r in di.select(*cols).collect())
                 rf = sorted(tuple(str(r[c]) for c in cols) for r in df.select(*cols).collect())
                 assert ri == rf, f"Incremental vs full mismatch on mart {m}"

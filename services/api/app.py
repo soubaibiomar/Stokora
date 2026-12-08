@@ -1,0 +1,257 @@
+"""STOKORA Analytical Business FastAPI Application (API-01 — A01 & A02)."""
+
+from contextlib import asynccontextmanager
+import os
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from services.api.auth import PrincipalContext, enforce_site_scope, get_principal, load_jwt_secret
+from services.api.schemas import (
+    DashboardOverviewResponse,
+    EventSalesResponse,
+    FilterMetadataResponse,
+    HealthResponse,
+    InventoryMetricsResponse,
+    ProductRankingsResponse,
+    SeasonalSalesResponse,
+    SnapshotMeta,
+    StockRiskResponse,
+)
+from services.api.serving import (
+    BusinessServingEngine,
+    query_dashboard_overview,
+    query_events,
+    query_filters,
+    query_inventory_metrics,
+    query_product_rankings,
+    query_seasonality,
+    query_stock_risk,
+)
+
+ID_PAT = r"^[A-Za-z0-9_:-]{1,64}$"
+MONTH_PAT = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
+SEASON_PAT = r"^(winter|spring|summer|autumn)$"
+EVENT_TYPE_PAT = r"^(regular|holiday|commercial_event|holiday_and_promo)$"
+
+
+def create_app(gold_root: Path | None = None, *, max_concurrent: int = 4, query_timeout_s: float = 15.0) -> FastAPI:
+    g_root = Path(gold_root or os.environ.get("STOKORA_API_GOLD_ROOT", "/gold/business_gold"))
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.jwt_secret = load_jwt_secret()
+        engine = BusinessServingEngine(g_root, max_concurrent=max_concurrent, query_timeout_s=query_timeout_s)
+        engine.start()
+        app.state.engine = engine
+        try:
+            yield
+        finally:
+            engine.stop()
+
+    app = FastAPI(
+        title="STOKORA Business Analytics API",
+        version="1.0.0",
+        description=(
+            "API analytique sécurisée (v1) exposant les marts Gold validés pour A01 "
+            "(ruptures de stock et surstocks) et A02 (saisonnalité, jours fériés et événements commerciaux)."
+        ),
+        lifespan=lifespan,
+    )
+
+    cors_raw = os.environ.get("STOKORA_API_CORS_ORIGINS", "http://localhost:3000")
+    origins = [o.strip() for o in cors_raw.split(",") if o.strip()]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=False,
+        allow_methods=["GET", "OPTIONS"],
+        allow_headers=["Authorization", "Accept"],
+    )
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(HTTPException)
+    async def http_error_handler(request: Request, exc: HTTPException):
+        detail = exc.detail if isinstance(exc.detail, dict) else {"code": "http_error", "message": str(exc.detail)}
+        return JSONResponse(status_code=exc.status_code, content={"error": detail})
+
+    @app.exception_handler(Exception)
+    async def unhandled_error_handler(request: Request, exc: Exception):
+        return JSONResponse(status_code=500, content={"error": {"code": "internal_error", "message": "Internal analytical service error"}})
+
+    @app.get("/health/live", response_model=HealthResponse, tags=["Health"])
+    async def health_live():
+        return HealthResponse(status="ok")
+
+    @app.get("/health/ready", response_model=HealthResponse, tags=["Health"])
+    async def health_ready(request: Request):
+        ready = request.app.state.engine.is_ready_sync()
+        if not ready:
+            raise HTTPException(status_code=503, detail={"code": "not_ready", "message": "Committed business snapshot unavailable"})
+        return HealthResponse(status="ready", snapshot_ready=True)
+
+    @app.get("/api/v1/snapshots/current", response_model=SnapshotMeta, tags=["Metadata"])
+    async def get_current_snapshot(
+        request: Request,
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        res = await request.app.state.engine.run_scoped_query(
+            principal, "snapshots_current", {"dataset": dataset},
+            lambda sp, gr, man, pr, pa: dict(man), dataset=dataset,
+        )
+        return SnapshotMeta(**{k: v for k, v in res.items() if k != "cache_hit"})
+
+    @app.get("/api/v1/metadata/filters", response_model=FilterMetadataResponse, tags=["Metadata"])
+    async def get_filters(
+        request: Request,
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        return await request.app.state.engine.run_scoped_query(
+            principal, "metadata_filters", {"dataset": dataset}, query_filters, dataset=dataset,
+        )
+
+    @app.get("/api/v1/dashboard/overview", response_model=DashboardOverviewResponse, tags=["Dashboard"])
+    async def get_dashboard_overview(
+        request: Request,
+        site_id: str | None = Query(default=None, pattern=ID_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        enforce_site_scope(principal, site_id)
+        return await request.app.state.engine.run_scoped_query(
+            principal, "dashboard_overview",
+            {"site_id": site_id, "category_id": category_id},
+            query_dashboard_overview, dataset=dataset,
+        )
+
+    @app.get("/api/v1/inventory/metrics", response_model=InventoryMetricsResponse, tags=["A01 Inventory"])
+    async def get_inventory_metrics(
+        request: Request,
+        site_id: str | None = Query(default=None, pattern=ID_PAT),
+        product_id: str | None = Query(default=None, pattern=ID_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        period_month: str | None = Query(default=None, pattern=MONTH_PAT),
+        month_from: str | None = Query(default=None, pattern=MONTH_PAT),
+        month_to: str | None = Query(default=None, pattern=MONTH_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=50000),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        if month_from and month_to and month_from > month_to:
+            raise HTTPException(status_code=422, detail={"code": "invalid_date_range", "message": "month_from must be <= month_to"})
+        enforce_site_scope(principal, site_id)
+        return await request.app.state.engine.run_scoped_query(
+            principal, "inventory_metrics",
+            {"site_id": site_id, "product_id": product_id, "category_id": category_id,
+             "period_month": period_month, "month_from": month_from, "month_to": month_to,
+             "limit": limit, "offset": offset},
+            query_inventory_metrics, dataset=dataset,
+        )
+
+    @app.get("/api/v1/inventory/stockouts", response_model=StockRiskResponse, tags=["A01 Inventory"])
+    async def get_inventory_stockouts(
+        request: Request,
+        site_id: str | None = Query(default=None, pattern=ID_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        limit: int = Query(default=20, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=50000),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        enforce_site_scope(principal, site_id)
+        return await request.app.state.engine.run_scoped_query(
+            principal, "inventory_stockouts",
+            {"site_id": site_id, "category_id": category_id, "ranking_dimension": "stockout", "limit": limit, "offset": offset},
+            query_stock_risk, dataset=dataset,
+        )
+
+    @app.get("/api/v1/inventory/overstock", response_model=StockRiskResponse, tags=["A01 Inventory"])
+    async def get_inventory_overstock(
+        request: Request,
+        site_id: str | None = Query(default=None, pattern=ID_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        limit: int = Query(default=20, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=50000),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        enforce_site_scope(principal, site_id)
+        return await request.app.state.engine.run_scoped_query(
+            principal, "inventory_overstock",
+            {"site_id": site_id, "category_id": category_id, "ranking_dimension": "overstock", "limit": limit, "offset": offset},
+            query_stock_risk, dataset=dataset,
+        )
+
+    @app.get("/api/v1/sales/seasonality", response_model=SeasonalSalesResponse, tags=["A02 Seasonal Sales"])
+    async def get_sales_seasonality(
+        request: Request,
+        site_id: str | None = Query(default=None, pattern=ID_PAT),
+        product_id: str | None = Query(default=None, pattern=ID_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        season_label: str | None = Query(default=None, pattern=SEASON_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=50000),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        enforce_site_scope(principal, site_id)
+        return await request.app.state.engine.run_scoped_query(
+            principal, "sales_seasonality",
+            {"site_id": site_id, "product_id": product_id, "category_id": category_id,
+             "season_label": season_label, "limit": limit, "offset": offset},
+            query_seasonality, dataset=dataset,
+        )
+
+    @app.get("/api/v1/sales/events", response_model=EventSalesResponse, tags=["A02 Seasonal Sales"])
+    async def get_sales_events(
+        request: Request,
+        site_id: str | None = Query(default=None, pattern=ID_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        event_type: str | None = Query(default=None, pattern=EVENT_TYPE_PAT),
+        event_name: str | None = Query(default=None, pattern=ID_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=50000),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        enforce_site_scope(principal, site_id)
+        return await request.app.state.engine.run_scoped_query(
+            principal, "sales_events",
+            {"site_id": site_id, "category_id": category_id, "event_type": event_type,
+             "event_name": event_name, "limit": limit, "offset": offset},
+            query_events, dataset=dataset,
+        )
+
+    @app.get("/api/v1/products/rankings", response_model=ProductRankingsResponse, tags=["A02 Seasonal Sales"])
+    async def get_product_rankings(
+        request: Request,
+        season_label: str | None = Query(default=None, pattern=SEASON_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        limit: int = Query(default=20, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=50000),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        return await request.app.state.engine.run_scoped_query(
+            principal, "product_rankings",
+            {"season_label": season_label, "category_id": category_id, "limit": limit, "offset": offset},
+            query_product_rankings, dataset=dataset,
+        )
+
+    return app
+
+
+app = create_app()

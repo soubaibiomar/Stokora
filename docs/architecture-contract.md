@@ -9,7 +9,7 @@ Flux cible Lambda. M5 → Spark batch → Bronze. Transferts opérationnels Post
 | F04, F05 / R02, R03 | Great Expectations, Silver et Gold Delta | Quarantaine d'une ligne invalide, agrégats invariants après rejeu |
 | F06 / R05 | MLlib, fenêtre gelée et MLflow | MAE/WAPE, baseline et identifiant du run |
 | F07–F09 / R06, R07 | Service de décision et FastAPI | Calcul explicable, contrôle de concurrence et audit de la décision |
-| F10, F13 / R04 | Spark SQL (`BUSINESS-01` : 6 marts analytiques Gold A01/A02 + `business_view` autorisé), Superset et React/Next.js (futur) | Marts Gold A01/A02 vérifiés par oracles indépendants ([BUSINESS-01](../reports/audits/BUSINESS_01_ACCEPTANCE.md)) ; UI/BI à venir |
+| F10, F13 / R04 | Spark SQL (`BUSINESS-01` : 6 marts analytiques Gold A01/A02 + `business_view` autorisé), FastAPI (`API-01` : 11 endpoints `/api/v1/*` + `/health/*`, JWT/RBAC/ABAC, isolation multi-tenant, cache LRU versionné par `_delta_log`), Superset et React/Next.js (futur) | Marts Gold A01/A02 ([BUSINESS-01](../reports/audits/BUSINESS_01_ACCEPTANCE.md)) et API analytique ([API-01](../reports/audits/API_01_ACCEPTANCE.md), [API_CONTRACT.md](api/API_CONTRACT.md)) vérifiés par tests HTTP live et oracles indépendants ; UI/BI à venir |
 | F11 / R08 | Airflow | Exécution d'un DAG et reprise |
 | F12 / R08 | Prometheus et Grafana | Santé et alerte vérifiées |
 | F14 / R09 | OIDC et RBAC/ABAC API, SQL et BI | Refus croisés à deux tenants et deux sites |

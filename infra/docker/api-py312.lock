@@ -1,0 +1,13 @@
+# CPython 3.12 (RHEL/UBI 10 python3), Linux amd64 pure-Python wheels for API-01.
+# Installed into /opt/api with --no-deps --only-binary=:all: --require-hashes; shared runtime
+# dependencies (pydantic==2.14.3, pydantic_core==2.50.4, annotated_types==0.8.0,
+# typing_extensions==4.16.0, typing_inspection==0.4.5, idna==3.20) are provided by /opt/gx.
+# Cross-checked against PyPI JSON API SHA-256 digests on 2026-12-08.
+annotated-doc==0.0.7 --hash=sha256:6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6
+anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
+click==8.5.1 --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37
+fastapi==0.165.2 --hash=sha256:152bb705f68001b485d84082cd542b33629515ec6c17038e4bc868581de8a8c1
+h11==0.16.0 --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
+opentelemetry-api==1.46.1 --hash=sha256:d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5
+starlette==1.10.0 --hash=sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4
+uvicorn==0.56.0 --hash=sha256:978b4f27e7959078085df9213cc290aa1e3eb03de47dbee9dc3522dbd861827d

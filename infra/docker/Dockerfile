@@ -201,6 +201,25 @@ COPY . /app
 RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora     && chmod 0555 /opt/bronze-jars /opt/kafka-jars /opt/kafka-client     && printf '%s\n' '#!/bin/sh' 'exec java -cp "/opt/kafka-client/*" org.apache.kafka.tools.GetOffsetShell "$@"' > /usr/local/bin/kafka-get-offsets.sh     && chmod 0555 /usr/local/bin/kafka-get-offsets.sh     && test -x "$JAVA_HOME/bin/java"
 ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
 
+# API-01 isolated qualification candidate (not adopted on canonical stokora-local):
+# Adds hash-locked pure-Python FastAPI + Uvicorn wheels into /opt/api on top of spark-ubi-runtime.
+# Zero new OS packages and zero duplicate Pydantic/typing packages (shared via /opt/gx).
+FROM registry.access.redhat.com/ubi10/ubi-minimal@sha256:d878ee3be25356c51a51cbd88de279a541de4ca75e4549d1e8cb22a63f7db23c AS api-ubi-python
+COPY infra/docker/api-py312.lock /tmp/api.lock
+RUN --mount=type=bind,source=infra/docker/dnf-fail-closed.sh,target=/tmp/dnf-fail-closed.sh \
+    sh /tmp/dnf-fail-closed.sh python3 python3-pip \
+    && python3 -m pip install --no-cache-dir --no-deps --only-binary=:all: --require-hashes --target=/opt/api -r /tmp/api.lock
+
+FROM spark-ubi-runtime AS api-ubi-runtime
+COPY --from=api-ubi-python /opt/api /opt/api
+ENV PYTHONPATH=/app:/opt/api:/opt/gx:/opt/spark/python/lib/pyspark.zip:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
+ENV PATH=/opt/api/bin:/opt/spark/bin:$PATH
+USER 1002:1002
+EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
+ENTRYPOINT ["python", "-m", "uvicorn", "services.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-server-header"]
+
 FROM spark-python AS spark-runtime
 COPY --from=spark-bundle /opt/java/openjdk /opt/java/openjdk
 COPY --from=spark-bundle /opt/spark /opt/spark

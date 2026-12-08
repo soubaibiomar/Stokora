@@ -10,6 +10,8 @@
 !infra/kafka/connectors/**
 !pipelines/
 !pipelines/**
+!services/
+!services/**
 !contracts/
 !contracts/**
 !scripts/

@@ -1,0 +1,2193 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "STOKORA Business Analytics API",
+    "description": "API analytique sécurisée (v1) exposant les marts Gold validés pour A01 (ruptures de stock et surstocks) et A02 (saisonnalité, jours fériés et événements commerciaux).",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health Live",
+        "operationId": "health_live_health_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health Ready",
+        "operationId": "health_ready_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/snapshots/current": {
+      "get": {
+        "tags": [
+          "Metadata"
+        ],
+        "summary": "Get Current Snapshot",
+        "operationId": "get_current_snapshot_api_v1_snapshots_current_get",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotMeta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/metadata/filters": {
+      "get": {
+        "tags": [
+          "Metadata"
+        ],
+        "summary": "Get Filters",
+        "operationId": "get_filters_api_v1_metadata_filters_get",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterMetadataResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/overview": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Get Dashboard Overview",
+        "operationId": "get_dashboard_overview_api_v1_dashboard_overview_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOverviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/metrics": {
+      "get": {
+        "tags": [
+          "A01 Inventory"
+        ],
+        "summary": "Get Inventory Metrics",
+        "operationId": "get_inventory_metrics_api_v1_inventory_metrics_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "period_month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Month"
+            }
+          },
+          {
+            "name": "month_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month From"
+            }
+          },
+          {
+            "name": "month_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month To"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryMetricsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/stockouts": {
+      "get": {
+        "tags": [
+          "A01 Inventory"
+        ],
+        "summary": "Get Inventory Stockouts",
+        "operationId": "get_inventory_stockouts_api_v1_inventory_stockouts_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockRiskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/overstock": {
+      "get": {
+        "tags": [
+          "A01 Inventory"
+        ],
+        "summary": "Get Inventory Overstock",
+        "operationId": "get_inventory_overstock_api_v1_inventory_overstock_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockRiskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/seasonality": {
+      "get": {
+        "tags": [
+          "A02 Seasonal Sales"
+        ],
+        "summary": "Get Sales Seasonality",
+        "operationId": "get_sales_seasonality_api_v1_sales_seasonality_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "season_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(winter|spring|summer|autumn)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season Label"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonalSalesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/events": {
+      "get": {
+        "tags": [
+          "A02 Seasonal Sales"
+        ],
+        "summary": "Get Sales Events",
+        "operationId": "get_sales_events_api_v1_sales_events_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(regular|holiday|commercial_event|holiday_and_promo)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Type"
+            }
+          },
+          {
+            "name": "event_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Name"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSalesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/products/rankings": {
+      "get": {
+        "tags": [
+          "A02 Seasonal Sales"
+        ],
+        "summary": "Get Product Rankings",
+        "operationId": "get_product_rankings_api_v1_products_rankings_get",
+        "parameters": [
+          {
+            "name": "season_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(winter|spring|summer|autumn)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season Label"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductRankingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DashboardOverviewResponse": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "publish_attempt_id": {
+            "type": "string",
+            "title": "Publish Attempt Id"
+          },
+          "kpi_version": {
+            "type": "string",
+            "title": "Kpi Version"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "each"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "total_sku_days": {
+            "type": "integer",
+            "title": "Total Sku Days"
+          },
+          "observed_sku_days": {
+            "type": "integer",
+            "title": "Observed Sku Days"
+          },
+          "completeness_rate": {
+            "type": "number",
+            "title": "Completeness Rate"
+          },
+          "total_units_sold": {
+            "type": "integer",
+            "title": "Total Units Sold"
+          },
+          "aggregate_stockout_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aggregate Stockout Rate"
+          },
+          "aggregate_overstock_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aggregate Overstock Rate"
+          },
+          "aggregate_availability_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aggregate Availability Rate"
+          },
+          "total_avg_inventory_value_at_cost": {
+            "type": "string",
+            "title": "Total Avg Inventory Value At Cost"
+          },
+          "total_immobilized_value_overstock": {
+            "type": "string",
+            "title": "Total Immobilized Value Overstock"
+          },
+          "top_stockout_products": {
+            "items": {
+              "$ref": "#/components/schemas/StockRiskRow"
+            },
+            "type": "array",
+            "title": "Top Stockout Products"
+          },
+          "top_overstock_products": {
+            "items": {
+              "$ref": "#/components/schemas/StockRiskRow"
+            },
+            "type": "array",
+            "title": "Top Overstock Products"
+          },
+          "event_associations": {
+            "items": {
+              "$ref": "#/components/schemas/EventSalesRow"
+            },
+            "type": "array",
+            "title": "Event Associations"
+          },
+          "calendar_source_type": {
+            "type": "string",
+            "title": "Calendar Source Type",
+            "default": "simulated"
+          },
+          "association_label": {
+            "type": "string",
+            "title": "Association Label",
+            "default": "association observée"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "tenant_id",
+          "snapshot_id",
+          "publish_attempt_id",
+          "kpi_version",
+          "is_simulated",
+          "currency",
+          "total_sku_days",
+          "observed_sku_days",
+          "completeness_rate",
+          "total_units_sold",
+          "aggregate_stockout_rate",
+          "aggregate_overstock_rate",
+          "aggregate_availability_rate",
+          "total_avg_inventory_value_at_cost",
+          "total_immobilized_value_overstock",
+          "top_stockout_products",
+          "top_overstock_products",
+          "event_associations"
+        ],
+        "title": "DashboardOverviewResponse"
+      },
+      "EventSalesResponse": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "publish_attempt_id": {
+            "type": "string",
+            "title": "Publish Attempt Id"
+          },
+          "kpi_version": {
+            "type": "string",
+            "title": "Kpi Version"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "each"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventSalesRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "tenant_id",
+          "snapshot_id",
+          "publish_attempt_id",
+          "kpi_version",
+          "is_simulated",
+          "pagination",
+          "items"
+        ],
+        "title": "EventSalesResponse"
+      },
+      "EventSalesRow": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "event_name": {
+            "type": "string",
+            "title": "Event Name"
+          },
+          "event_days": {
+            "type": "integer",
+            "title": "Event Days"
+          },
+          "observed_sku_days": {
+            "type": "integer",
+            "title": "Observed Sku Days"
+          },
+          "raw_units_total": {
+            "type": "integer",
+            "title": "Raw Units Total"
+          },
+          "raw_revenue_total": {
+            "type": "string",
+            "title": "Raw Revenue Total"
+          },
+          "avg_daily_units": {
+            "type": "number",
+            "title": "Avg Daily Units"
+          },
+          "regular_avg_daily_units": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regular Avg Daily Units"
+          },
+          "comparable_uplift_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparable Uplift Pct"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "calendar_source_type": {
+            "type": "string",
+            "title": "Calendar Source Type"
+          },
+          "association_label": {
+            "type": "string",
+            "title": "Association Label",
+            "default": "association observée"
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "category_id",
+          "event_type",
+          "event_name",
+          "event_days",
+          "observed_sku_days",
+          "raw_units_total",
+          "raw_revenue_total",
+          "avg_daily_units",
+          "regular_avg_daily_units",
+          "comparable_uplift_pct",
+          "currency",
+          "calendar_source_type"
+        ],
+        "title": "EventSalesRow"
+      },
+      "FilterMetadataResponse": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "publish_attempt_id": {
+            "type": "string",
+            "title": "Publish Attempt Id"
+          },
+          "kpi_version": {
+            "type": "string",
+            "title": "Kpi Version"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "each"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sites"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "products": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Products"
+          },
+          "seasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Seasons"
+          },
+          "event_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Event Types"
+          },
+          "period_months": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Period Months"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "tenant_id",
+          "snapshot_id",
+          "publish_attempt_id",
+          "kpi_version",
+          "is_simulated",
+          "sites",
+          "categories",
+          "products",
+          "seasons",
+          "event_types",
+          "period_months"
+        ],
+        "title": "FilterMetadataResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "default": "stokora-business-api"
+          },
+          "snapshot_ready": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthResponse"
+      },
+      "InventoryMetricsResponse": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "publish_attempt_id": {
+            "type": "string",
+            "title": "Publish Attempt Id"
+          },
+          "kpi_version": {
+            "type": "string",
+            "title": "Kpi Version"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "each"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryPeriodRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "tenant_id",
+          "snapshot_id",
+          "publish_attempt_id",
+          "kpi_version",
+          "is_simulated",
+          "pagination",
+          "items"
+        ],
+        "title": "InventoryMetricsResponse"
+      },
+      "InventoryPeriodRow": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "period_month": {
+            "type": "string",
+            "title": "Period Month"
+          },
+          "total_days": {
+            "type": "integer",
+            "title": "Total Days"
+          },
+          "observed_days": {
+            "type": "integer",
+            "title": "Observed Days"
+          },
+          "missing_days": {
+            "type": "integer",
+            "title": "Missing Days"
+          },
+          "completeness_rate": {
+            "type": "number",
+            "title": "Completeness Rate"
+          },
+          "units_sold_total": {
+            "type": "integer",
+            "title": "Units Sold Total"
+          },
+          "stockout_days": {
+            "type": "integer",
+            "title": "Stockout Days"
+          },
+          "overstock_days": {
+            "type": "integer",
+            "title": "Overstock Days"
+          },
+          "zero_closing_days": {
+            "type": "integer",
+            "title": "Zero Closing Days"
+          },
+          "stockout_rate": {
+            "type": "number",
+            "title": "Stockout Rate"
+          },
+          "overstock_rate": {
+            "type": "number",
+            "title": "Overstock Rate"
+          },
+          "availability_rate": {
+            "type": "number",
+            "title": "Availability Rate"
+          },
+          "avg_inventory_units": {
+            "type": "number",
+            "title": "Avg Inventory Units"
+          },
+          "inventory_turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inventory Turnover"
+          },
+          "avg_coverage_days": {
+            "type": "number",
+            "title": "Avg Coverage Days"
+          },
+          "avg_inventory_value_at_cost": {
+            "type": "string",
+            "title": "Avg Inventory Value At Cost"
+          },
+          "immobilized_value_overstock": {
+            "type": "string",
+            "title": "Immobilized Value Overstock"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "kpi_status": {
+            "type": "string",
+            "title": "Kpi Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "product_id",
+          "category_id",
+          "period_month",
+          "total_days",
+          "observed_days",
+          "missing_days",
+          "completeness_rate",
+          "units_sold_total",
+          "stockout_days",
+          "overstock_days",
+          "zero_closing_days",
+          "stockout_rate",
+          "overstock_rate",
+          "availability_rate",
+          "avg_inventory_units",
+          "inventory_turnover",
+          "avg_coverage_days",
+          "avg_inventory_value_at_cost",
+          "immobilized_value_overstock",
+          "currency",
+          "kpi_status"
+        ],
+        "title": "InventoryPeriodRow"
+      },
+      "PaginationMeta": {
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "limit",
+          "offset",
+          "total_count"
+        ],
+        "title": "PaginationMeta"
+      },
+      "ProductRankingsResponse": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "publish_attempt_id": {
+            "type": "string",
+            "title": "Publish Attempt Id"
+          },
+          "kpi_version": {
+            "type": "string",
+            "title": "Kpi Version"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "each"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProductSeasonalRankingRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "tenant_id",
+          "snapshot_id",
+          "publish_attempt_id",
+          "kpi_version",
+          "is_simulated",
+          "pagination",
+          "items"
+        ],
+        "title": "ProductRankingsResponse"
+      },
+      "ProductSeasonalRankingRow": {
+        "properties": {
+          "season_label": {
+            "type": "string",
+            "title": "Season Label"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "units_sold_total": {
+            "type": "integer",
+            "title": "Units Sold Total"
+          },
+          "revenue_total": {
+            "type": "string",
+            "title": "Revenue Total"
+          },
+          "avg_daily_units": {
+            "type": "number",
+            "title": "Avg Daily Units"
+          },
+          "seasonal_demand_index": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seasonal Demand Index"
+          },
+          "seasonal_rank": {
+            "type": "integer",
+            "title": "Seasonal Rank"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "calendar_source_type": {
+            "type": "string",
+            "title": "Calendar Source Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "season_label",
+          "product_id",
+          "category_id",
+          "units_sold_total",
+          "revenue_total",
+          "avg_daily_units",
+          "seasonal_demand_index",
+          "seasonal_rank",
+          "currency",
+          "calendar_source_type"
+        ],
+        "title": "ProductSeasonalRankingRow"
+      },
+      "SeasonalSalesResponse": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "publish_attempt_id": {
+            "type": "string",
+            "title": "Publish Attempt Id"
+          },
+          "kpi_version": {
+            "type": "string",
+            "title": "Kpi Version"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "each"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SeasonalSalesRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "tenant_id",
+          "snapshot_id",
+          "publish_attempt_id",
+          "kpi_version",
+          "is_simulated",
+          "pagination",
+          "items"
+        ],
+        "title": "SeasonalSalesResponse"
+      },
+      "SeasonalSalesRow": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "season_label": {
+            "type": "string",
+            "title": "Season Label"
+          },
+          "observed_days": {
+            "type": "integer",
+            "title": "Observed Days"
+          },
+          "units_sold_total": {
+            "type": "integer",
+            "title": "Units Sold Total"
+          },
+          "revenue_total": {
+            "type": "string",
+            "title": "Revenue Total"
+          },
+          "avg_daily_units": {
+            "type": "number",
+            "title": "Avg Daily Units"
+          },
+          "avg_daily_revenue": {
+            "type": "string",
+            "title": "Avg Daily Revenue"
+          },
+          "seasonal_demand_index": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seasonal Demand Index"
+          },
+          "yoy_growth_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yoy Growth Pct"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "calendar_source_type": {
+            "type": "string",
+            "title": "Calendar Source Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "product_id",
+          "category_id",
+          "year",
+          "season_label",
+          "observed_days",
+          "units_sold_total",
+          "revenue_total",
+          "avg_daily_units",
+          "avg_daily_revenue",
+          "seasonal_demand_index",
+          "yoy_growth_pct",
+          "currency",
+          "calendar_source_type"
+        ],
+        "title": "SeasonalSalesRow"
+      },
+      "SnapshotMeta": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "publish_attempt_id": {
+            "type": "string",
+            "title": "Publish Attempt Id"
+          },
+          "kpi_version": {
+            "type": "string",
+            "title": "Kpi Version"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "published_at": {
+            "type": "string",
+            "title": "Published At"
+          },
+          "processing_mode": {
+            "type": "string",
+            "title": "Processing Mode"
+          },
+          "mode_reason": {
+            "type": "string",
+            "title": "Mode Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "snapshot_id",
+          "publish_attempt_id",
+          "kpi_version",
+          "is_simulated",
+          "published_at",
+          "processing_mode",
+          "mode_reason"
+        ],
+        "title": "SnapshotMeta"
+      },
+      "StockRiskResponse": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "publish_attempt_id": {
+            "type": "string",
+            "title": "Publish Attempt Id"
+          },
+          "kpi_version": {
+            "type": "string",
+            "title": "Kpi Version"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "each"
+          },
+          "cache_hit": {
+            "type": "boolean",
+            "title": "Cache Hit",
+            "default": false
+          },
+          "ranking_dimension": {
+            "type": "string",
+            "title": "Ranking Dimension"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockRiskRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "tenant_id",
+          "snapshot_id",
+          "publish_attempt_id",
+          "kpi_version",
+          "is_simulated",
+          "ranking_dimension",
+          "pagination",
+          "items"
+        ],
+        "title": "StockRiskResponse"
+      },
+      "StockRiskRow": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "total_days": {
+            "type": "integer",
+            "title": "Total Days"
+          },
+          "stockout_days": {
+            "type": "integer",
+            "title": "Stockout Days"
+          },
+          "overstock_days": {
+            "type": "integer",
+            "title": "Overstock Days"
+          },
+          "units_sold_total": {
+            "type": "integer",
+            "title": "Units Sold Total"
+          },
+          "stockout_rate": {
+            "type": "number",
+            "title": "Stockout Rate"
+          },
+          "overstock_rate": {
+            "type": "number",
+            "title": "Overstock Rate"
+          },
+          "availability_rate": {
+            "type": "number",
+            "title": "Availability Rate"
+          },
+          "avg_inventory_units": {
+            "type": "number",
+            "title": "Avg Inventory Units"
+          },
+          "avg_inventory_value_at_cost": {
+            "type": "string",
+            "title": "Avg Inventory Value At Cost"
+          },
+          "immobilized_value_overstock": {
+            "type": "string",
+            "title": "Immobilized Value Overstock"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "stockout_rank": {
+            "type": "integer",
+            "title": "Stockout Rank"
+          },
+          "overstock_rank": {
+            "type": "integer",
+            "title": "Overstock Rank"
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "product_id",
+          "category_id",
+          "total_days",
+          "stockout_days",
+          "overstock_days",
+          "units_sold_total",
+          "stockout_rate",
+          "overstock_rate",
+          "availability_rate",
+          "avg_inventory_units",
+          "avg_inventory_value_at_cost",
+          "immobilized_value_overstock",
+          "currency",
+          "stockout_rank",
+          "overstock_rank"
+        ],
+        "title": "StockRiskRow"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
