@@ -1,4 +1,4 @@
-# Image scan integrity (SEC-01 Cycle 03)
+# Image scan integrity (SEC-01 Cycles 03–04)
 
 A scan counts as qualification evidence only when `scripts/security/verify_scan.py` returns **PASS** for it. The verifier never filters, suppresses or rewrites findings. It refuses evidence that is incomplete, malformed or about the wrong thing. Raw JSON, SBOM and logs are always kept, whatever the verdict.
 
@@ -46,6 +46,8 @@ The review must be repeated whenever the `cryptography` wheel changes. A later `
 | kafka | alpine | alpine, jar | apk, maven | JVM broker (Temurin 17 JRE since Cycle 03). Alpine `python3` ships no site-packages distributions |
 | connect | alpine | alpine, jar | apk, maven | JVM worker and Debezium plugin |
 | spark | debian | debian, jar, python-pkg | deb, maven, pypi | JVM Spark/Delta plus Great Expectations wheels. Embedded wheel SBOMs add `cargo` |
+| postgres-ubi (Cycle 04 candidate) | redhat | redhat, python-pkg | rpm, pypi | UBI 10 minimal + PGDG PostgreSQL 16.16. Distro CPython 3.12 with the hash-pinned schema subset. `jar` forbidden |
+| postgres-alpine-assessment, postgres-ubi-assessment | alpine / redhat | assessment only | — | Used only to scan the alternatives evaluated in Cycle 04. Not release roles |
 
 Analysers irrelevant to a role (for example Go binaries or npm) are not required.
 
@@ -77,3 +79,11 @@ Result on 2026-12-07: **22/22 as expected**. Earlier version: 17/17 against the 
 * a verifier crash on a finding without severity;
 * a POSIX path handed to Windows Python by the wrapper;
 * a shadowed variable that misreported the SBOM component count (the checks themselves were unaffected).
+
+## Cycle 04 changes
+
+* **Detector check generalised.** Trivy logs `[redhat] Detecting RHEL/CentOS vulnerabilities...` on UBI. The verifier now requires `[<type>] Detecting ` for each expected result type instead of a per-distro phrase. 22/22 verifier tests re-run and as expected after the change.
+* **New package helper `infra/docker/dnf-fail-closed.sh`** (UBI stages). Exit 90 on `gpgcheck=0`, `sslverify=0` or `skip_if_unavailable=1`; exit 91 if any enabled repository lacks `gpgcheck=1` or uses a non-HTTPS URL, or if the CA bundle is missing. Then refresh, upgrade, install, a second upgrade that must report nothing to do (92), and `rpm -Va` dependency verification (93). The PGDG repository key is pinned by SHA-256 in the Dockerfile (`ADD --checksum`) and the repository has `gpgcheck=1` and `repo_gpgcheck=1`.
+* **Negative tests: 25/25 as expected** (`docs/evidence/sec-01-cycle04-claude/failclosed/results.txt`): the 15 Cycle 03 tests unchanged, plus the UBI build without network and 9 `microdnf` cases (gpgcheck off, sslverify off, skip-if-unavailable, plain HTTP, missing gpgcheck, unreachable repository, TLS verification against an untrusted fixture CA, no network, positive control).
+
+**Integrity PASS is not vulnerability acceptance.** The verifier proves a scan is complete and about the right image. It says nothing about whether the findings are acceptable. A release set with integrity PASS on every image can still fail SEC-01 on its CRITICAL/HIGH findings. No suppression, waiver or exception is applied anywhere in this workflow.

@@ -35,6 +35,8 @@ def main():
     # r6: patched Guava and the maintained lz4-java fork (same jar as the Kafka role).
     assert [p.name for p in jars.glob("guava-*.jar")] == ["guava-33.7.2-jre.jar"]
     assert [p.name for p in jars.glob("lz4-java-*.jar")] == ["lz4-java-1.11.4.jar"]
+    # Cycle 04: the unused Spark Connect server JAR is absent.
+    assert not list(jars.glob("spark-connect_*.jar"))
     assert importlib.util.find_spec("pip") is None, "pip is build tooling and must not ship in the runtime"
 
     with TemporaryDirectory(prefix="stokora-runtime-") as scratch:
@@ -56,7 +58,8 @@ def main():
             assert str(jvm.com.fasterxml.jackson.databind.cfg.PackageVersion.VERSION.toString()) == "2.18.12"
             loader = jvm.java.lang.Thread.currentThread().getContextClassLoader()
             for absent in ("org.apache.hadoop.hive.conf.HiveConf", "org.apache.thrift.TBase",
-                           "org.apache.zookeeper.ZooKeeper", "org.jline.reader.LineReader"):
+                           "org.apache.zookeeper.ZooKeeper", "org.jline.reader.LineReader",
+                           "org.apache.spark.sql.connect.service.SparkConnectService"):
                 try:
                     jvm.java.lang.Class.forName(absent, False, loader)
                 except Exception:

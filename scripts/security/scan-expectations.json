@@ -65,6 +65,27 @@
       ],
       "java_db_required": true,
       "forbidden_result_types": []
+    },
+    "postgres-ubi": {
+      "os_family": "redhat",
+      "result_types": ["redhat", "python-pkg"],
+      "sbom_purl_types": ["rpm", "pypi"],
+      "java_db_required": false,
+      "forbidden_result_types": ["jar"]
+    },
+    "postgres-alpine-assessment": {
+      "os_family": "alpine",
+      "result_types": ["alpine"],
+      "sbom_purl_types": ["apk"],
+      "java_db_required": false,
+      "forbidden_result_types": ["jar"]
+    },
+    "postgres-ubi-assessment": {
+      "os_family": "redhat",
+      "result_types": ["redhat"],
+      "sbom_purl_types": ["rpm"],
+      "java_db_required": false,
+      "forbidden_result_types": ["jar"]
     }
   },
   "embedded_sbom": {

@@ -1,0 +1,6 @@
+attrs-26.1.0.dist-info
+jsonschema-4.26.0.dist-info
+jsonschema_specifications-2025.9.1.dist-info
+referencing-0.37.0.dist-info
+rpds_py-0.30.0.dist-info
+typing_extensions-4.16.0.dist-info

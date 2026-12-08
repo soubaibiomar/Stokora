@@ -187,8 +187,8 @@ def main(argv=None):
             text = "\n".join(lines)
             check("scan log OS detection", "Detected OS" in text)
             for t in role["result_types"]:
-                tag = {"debian": "[debian]", "alpine": "[alpine]", "jar": "[jar]", "python-pkg": "[python-pkg]"}[t]
-                check(f"scan log ran {t} detector", f"{tag} Detecting vulnerabilities" in text)
+                tag = f"[{t}]"  # Trivy prefixes each detector log line with its type, e.g. [debian], [redhat], [jar]
+                check(f"scan log ran {t} detector", f"{tag} Detecting " in text)  # e.g. "[redhat] Detecting RHEL/CentOS vulnerabilities..."
 
     sev = collections.Counter(x.get("Severity") for r in results for x in (r.get("Vulnerabilities") or []))
     ids = {x.get("VulnerabilityID") for r in results for x in (r.get("Vulnerabilities") or []) if x.get("Severity") in ("CRITICAL", "HIGH")}

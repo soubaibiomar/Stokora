@@ -1,0 +1,53 @@
+# STOKORA business traceability matrix
+
+Maps each approved [business requirement](BUSINESS_REQUIREMENTS.md) to sources, data, implementation, steps, algorithms, interfaces and tests. Established 2026-12-07 (SEC-01 Cycle 04).
+
+**Status words:** PASS, PARTIAL, FAIL, NOT TESTED, BLOCKED, PLANNED, N/A. A status applies only to the scope written next to it.
+
+Several things are not yet numbered in the roadmap: the future business-logic milestone, the API and the frontend. They are named here, not given step numbers.
+
+## 1. Current data inventory (as implemented)
+
+| Data | Where | Origin | Notes |
+| --- | --- | --- | --- |
+| Daily unit sales by tenant, dataset, site, product | Gold `sales_daily`, `sales_weekly`, `product_store_metrics` (`pipelines/gold/publish.py`) | `m5_fixture`, `SIM_M5`, operational CDC fixture | Synthetic or fixture only. Real M5 is restricted. |
+| Products, sites | Gold `products`, `stores` | Same | No category dimension in Gold |
+| Lag feature | Gold `forecast_features` (`lag_quantity`) | Same | STEP 07 builds its own feature set |
+| Simulated stock position and stock-out/overstock flags | Gold `stock_snapshot_simulated`, `stock_movement` | `simulator:sim-v1-42` | Scenario rule: 5 units/day; overstock above 20 days coverage. Not a business definition. |
+| Selling price | M5 `sell_price` (Bronze), event `unit_price_minor` | Fixture, synthetic | Gold `price` is null: no verified availability history. Selling price only. |
+| Calendar | M5 `calendar.csv`: only `d`, `date`, `wm_yr_wk` imported (`pipelines/adapters/m5.py`) | Fixture | M5 event and SNAP columns are **not imported** |
+| Category | M5 `cat_id`, `dept_id` read by the adapter | Fixture | Not propagated to Gold; "category reporting requires an approved dimension" |
+| Initial inventory, suppliers with `lead_time_days` (2–7) | Simulation tables (`pipelines/generators/transactions.py`) | Synthetic, MAD | No supplier cost, no minimum order, no receipts |
+| Purchase order decision | Event type `purchase_order_approved` | Schema only | The generator emits none |
+| Acquisition cost, budget, expected receipts, safety stock policy, product priority, holiday calendar, commercial events | — | **Absent** | Must be sourced or explicitly simulated and approved |
+
+## 2. Matrix
+
+| Item | A01 BI: stock-outs / overstock | A02 BI: seasonality, holidays, events | P01 ML: 7-day demand | P02 ML: seasonal increase | D01 Prescriptive: budgeted replenishment |
+| --- | --- | --- | --- | --- | --- |
+| Existing source requirements | Data contract (`contracts/data.md`): unavailable cost KPIs stay unavailable. Event contract `stock_movement`. | M5 calendar contract (adapter); data contract | STEP 07 feature dictionary; [STEP 08 entry contract](../STEP_08_ENTRY_CONTRACT.md) | STEP 08 entry contract (chronological splits) | Event contract `purchase_order_approved`; AGENTS.md §10–11 (no automatic orders) |
+| Existing Gold tables | `sales_daily`, `sales_weekly`, `product_store_metrics`, `stock_snapshot_simulated`, `stock_movement` | `sales_daily`, `sales_weekly`, `products`, `stores` | `sales_daily` (input), `forecast_features` | `sales_daily` | `stock_snapshot_simulated` (synthetic), none for cost or budget |
+| Available fields | quantity, day, site, product, tenant, simulated stock quantity, coverage_days, simulated flags | product, site, day (period, weekday, month, derivable season) | sales history, lags, means, trend, weekday, month, `historical_price` (fixture only) | sales history, weekday, month | simulated inventory, synthetic lead time, STEP 07 baseline forecasts |
+| Missing data | Real stock observations; acquisition cost (rotation, immobilized value); approved rupture and overstock definitions; listing status | **Category** in Gold; **holiday calendar**; **commercial events** (M5 event columns not imported); approved season definition | Gold price with availability history; calendar events; real data rights | At least two annual cycles; holiday/event calendar; definition of "significant"; comparison period | Acquisition cost; budget; expected receipts; safety-stock policy; product priority; supplier constraints |
+| Existing implementation | Quantités vendues; simulated stock-out/overstock flags | Sales by product/site/day/week | Three baselines (naive, seasonal naive, 7-day moving average), horizon 1–7, frozen benchmark | None | None |
+| Implementation status | **PARTIAL**: quantities PASS (synthetic scope). Rupture/surstock rates PARTIAL (simulated rule only). Availability PLANNED. Rotation and immobilized value **BLOCKED** (no acquisition cost). | **PARTIAL**: product, site, period PASS. Season PLANNED. Category, holiday, commercial event **BLOCKED** (missing data). | **PARTIAL**: baselines CONDITIONAL PASS (STEP 07, synthetic scope). MLlib model **BLOCKED** (STEP 08). | **PLANNED**; validation **BLOCKED** (insufficient seasonal history) | **PLANNED**; inputs **BLOCKED** (cost, budget, receipts) |
+| Planned implementation | Gold KPI marts with approved definitions; real or approved simulated stock source; cost source | Category dimension from a validated mapping; versioned holiday and event calendar with availability dates; season definition | MLlib model in STEP 08 compared to the frozen baseline; approved price/calendar features with availability | Uplift classifier or forecast-based uplift with a calibrated threshold | Optimization service producing ranked, integer recommendations with stated assumptions, for human approval |
+| Relevant steps | STEP 06 (Gold), future business-logic milestone, future frontend | STEP 02 (adapter), STEP 06, future business-logic milestone | STEP 07 (baseline), STEP 08 (MLlib, BLOCKED) | STEP 08+ | Future business-logic milestone (after STEP 08) |
+| Algorithms | Aggregations and ratios; window functions | Group-by aggregation; seasonal decomposition (STL); comparison against matched control periods, reported as association | Baselines; MLlib regression (e.g. gradient-boosted trees) on lag/calendar/price features; chronological validation | Forecast of seasonal versus comparison period with prediction intervals; classification with an approved significance definition | Integer linear programming (bounded knapsack with lead-time and safety-stock constraints); greedy priority baseline |
+| API requirements | Tenant/site-scoped read of KPI marts with unit, period, snapshot ID and `simulated` flag; server-side authorization | Same, plus dimension filters; label results "association observée" | Read forecasts by `forecast_run_id`, horizon, method, coverage and fallback | Read flagged products with uncertainty and definition version | Submit budget and constraints; read the recommendation with assumptions; record a human approval (`purchase_order_approved`); no automatic order |
+| UI requirements | French dashboard: product × site × period heat map, stock-out and overstock rankings; no fake KPIs; unavailable KPIs shown as unavailable with the reason | Seasonal and event views with an association caveat | Forecast chart with interval, baseline comparison, data freshness | Seasonal alert list with confidence | Recommendation table, budget consumption, assumption panel, approval action |
+| Functional acceptance tests | Two-tenant isolation; rates checked against a hand-computed fixture; unavailable KPIs return "indisponible" rather than 0; `simulated` propagated | Dimension joins keep tenant and dataset; holiday join uses availability dates; no causal wording | Frozen STEP 07 parity unchanged; identical eligible keys; leakage tests; MAE/WAPE against baselines | Chronological backtest across ≥ 2 seasons; threshold justified; calibration | Constraint satisfaction (budget, integers, lead time); optimality gap on small instances against an exact solver; no order without approval |
+| Performance acceptance tests | Matrix F1 (driver-side `take(10001)`), J3, A3; query latency per mart at a representative volume | Same | Matrix I2 (forecast duration), I3 (training cost) | I3 | Solve time against problem size (products × sites); budget scaling |
+| Current test status | Quantities PASS (Gold 6 → 4 → 6, oracle); others NOT TESTED | NOT TESTED | Frozen parity PASS (Cycle 04 regression); model NOT TESTED | NOT TESTED | NOT TESTED |
+
+## 3. Preserved limitations relevant to these requirements
+
+These bounds stay in place until a scalable replacement is implemented and verified ([performance matrix](../standards/PERFORMANCE_ACCEPTANCE_MATRIX.md)):
+* Gold driver-side collection with a 10,000-row source limit (`read_source`, F1).
+* pandas-based data-quality validation.
+* Fixed Spark parallelism.
+* Full snapshot recomputation on every publish.
+* Delta small-file accumulation (J3).
+* Bounded Kafka batches (`maxOffsetsPerTrigger=1000`, `MAX_BATCH=10_000`).
+
+A01 and A02 at real volume depend on replacing the first and fourth items with distributed, incremental aggregation, measured on a representative workload.

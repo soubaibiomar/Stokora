@@ -26,6 +26,12 @@ def session():
              .config("spark.driver.bindAddress", "127.0.0.1").config("spark.ui.enabled", "false")
              .config("spark.ui.showConsoleProgress", "false").config("spark.sql.session.timeZone", "UTC")
              .config("spark.sql.shuffle.partitions", "2").config("spark.databricks.delta.snapshotPartitions", "2")
+             # SEC-01 Cycle 04: Spark's cached SQL exchange/stage pools default to 128/1024/1024 threads and grow
+             # across consecutive micro-batches of one availableNow drain; with the 2 x 100 block-manager pools they
+             # exhausted the container's pids_limit (512) at the 9th batch. Static caps keep the driver bounded.
+             .config("spark.sql.broadcastExchange.maxThreadThreshold", "16")
+             .config("spark.sql.shuffleExchange.maxThreadThreshold", "16")
+             .config("spark.sql.resultQueryStage.maxThreadThreshold", "16")
              .config("spark.databricks.delta.properties.defaults.appendOnly", "true")
              .config("spark.jars", jars).config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
              .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")

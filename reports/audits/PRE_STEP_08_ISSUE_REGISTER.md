@@ -70,6 +70,34 @@ Results under the same 2026-12-07 database:
 
 SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** and STEP 08 **BLOCKED**.
 
+## SEC-01 Cycle 04 PostgreSQL remediation, resilience and business traceability (2026-12-08)
+
+Candidate set, uncommitted on `claude/sec01-cycle04` (base `b288169`):
+* PostgreSQL `3f82b8f2…` (UBI 10 minimal + PGDG 16.16, glibc 2.39)
+* Kafka `8b3601a6…` and Connect `52fe12a1…` (Cycle 03 c1, unchanged)
+* Spark `c8cc275c…` (s2: `spark-connect` removed, CDC consumer thread caps)
+
+Same 2026-12-07 database: **0 CRITICAL / 71 HIGH / 27 distinct** (Cycle 03: 1 / 130 / 34); 7 IDs removed, 0 new. Full suite and frozen parity PASS (4 hashes identical); protected hashes 74/0; canonical untouched.
+
+[Cycle 04 audit](SEC_01_CYCLE_04.md) · [findings](SEC_01_CYCLE_04_FINDINGS.csv) · [performance baseline](../performance/SEC_01_CYCLE_04_BASELINE.md) · [business traceability](../../docs/requirements/BUSINESS_TRACEABILITY_MATRIX.md)
+
+| Priority | Issue | Cycle 04 result | State |
+| --- | --- | --- | --- |
+| P0 | libxml2 CVE-2026-6653 in PostgreSQL | UBI 10 + PGDG candidate u2: 0/0 findings; Alpine (musl collation, gosu CRITICAL) and UBI 9 (7 HIGH, glibc downgrade) rejected; migration + CA rotation + rollback rehearsed 45/0 | RESOLVED on candidate; OPEN on canonical until owner adoption |
+| P0 | Debian Trixie HIGH without fixes | Now only in Spark: 46 affected + 1 deferred | OPEN, upstream (or owner-approved non-Debian Spark base) |
+| P1 | Shaded JAR HIGH (Hadoop 3.4.3, Parquet 1.15.2, Spark 4.0.5) | 25 → 24 occurrences (`spark-connect` omitted, 0 references); `parquet-jackson` not omittable | BLOCKED upstream; resume on a patch release |
+| P1 | Findings reconciliation 101 + 5 + 25 vs 130 | 131 = 1 CRITICAL + 130 HIGH; 34 distinct; 11 cross-image IDs; 45 (ID, image) pairs | CLOSED |
+| P1 | Canonical adoption, credential rotation | Runbooks extended for UBI | BLOCKED on owner |
+| P1 | Bronze drain fails after 8 micro-batches (Spark threads vs `pids_limit` 512) | Root cause: Spark SQL cached pools; capped at 16; 20,000-row backlog drains in one run | FIXED on candidate s2 |
+| P2 | Connect stalls ≈ 5 min after a network partition (`scheduled.rebalance.max.delay.ms` default) while status shows RUNNING | No loss/duplicates; reproduced twice | OPEN (owner/next cycle) |
+| P2 | PERF-01 | 500 ms poll retained; no equivalence claim | CLOSED (policy) |
+| P2 | PERF-02 | Statistics reconciled; operator-visible upper bound +0.95 s | CLOSED (fixed) |
+| P2 | PERF-03 | Page cache on first read; anon stable; no leak | CLOSED (root cause, no defect) |
+| P2 | Network partition, backpressure, retry storms, backlog | Exercised (control, partition ×2, Kafka down, PostgreSQL down, 20k backlog) | TESTED; see rows above |
+| P2 | Business requirements A01–D01 | Recorded verbatim; traceability matrix; cost/supplier/holiday data absent | DOCUMENTED; implementation PARTIAL/PLANNED |
+
+SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (71 HIGH) and STEP 08 **BLOCKED**.
+
 ## Independent STEP 01–07 certification
 
 The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It distinguished the supported benchmark workflow from a separate PostgreSQL-to-forecast synthetic oracle. The Gold synthetic product allowlist and published forecast input scope remain explicit. [Certification and requirements evidence](STOKORA_STEPS_01_07_CERTIFICATION.md) · [STEP 08 prerequisites](../../docs/STEP_08_ENTRY_CONTRACT.md)

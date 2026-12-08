@@ -45,6 +45,26 @@ amcheck reported no ordering violation under glibc 2.41 *before* the rebuild for
 * **After step 5**: indexes rebuilt under glibc 2.41 must not be served by glibc 2.36. Restore the PostgreSQL volume backup from step 3, together with the matching Kafka, credential and stream volumes from the same consistent backup set, then start the previous images. Do not mix a post-migration PostgreSQL volume with pre-migration Kafka offsets.
 * Keep the backup set until the owner has accepted the migrated state.
 
+## Cycle 04 candidate: UBI 10 + PGDG (`postgres-ubi-runtime`)
+
+SEC-01 Cycle 04 qualified a second runtime candidate, `stokora-postgres:sec01-cycle04-u2` (`sha256:3f82b8f2…`), built from `registry.access.redhat.com/ubi10/ubi-minimal` (pinned by digest) with PostgreSQL 16.16 from the PGDG repository (`postgresql16-server-16.16-1PGDG.rhel10.3`). It is **not adopted**: `infra/compose/local.yml` still builds `postgres-runtime` (Debian), and the canonical stack is unchanged. Adoption is an owner decision.
+
+What changes relative to the Debian image, and what the procedure must account for:
+
+| Item | Debian (`postgres-runtime`) | UBI candidate (`postgres-ubi-runtime`) |
+| --- | --- | --- |
+| C library / collation version | glibc 2.36 (Bookworm cluster) or 2.41 (Trixie) | glibc 2.39 (`glibc-2.39-147.el10_3`); `en_US.utf8` collation version 2.39 |
+| Server binaries | `/usr/lib/postgresql/16/bin` | `/usr/pgsql-16/bin` (on `PATH`; scripts must not hard-code the Debian path) |
+| libxml2 | 2.9.14 (Trixie `+really2.9.14`), CVE-2026-6653 affected | 2.12.5-15.el10_3.2 (not affected per Trivy and Red Hat data) |
+| OpenSSL / Python | Debian packages; CPython 3.13 launcher | OpenSSL 3.5.9; distro CPython 3.12.16 with the hash-pinned schema subset (`postgres-ubi-schema.lock`) |
+| Service identities | postgres 999:999 | postgres 999:999 (created before the RPM install), broker 1000, connector 1001, reader 1003 |
+| Tools absent | — | `tar` (UBI minimal). Operational scripts that stream files into the container must use another method (Python `tarfile` was used in the rehearsal) |
+| On-disk format | `pg_control` 1300, catalog 202307071 | identical |
+
+The procedure above applies unchanged, except that step 4 builds/uses the UBI target and the collation refresh moves the stored version to **2.39** instead of 2.41. **Rehearsal (2026-12-07, copies only)** — `docs/evidence/sec-01-cycle04-claude/ca-rotation/` (engineering checkout): copy of the canonical Bookworm-initialised cluster (system identifier 7709565779775143976). Before REINDEX, all 510 B-tree indexes pass `bt_index_parent_check(heapallindexed)` (10 collation-dependent) and the 2.36→2.39 mismatch warning appears; REINDEX + REFRESH takes ≤ 0.04 s per database; after restart, no warning, collation 2.39/2.39, slot `stokora_sales` (pgoutput, logical) and the 4 rows unchanged, 510 indexes pass. Combined with the CA rotation, the release set (UBI PostgreSQL u2, Kafka c1, Connect c1, Spark s1) was healthy in 41 s; Debezium resumed from stored offsets (8 → 9, exactly one record); Bronze resumed with one commit and stayed idempotent; rollback to `stokora:local` on the backup set restored collation 2.36, the legacy CA and CDC (45 PASS / 0 FAIL). A first run failed 2 checks only because the harness used `tar` inside the UBI container; it is archived as `run1-harness-defect-no-tar/`.
+
+**Rollback** is the same as above: after REINDEX under glibc 2.39, never serve the volume with a glibc 2.36 or 2.41 image; restore the consistent backup set instead.
+
 ## Not covered
 
 * The legacy canonical credentials use a CA without the Key Usage extension. Rotate it with the [TLS CA rotation runbook](TLS_CA_ROTATION.md) (rehearsed on copies in SEC-01 Cycle 03; canonical rotation still needs owner authorization).

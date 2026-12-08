@@ -27,6 +27,10 @@ RUN cd /opt/spark/jars && rm \
     jackson-annotations-2.18.6.jar jackson-core-2.18.6.jar jackson-databind-2.18.6.jar \
     jackson-dataformat-yaml-2.18.6.jar jackson-datatype-jsr310-2.18.6.jar jackson-module-scala_2.13-2.18.6.jar \
     snappy-java-1.1.10.7.jar guava-33.4.0-jre.jar lz4-java-1.8.0.jar
+# SEC-01 Cycle 04: the Spark Connect gRPC server is unused (classic local PySpark only). No class in any other
+# JAR references org/apache/spark/sql/connect/ (static scan, docs/evidence .../java/refscan.txt). This removes
+# its shaded Guava 33.4.0 (CVE-2026-102554 occurrence). parquet-jackson stays: Parquet core metadata needs it.
+RUN rm /opt/spark/jars/spark-connect_2.13-4.0.5.jar
 # Same-minor patch updates. Jackson stays a single aligned 2.18 family; snappy-java stays on the 1.1.10 line.
 # r6: Guava 33.7.2-jre (CVE-2026-102554, same failureaccess 1.0.2 contract). lz4-java moves to the maintained
 # fork (org.lz4 1.8.1 is a relocation POM to at.yawk.lz4), same net.jpountz API, byte-identical to the
@@ -99,6 +103,38 @@ COPY infra/kafka/connectors/worker.properties /app/infra/kafka/connectors/
 COPY pipelines/generators /app/pipelines/generators
 COPY contracts/events/v1.schema.json /app/contracts/events/v1.schema.json
 RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora
+ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
+
+# SEC-01 Cycle 04 candidate: PostgreSQL 16.16 (official PGDG RPMs) on Red Hat UBI 10. Not adopted.
+# Debian 13 ships libxml2 2.9.14, inside the CVE-2026-6653 range (2.9.11-2.11.0), and Debian will not issue a DSA
+# (<no-dsa>). RHEL 10's libxml2 2.12.5 is outside that range (Red Hat: not affected). glibc stays, so en_US.utf8
+# keeps its linguistic order, but moves 2.41 -> 2.39: an existing cluster follows the collation runbook (amcheck,
+# REINDEX, REFRESH COLLATION VERSION). Alpine was rejected: musl sorts the same locale name bytewise.
+# UBI 10 ships Python 3.12 only; the launcher uses that supported distro interpreter rather than a foreign binary.
+FROM registry.access.redhat.com/ubi10/ubi-minimal@sha256:d878ee3be25356c51a51cbd88de279a541de4ca75e4549d1e8cb22a63f7db23c AS ubi10-pgdg
+# PGDG RPM signing key, fingerprint D4BF 08AE 67A0 B4C7 A1DB CCD2 40BC A2B4 08B4 0D20 (cross-checked on keys.openpgp.org).
+ADD --chmod=0444 --checksum=sha256:a70c9527426017d00fa4e6f9d2941d515357a27a7be82e155248ece53bbe5453 https://download.postgresql.org/pub/repos/yum/keys/PGDG-RPM-GPG-KEY-RHEL /etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
+COPY --chmod=0444 infra/docker/pgdg16-el10.repo /etc/yum.repos.d/pgdg16.repo
+
+FROM ubi10-pgdg AS postgres-ubi-python
+COPY infra/docker/postgres-ubi-schema.lock /tmp/schema.lock
+RUN --mount=type=bind,source=infra/docker/dnf-fail-closed.sh,target=/tmp/dnf-fail-closed.sh     sh /tmp/dnf-fail-closed.sh python3 python3-pip     && python3 -m pip install --no-cache-dir --only-binary=:all: --require-hashes --target=/opt/stokora-schema -r /tmp/schema.lock
+
+FROM ubi10-pgdg AS postgres-ubi-runtime
+# The postgres account keeps the Debian UID/GID 999 so existing volumes need no ownership change; created before
+# the RPM so its scriptlet does not create UID 26.
+RUN --mount=type=bind,source=infra/docker/dnf-fail-closed.sh,target=/tmp/dnf-fail-closed.sh     echo 'postgres:x:999:' >> /etc/group     && echo 'postgres:x:999:999:PostgreSQL:/var/lib/postgresql:/bin/bash' >> /etc/passwd     && sh /tmp/dnf-fail-closed.sh postgresql16-server postgresql16-contrib glibc-langpack-en openssl python3 shadow-utils     && useradd -M -U -u 1000 broker && useradd -M -U -u 1001 connector && useradd -M -U -u 1003 reader     && install -d -o postgres -g postgres -m 1777 /var/lib/postgresql /var/lib/postgresql/data     && ln -s /usr/bin/python3 /usr/local/bin/python
+COPY --from=postgres-ubi-python /opt/stokora-schema /opt/stokora-schema
+ENV PATH=/usr/pgsql-16/bin:$PATH LANG=en_US.utf8 PGDATA=/var/lib/postgresql/data     PYTHONPATH=/app:/opt/stokora-schema PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+COPY infra/docker/service.py infra/docker/stokora /app/infra/docker/
+COPY infra/db/migrations /app/infra/db/migrations
+COPY infra/kafka/connectors/worker.properties /app/infra/kafka/connectors/
+COPY pipelines/generators /app/pipelines/generators
+COPY contracts/events/v1.schema.json /app/contracts/events/v1.schema.json
+RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora
+STOPSIGNAL SIGINT
+VOLUME /var/lib/postgresql/data
 ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
 
 # Cycle 03 (PERF-02): the broker runs on Temurin 17. An interleaved 6+6 cold/warm trial attributed ~4.2 s of the
