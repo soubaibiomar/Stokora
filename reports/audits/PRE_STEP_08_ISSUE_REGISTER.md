@@ -137,6 +137,20 @@ Offline Trivy 0.77.0 scan `PASS` integrity at **0 CRITICAL / 24 HIGH / 16 distin
 
 SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (24 upstream-blocked JVM HIGH), and STEP 08 **BLOCKED**.
 
+## SCALE-02 incremental Silver/Gold, atomic recovery and Delta compaction (2026-12-08)
+
+Candidate Spark image `stokora-spark:scale02-s1` (`sha256:90ef152d32a7e7457dd8bdb4b24e868f1b48d40690280e25e61cf1563382a438`), uncommitted on `gemini/scale02` (branched from SCALE-01 local commit `eb59ff7` on `gemini/scale01`), paired with Cycle 05 `f1` PostgreSQL, Kafka, and Connect.
+
+| Priority | Issue | SCALE-02 result | State |
+| --- | --- | --- | --- |
+| P1 | Full snapshot recomputation on every CDC publish (SCALE-02A/B) | Implemented incremental change detection (`pipelines/gold/incremental.py`) + affected-key/affected-series recomputation with explicit full-rebuild fallback and bit-for-bit oracle parity across all 12 marts (`2.15×` faster at 500k rows / `0.1%` delta, `2.07×` at `1%`, `1.73×` at `10%`, `0.503 s` no-change) | **RESOLVED on `gemini/scale02`** |
+| P1 | Atomic publication barrier & crash recovery (SCALE-02C) | Single atomic Delta commit per snapshot + `gold_view` `quality` manifest barrier; pre/post-commit crash and replay verified | **VERIFIED on `gemini/scale02`** |
+| P2 | Delta small-file accumulation (SCALE-02D / J3) | Implemented non-destructive `compact_table()` (`OPTIMIZE` + `writer_lock` + logical checksum parity, zero `VACUUM`, `20 → 1` active files on `1.96M` rows in `10.31 s`) + [maintenance runbook](../../docs/runbooks/DELTA_STORAGE_MAINTENANCE.md) | **RESOLVED on `gemini/scale02`** |
+
+Offline Trivy 0.77.0 scan `PASS` integrity at **0 CRITICAL / 24 HIGH / 16 distinct** (`0` new CVEs, `552` SBOM components); 15/15 isolated suite phases `rc=0`; frozen STEP 07 4-hash parity exact; 20,000-row backlog `67.4 s` / `296.7 rows/s` (`0` missing/`0` unexpected); `74/74` protected hashes intact; Gitleaks `0` leaks; canonical `stokora-local` untouched. [SCALE-02 acceptance](SCALE_02_ACCEPTANCE.md) · [SCALE-02 baseline](../performance/SCALE_02_BASELINE.md)
+
+SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (24 upstream-blocked JVM HIGH), and STEP 08 **BLOCKED**.
+
 ## Independent STEP 01–07 certification
 
 The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It distinguished the supported benchmark workflow from a separate PostgreSQL-to-forecast synthetic oracle. The Gold synthetic product allowlist and published forecast input scope remain explicit. [Certification and requirements evidence](STOKORA_STEPS_01_07_CERTIFICATION.md) · [STEP 08 prerequisites](../../docs/STEP_08_ENTRY_CONTRACT.md)

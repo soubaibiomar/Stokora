@@ -12,6 +12,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
 from pipelines.generators.transactions import generate
+from pipelines.gold.incremental import compute_incremental, plan_incremental
 from pipelines.quality.silver import validate
 from pipelines.silver.distributed import batch_sales_df, cdc_sales_df, reconcile_df
 from pipelines.silver.overlap_policy import APPROVALS, VERSION, fingerprint
@@ -92,7 +93,19 @@ def aggregate(facts, stock):
     }
 
 
-def rebuild(spark, root, batch_path, stream_path, batch_version, cdc_version, mapping=(), *, after_commit=None):
+def rebuild(
+    spark,
+    root,
+    batch_path,
+    stream_path,
+    batch_version,
+    cdc_version,
+    mapping=(),
+    *,
+    after_commit=None,
+    allow_incremental=True,
+    before_commit=None,
+):
     output = root / "lambda_snapshot"
     with writer_lock(root):
         now = datetime.now(timezone.utc)
@@ -107,37 +120,61 @@ def rebuild(spark, root, batch_path, stream_path, batch_version, cdc_version, ma
             if not prior.where((F.col("snapshot") == snapshot) & (F.col("kind") == "quality")).isEmpty():
                 return snapshot, False
 
-        silver_batch, batch_rejects = batch_sales_df(spark, batch_table, batch_version)
-        silver_cdc, latest, cdc_rejects = cdc_sales_df(
-            spark, cdc_table, cdc_version, json.loads(properties["stokora.kafkaBinding"])
-        )
-        silver_batch = silver_batch.cache()
-        silver_cdc = silver_cdc.cache()
-        latest = latest.cache()
-        rejects = batch_rejects.unionByName(cdc_rejects).cache()
-        frame = None
-        daily_cached = None
+        binding = json.loads(properties["stokora.kafkaBinding"])
+        if allow_incremental:
+            plan = plan_incremental(
+                spark, output,
+                spec=SPEC, batch_id=batch_id, batch_version=batch_version,
+                stream_path=stream_path, stream_id=stream_id, cdc_version=cdc_version,
+                mapping=mapping, policy_digest=policy_digest, cdc_properties=properties,
+            )
+        else:
+            from pipelines.gold.incremental import IncrementalPlan
+            plan = IncrementalPlan("full_rebuild", "incremental_disabled_by_caller")
+
+        caches = []
         try:
-            frame = reconcile_df(
-                spark, silver_batch, silver_cdc, latest, mapping,
-                source_table_id=batch_id, as_of=now.date(),
-            ).cache()
+            if plan.mode == "incremental":
+                inc_caches, silver_batch, silver_cdc, rejects, frame, marts = compute_incremental(
+                    spark, output, cdc_table, cdc_version, binding, plan
+                )
+                caches.extend(inc_caches)
+            else:
+                silver_batch, batch_rejects = batch_sales_df(spark, batch_table, batch_version)
+                silver_cdc, latest, cdc_rejects = cdc_sales_df(spark, cdc_table, cdc_version, binding)
+                silver_batch = silver_batch.cache()
+                silver_cdc = silver_cdc.cache()
+                latest = latest.cache()
+                rejects = batch_rejects.unionByName(cdc_rejects).cache()
+                caches.extend([silver_batch, silver_cdc, latest, rejects])
+                frame = reconcile_df(
+                    spark, silver_batch, silver_cdc, latest, mapping,
+                    source_table_id=batch_id, as_of=now.date(),
+                ).cache()
+                caches.append(frame)
+                stock = spark.createDataFrame(list(inventory()), SCHEMA)
+                marts = aggregate(frame, stock)
+                daily_cached = marts["sales_daily"].cache()
+                marts["sales_daily"] = daily_cached
+                caches.append(daily_cached)
+
             quality = validate(frame)
             n_batch = silver_batch.count()
             n_cdc = silver_cdc.count()
             n_quarantine = rejects.count()
             n_sales = frame.count()
-            stock = spark.createDataFrame(list(inventory()), SCHEMA)
             quality_row = spark.createDataFrame([dict(kind="quality", detail=json.dumps({
                 "gx_expectations_passed": quality, "batch": n_batch, "cdc_mutations": n_cdc,
                 "quarantine": n_quarantine, "accepted_sales": n_sales,
                 "inputs": json.loads(identity),
                 "policy_version": VERSION, "policy_sha256": policy_digest,
+                "processing_mode": plan.mode,
+                "mode_reason": plan.reason,
+                "base_snapshot": plan.base_snapshot,
+                "changed_bronze_rows": plan.changed_bronze_rows,
+                "affected_keys": plan.affected_keys_count,
             }))], SCHEMA)
 
-            marts = aggregate(frame, stock)
-            daily_cached = marts["sales_daily"].cache()
-            marts["sales_daily"] = daily_cached
             result = (
                 silver_batch
                 .unionByName(silver_cdc)
@@ -148,12 +185,14 @@ def rebuild(spark, root, batch_path, stream_path, batch_version, cdc_version, ma
             for name, table in marts.items():
                 result = result.unionByName(table.withColumn("kind", F.lit(name)), allowMissingColumns=True)
 
+            if before_commit:
+                before_commit()
             out_parts = max(2, min(8, (n_sales + 49_999) // 50_000))
             (result.withColumn("snapshot", F.lit(snapshot)).withColumn("published_at", F.lit(now))
              .withColumn("schema_version", F.lit(1)).withColumn("unit", F.lit("each"))
              .coalesce(out_parts).write.format("delta").mode("append").option("userMetadata", snapshot).save(str(output)))
         finally:
-            for cached in (daily_cached, frame, rejects, latest, silver_cdc, silver_batch):
+            for cached in reversed(caches):
                 if cached is not None:
                     cached.unpersist()
         if after_commit:
@@ -167,15 +206,16 @@ def gold_view(spark, output, mart, snapshot, *, principal, grants, tenant):
         raise PermissionError("gold_scope_denied")
     table = spark.read.format("delta").load(str(output)).where(F.col("snapshot") == snapshot)
     quality = table.where(F.col("kind") == "quality").select("detail").first()
-    if quality is not None:
-        audit = json.loads(quality.detail)
-        links = audit["inputs"][5]
-        if links:
-            today = datetime.now(timezone.utc).date()
-            active = {a.id for a in APPROVALS if not a.revoked and a.valid_from <= today < a.valid_until}
-            if (audit.get("policy_sha256") != fingerprint()
-                    or any(link.get("approval_id") not in active for link in links)):
-                raise PermissionError("gold_mapping_policy_denied")
+    if quality is None:
+        return table.limit(0)
+    audit = json.loads(quality.detail)
+    links = audit["inputs"][5]
+    if links:
+        today = datetime.now(timezone.utc).date()
+        active = {a.id for a in APPROVALS if not a.revoked and a.valid_from <= today < a.valid_until}
+        if (audit.get("policy_sha256") != fingerprint()
+                or any(link.get("approval_id") not in active for link in links)):
+            raise PermissionError("gold_mapping_policy_denied")
     return table.where((F.col("tenant") == tenant) & (F.col("kind") == mart))
 
 

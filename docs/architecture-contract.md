@@ -18,7 +18,7 @@ Flux cible Lambda. M5 → Spark batch → Bronze. Transferts opérationnels Post
 | Entrée CDC STEP 03, F02 / R01 | Publication PostgreSQL et enveloppes brutes Debezium sur Kafka | Rapport et preuves (archive de qualification locale) |
 | Batch Bronze STEP 04, F01/F03 et R01 | M5 local vers Delta append-only avec registre et quarantaine | Rapport et preuves (archive de qualification locale) |
 | Streaming Bronze STEP 05, F02/F03 et R01/R02 | Spark Structured Streaming lit le CDC natif et conserve reçus et mutations dédupliquées dans Delta | Rapport et preuves (archive de qualification locale) |
-| Silver/Gold STEP 06, F04/F05 et R02/R03 | Snapshots Bronze épinglés, qualité distribuée Spark SQL (parité 11 contrôles GX) et réconciliation distribuée Spark (`SCALE-01`, vérifié jusqu'à 500 000 lignes CDC Bronze) | Rapport et preuves (archive de qualification locale) · [SCALE-01](../reports/audits/SCALE_01_ACCEPTANCE.md) |
+| Silver/Gold STEP 06, F04/F05 et R02/R03 | Snapshots Bronze épinglés, qualité distribuée Spark SQL (parité 11 contrôles GX), réconciliation distribuée et incrémentale Spark avec repli `full_rebuild` explicite et compaction Delta `OPTIMIZE` non destructive (`SCALE-01`/`SCALE-02`, vérifié jusqu'à 555 500 lignes CDC Bronze) | Rapport et preuves (archive de qualification locale) · [SCALE-02](../reports/audits/SCALE_02_ACCEPTANCE.md) |
 | Prévision STEP 07, F06 / R05 | Variables temporelles et trois références de prévision Spark sur fixtures isolées | [Dictionnaire](ml/feature_dictionary.md) · Rapport et preuves (archive de qualification locale) |
 
 ## Risques ouverts
