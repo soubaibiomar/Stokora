@@ -1,4 +1,4 @@
-# Image scan integrity (SEC-01 Cycles 03–04)
+# Image scan integrity (SEC-01 Cycles 03–05)
 
 A scan counts as qualification evidence only when `scripts/security/verify_scan.py` returns **PASS** for it. The verifier never filters, suppresses or rewrites findings. It refuses evidence that is incomplete, malformed or about the wrong thing. Raw JSON, SBOM and logs are always kept, whatever the verdict.
 
@@ -24,6 +24,7 @@ scripts/security/trivy_scan.sh <role> <image-ref> <label> <out-dir> <db-snapshot
 | Coverage | The OS family is the one expected for the role. Every expected result type is present and no unexpected ecosystem appears. The scan log shows that each required detector ran |
 | Findings | Every finding has an ID, package, installed version and severity |
 | SBOM | Parses as CycloneDX 1.x and is non-empty. Every expected purl ecosystem is present. Every component with a purl has a version |
+| OS coverage (Cycle 05) | The OS detector's `pkg_num` equals the number of installed OS packages. For `redhat` roles, `trivy_scan.sh` records every RPM's vendor (`<label>.os-vendors.txt`); `gpg-pubkey` entries are excluded, and every RPM not built by Red Hat must have a dated manual review in `scan-expectations.json` (`os_unmatched_review`). Missing inventory fails |
 | Embedded SBOMs | The discovery step ran (the list is mandatory, even when empty). Each listed SBOM was copied and scanned with exit code 0, and gives a schema-2 `cyclonedx` report with no error lines. A component whose ecosystem the scanner could not match must have a dated manual review in `scan-expectations.json` (`embedded_sbom.manual_review`). Embedded findings are reported separately as `embedded.*` and are never merged away |
 | Logs | No `ERROR`, `FATAL`, `panic`, `failed to …` or `unable to analyze/open/read` line. Two informational warnings are allow-listed: vendor severity selection and CycloneDX SPDX licence marshalling. The Trivy "Third-party SBOM" warnings are accepted only when every embedded SBOM passed the checks above. Any other `WARN` fails |
 
@@ -46,7 +47,8 @@ The review must be repeated whenever the `cryptography` wheel changes. A later `
 | kafka | alpine | alpine, jar | apk, maven | JVM broker (Temurin 17 JRE since Cycle 03). Alpine `python3` ships no site-packages distributions |
 | connect | alpine | alpine, jar | apk, maven | JVM worker and Debezium plugin |
 | spark | debian | debian, jar, python-pkg | deb, maven, pypi | JVM Spark/Delta plus Great Expectations wheels. Embedded wheel SBOMs add `cargo` |
-| postgres-ubi (Cycle 04 candidate) | redhat | redhat, python-pkg | rpm, pypi | UBI 10 minimal + PGDG PostgreSQL 16.16. Distro CPython 3.12 with the hash-pinned schema subset. `jar` forbidden |
+| postgres-ubi (Cycle 04 candidate) | redhat | redhat, python-pkg | rpm, pypi | UBI 10 minimal + PGDG PostgreSQL 16.16. Distro CPython 3.12 with the hash-pinned schema subset. `jar` forbidden. The 4 PGDG RPMs are not matched by Trivy (reviewed manually, see below) |
+| spark-ubi (Cycle 05 candidate) | redhat | redhat, jar, python-pkg | rpm, maven, pypi | UBI 10 minimal, Red Hat OpenJDK 21 RPM, distro CPython 3.12, same Spark/Delta JARs and GX wheels (cp312). All 122 RPMs are Red Hat-vendored and matched |
 | postgres-alpine-assessment, postgres-ubi-assessment | alpine / redhat | assessment only | — | Used only to scan the alternatives evaluated in Cycle 04. Not release roles |
 
 Analysers irrelevant to a role (for example Go binaries or npm) are not required.
@@ -87,3 +89,16 @@ Result on 2026-12-07: **22/22 as expected**. Earlier version: 17/17 against the 
 * **Negative tests: 25/25 as expected** (`docs/evidence/sec-01-cycle04-claude/failclosed/results.txt`): the 15 Cycle 03 tests unchanged, plus the UBI build without network and 9 `microdnf` cases (gpgcheck off, sslverify off, skip-if-unavailable, plain HTTP, missing gpgcheck, unreachable repository, TLS verification against an untrusted fixture CA, no network, positive control).
 
 **Integrity PASS is not vulnerability acceptance.** The verifier proves a scan is complete and about the right image. It says nothing about whether the findings are acceptable. A release set with integrity PASS on every image can still fail SEC-01 on its CRITICAL/HIGH findings. No suppression, waiver or exception is applied anywhere in this workflow.
+
+## Cycle 05: a zero count hid an unscanned package
+
+The Cycle 04 PostgreSQL UBI scan (u2) reported 0 CRITICAL / 0 HIGH and passed the verifier. Its log reads `[redhat] Detecting RHEL/CentOS vulnerabilities... pkg_num=191`, yet the image holds 198 RPMs. The 7 missing are 3 `gpg-pubkey` pseudo-packages and the 4 PGDG packages `postgresql16`, `-libs`, `-server` and `-contrib` 16.16-1PGDG.rhel10.3 (vendor *PostgreSQL Global Development Group*). Trivy's RHEL detector only matches Red Hat-built RPMs, so the database server itself was never vulnerability-checked. The Debian and Alpine scans match 1:1 (Spark s2 89/89, Kafka and Connect c1 36/36).
+
+Corrective actions:
+* The verifier now fails such a scan (check above). Under it, the retained Cycle 04 u2 scan **FAILS**; the fresh Cycle 05 re-scan of the same image (`u2-postgres-recheck`) **PASSES** only with the review below.
+* Manual review, 2026-12-08, against the PostgreSQL project's security page (saved extract `docs/evidence/sec-01-cycle05-claude/pg-coverage/pg16-advisory-review.json`, engineering checkout): 118 advisories listed, 98 affecting the 16 line. All are fixed in 16.16 or earlier, and 16.16 is the newest 16.x in the PGDG EL10 repository. **No advisory is open against 16.16.** Repeat the review on every PostgreSQL minor release or PGDG rebuild.
+* Verifier tests: 29/29 (22 retained + 7 new). Positive: u2 with the review, Spark u1. Negative: the Cycle 04 u2 scan without an inventory; the PGDG RPMs without a review; an unreviewed third-party RPM injected into the Spark inventory; a redhat role with no inventory; a Debian `pkg_num` one below the installed count.
+
+Remaining coverage limits (documented, not hidden):
+* The JDK copied into `spark-runtime` (Temurin 17 from the `spark` image) and `connect-runtime`/`kafka-runtime` carries no package metadata. No scanner matches it. `spark-ubi-runtime` uses the OpenJDK 21 RPM instead, which the RHEL detector covers.
+* `pkg:generic/openssl@4.0.3` in the `cryptography` wheel: manual review (above).

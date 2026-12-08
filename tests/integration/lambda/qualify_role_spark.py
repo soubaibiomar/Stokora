@@ -2,6 +2,7 @@
 
 import importlib.metadata
 import importlib.util
+import os
 from pathlib import Path
 import pyexpat
 import sqlite3
@@ -12,7 +13,10 @@ from pipelines.storage.bronze import spark_session
 
 
 def main():
-    assert sys.version_info[:2] == (3, 13)
+    # The qualified runtime is CPython 3.13. A candidate on another supported interpreter (Cycle 05 UBI 10: distro
+    # CPython 3.12, no 3.13 RPM exists) must be named explicitly by the qualification run; the default never changes.
+    expected = tuple(int(x) for x in os.environ.get("STOKORA_Q_EXPECTED_PYTHON", "3.13").split("."))
+    assert sys.version_info[:2] == expected, (sys.version_info[:2], expected)
     with sqlite3.connect(":memory:") as connection:
         assert connection.execute("SELECT 1").fetchone() == (1,)
     assert sqlite3.sqlite_version_info >= (3, 42, 0)

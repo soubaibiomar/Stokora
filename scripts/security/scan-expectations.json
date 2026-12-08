@@ -68,24 +68,59 @@
     },
     "postgres-ubi": {
       "os_family": "redhat",
-      "result_types": ["redhat", "python-pkg"],
-      "sbom_purl_types": ["rpm", "pypi"],
+      "result_types": [
+        "redhat",
+        "python-pkg"
+      ],
+      "sbom_purl_types": [
+        "rpm",
+        "pypi"
+      ],
       "java_db_required": false,
-      "forbidden_result_types": ["jar"]
+      "forbidden_result_types": [
+        "jar"
+      ]
     },
     "postgres-alpine-assessment": {
       "os_family": "alpine",
-      "result_types": ["alpine"],
-      "sbom_purl_types": ["apk"],
+      "result_types": [
+        "alpine"
+      ],
+      "sbom_purl_types": [
+        "apk"
+      ],
       "java_db_required": false,
-      "forbidden_result_types": ["jar"]
+      "forbidden_result_types": [
+        "jar"
+      ]
     },
     "postgres-ubi-assessment": {
       "os_family": "redhat",
-      "result_types": ["redhat"],
-      "sbom_purl_types": ["rpm"],
+      "result_types": [
+        "redhat"
+      ],
+      "sbom_purl_types": [
+        "rpm"
+      ],
       "java_db_required": false,
-      "forbidden_result_types": ["jar"]
+      "forbidden_result_types": [
+        "jar"
+      ]
+    },
+    "spark-ubi": {
+      "os_family": "redhat",
+      "result_types": [
+        "redhat",
+        "jar",
+        "python-pkg"
+      ],
+      "sbom_purl_types": [
+        "rpm",
+        "maven",
+        "pypi"
+      ],
+      "java_db_required": true,
+      "forbidden_result_types": []
     }
   },
   "embedded_sbom": {
@@ -96,5 +131,11 @@
     "manual_review": {
       "pkg:generic/openssl@4.0.3": "Statically linked in the cryptography 50.0.2 wheel (Spark role GX layer). Not matchable by Trivy. Manual review 2026-12-07 against OpenSSL advisories: CVE-2026-120665 (Moderate, ECH server-name check bypass, fixed in 4.0.4) applies; CVE-2026-120667 (Moderate) applicability unconfirmed; no CRITICAL/HIGH advisory open for 4.0.3. Re-review on every cryptography wheel change. docs/security/SCANNER_INTEGRITY.md"
     }
+  },
+  "os_unmatched_review": {
+    "postgresql16-16.16-1PGDG.rhel10.3": "PGDG RPM (vendor PostgreSQL Global Development Group), skipped by Trivy's RHEL detector. Manual review 2026-12-08 against https://www.postgresql.org/support/security/: every listed advisory affecting 16.x is fixed in 16.16 or earlier; 16.16 is the newest 16.x in the PGDG EL10 repository; no advisory open against 16.16. Re-review on every PostgreSQL minor release or PGDG rebuild. docs/evidence/sec-01-cycle05-claude/pg-coverage",
+    "postgresql16-libs-16.16-1PGDG.rhel10.3": "PGDG RPM (vendor PostgreSQL Global Development Group), skipped by Trivy's RHEL detector. Manual review 2026-12-08 against https://www.postgresql.org/support/security/: every listed advisory affecting 16.x is fixed in 16.16 or earlier; 16.16 is the newest 16.x in the PGDG EL10 repository; no advisory open against 16.16. Re-review on every PostgreSQL minor release or PGDG rebuild. docs/evidence/sec-01-cycle05-claude/pg-coverage",
+    "postgresql16-server-16.16-1PGDG.rhel10.3": "PGDG RPM (vendor PostgreSQL Global Development Group), skipped by Trivy's RHEL detector. Manual review 2026-12-08 against https://www.postgresql.org/support/security/: every listed advisory affecting 16.x is fixed in 16.16 or earlier; 16.16 is the newest 16.x in the PGDG EL10 repository; no advisory open against 16.16. Re-review on every PostgreSQL minor release or PGDG rebuild. docs/evidence/sec-01-cycle05-claude/pg-coverage",
+    "postgresql16-contrib-16.16-1PGDG.rhel10.3": "PGDG RPM (vendor PostgreSQL Global Development Group), skipped by Trivy's RHEL detector. Manual review 2026-12-08 against https://www.postgresql.org/support/security/: every listed advisory affecting 16.x is fixed in 16.16 or earlier; 16.16 is the newest 16.x in the PGDG EL10 repository; no advisory open against 16.16. Re-review on every PostgreSQL minor release or PGDG rebuild. docs/evidence/sec-01-cycle05-claude/pg-coverage"
   }
 }

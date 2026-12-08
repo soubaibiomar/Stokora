@@ -43,10 +43,12 @@ def main(argv=None):
     p.add_argument("--scan-rc", type=int, default=0); p.add_argument("--sbom-rc", type=int, default=0)
     p.add_argument("--expectations", default=str(HERE / "scan-expectations.json"))
     p.add_argument("--embedded-dir")
+    p.add_argument("--os-vendors", help="rpm NVR|VENDOR inventory (trivy_scan.sh); mandatory for redhat roles")
     a = p.parse_args(argv)
     exp = json.loads(Path(a.expectations).read_text(encoding="utf-8"))
     role = exp["roles"].get(a.role)
     checks = []
+    os_unmatched = {}
 
     def check(name, ok, detail=""):
         checks.append({"check": name, "status": "PASS" if ok else "FAIL", "detail": detail})
@@ -189,6 +191,33 @@ def main(argv=None):
             for t in role["result_types"]:
                 tag = f"[{t}]"  # Trivy prefixes each detector log line with its type, e.g. [debian], [redhat], [jar]
                 check(f"scan log ran {t} detector", f"{tag} Detecting " in text)  # e.g. "[redhat] Detecting RHEL/CentOS vulnerabilities..."
+            # Cycle 05: the OS detector must have matched every installed OS package. Trivy's RHEL detector silently
+            # skips RPMs whose vendor is not Red Hat (e.g. PGDG PostgreSQL), so a zero count can hide an unscanned
+            # package. Each skipped package needs a dated manual review; gpg-pubkey pseudo-packages are not software.
+            os_pkgs = [p for r in results if r.get("Class") == "os-pkgs" for p in (r.get("Packages") or [])]
+            m = re.search(r"\] Detecting [^\n]*pkg_num=(\d+)", text)
+            detected = int(m.group(1)) if m else None
+            if role["os_family"] == "redhat":
+                foreign, ok = [], True
+                try:
+                    for line in Path(a.os_vendors).read_text(encoding="utf-8").splitlines():
+                        nvr, _, vendor = line.partition("|")
+                        if line.strip() and not nvr.startswith("gpg-pubkey-") and vendor.strip() != "Red Hat, Inc.":
+                            foreign.append(nvr.strip())
+                except Exception as e:  # noqa: BLE001
+                    ok = False; check("rpm vendor inventory captured", False, repr(e))
+                if ok:
+                    check("rpm vendor inventory captured", True, a.os_vendors)
+                pseudo = [p for p in os_pkgs if p.get("Name") == "gpg-pubkey"]
+                reviewed = exp.get("os_unmatched_review", {})
+                unreviewed = [f for f in foreign if f not in reviewed]
+                check("non-vendor OS packages have a dated manual review", ok and not unreviewed, f"unreviewed {unreviewed}")
+                check("os detector matched every vendor OS package", ok and detected == len(os_pkgs) - len(pseudo) - len(foreign),
+                      f"detected={detected} os_packages={len(os_pkgs)} pseudo={len(pseudo)} foreign={len(foreign)}")
+                os_unmatched.update({f: reviewed[f] for f in foreign if f in reviewed})
+            else:
+                check("os detector matched every OS package", detected == len(os_pkgs),
+                      f"detected={detected} os_packages={len(os_pkgs)}")
 
     sev = collections.Counter(x.get("Severity") for r in results for x in (r.get("Vulnerabilities") or []))
     ids = {x.get("VulnerabilityID") for r in results for x in (r.get("Vulnerabilities") or []) if x.get("Severity") in ("CRITICAL", "HIGH")}
@@ -198,6 +227,7 @@ def main(argv=None):
            "sbom_components": len(comps), "sbom_sha256": sha256(a.sbom) if Path(a.sbom).exists() else None,
            "embedded": {"critical": emb_sev["CRITICAL"], "high": emb_sev["HIGH"], "medium": emb_sev["MEDIUM"],
                         "distinct_critical_high": len(emb_ids), "sboms": emb_entries},
+           "os_unmatched_reviewed": os_unmatched,
            "db": dbs, "checks": checks}
     print(json.dumps(out, indent=1))
     return 0 if verdict == "PASS" else 1

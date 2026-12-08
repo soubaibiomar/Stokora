@@ -98,6 +98,29 @@ Same 2026-12-07 database: **0 CRITICAL / 71 HIGH / 27 distinct** (Cycle 03: 1 / 
 
 SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (71 HIGH) and STEP 08 **BLOCKED**.
 
+## SEC-01 Cycle 05 Spark UBI 10, Connect rebalance tuning, CDC health v2 and scanner coverage (2026-12-08)
+
+Candidate set `f1`, uncommitted on `claude/sec01-cycle05` (base `61b97d1`; initiated by Claude Opus, completed by Gemini 4):
+* PostgreSQL `25ab9d9a…` (UBI 10 + PGDG 16.16)
+* Kafka `7c92d732…` (Alpine + Temurin 17 JRE)
+* Connect `47528011…` (Alpine + JDK 21 + `scheduled.rebalance.max.delay.ms=10000`)
+* Spark `55f18102…` (UBI 10 + CPython 3.12.16 + Red Hat OpenJDK 21.0.13.1)
+
+Same 2026-12-07 database: **0 CRITICAL / 24 HIGH / 16 distinct** (Cycle 04: 0 / 71 / 27; **0 OS HIGH** across all 4 images; 4/4 `verify_scan.py` PASS). Full 15-phase suite, 20,000-row backlog drain (60.4 s, 331.1 rows/s, peak 348/512 PIDs), 14-scenario rebalance matrix, 10-minute idle-after-burst + real-stall CDC health v2 verification, frozen STEP 07 4-hash parity, and 74/74 protected hashes all PASS. Canonical `stokora-local` untouched.
+
+[Cycle 05 audit](SEC_01_CYCLE_05.md) · [performance baseline](../performance/SEC_01_CYCLE_05_BASELINE.md)
+
+| Priority | Issue | Cycle 05 result | State |
+| --- | --- | --- | --- |
+| P0 | Debian Trixie HIGH in Spark (47 occurrences) | Eliminated via Spark UBI 10 (`spark-ubi-runtime`, CPython 3.12.16, Red Hat OpenJDK 21; 122/122 RPMs matched, 0 OS HIGH) | **RESOLVED on candidate `f1`** |
+| P0 | Trivy RHEL detector skipped 4 PGDG RPMs in UBI PostgreSQL | `verify_scan.py` enforces RPM vendor inventory (29/29 tests); dated manual review of PGDG 16.16 confirms 0 open advisories | **CLOSED (coverage enforced)** |
+| P1 | 24 shaded JAR HIGH occurrences (16 distinct CVEs in Hadoop 3.4.3, Parquet 1.15.2, Spark 4.0.5) | Verified 1:1 with `upstream-blocker-register.csv`; no supported upstream patch clears them | **BLOCKED upstream** |
+| P2 | Connect stalls ≈ 5 min after network partition (`scheduled.rebalance.max.delay.ms=300000`) | 14-scenario matrix qualified `scheduled.rebalance.max.delay.ms=10000` (60 s partition task restart `17.7/18.0 s`, 0 missing/unexpected, 0 rebalance loops on repeated 5 s cuts); applied via `worker.properties` + `service.py` | **FIXED on candidate `f1`** |
+| P2 | CDC health probe v1 false `STALLED` after burst idle | `scripts/ops/cdc_health.py` v2: 15/15 unit tests PASS; 601.4 s idle-after-burst 58/58 `HEALTHY_IDLE` (0 false STALLED vs 49 in v1); 150 s real-stall negative control detected `STALLED` and recovered in 24.9 s | **FIXED & VERIFIED** |
+| P1 | Canonical adoption & credential rotation | Candidates qualified, not promoted | **BLOCKED on owner** |
+
+SEC-01 remains **PARTIAL**, supply-chain assurance **FAIL** (24 upstream-blocked JVM HIGH), Performance **PASS**, Reliability & Resilience **PASS**, and STEP 08 **BLOCKED**.
+
 ## Independent STEP 01–07 certification
 
 The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It distinguished the supported benchmark workflow from a separate PostgreSQL-to-forecast synthetic oracle. The Gold synthetic product allowlist and published forecast input scope remain explicit. [Certification and requirements evidence](STOKORA_STEPS_01_07_CERTIFICATION.md) · [STEP 08 prerequisites](../../docs/STEP_08_ENTRY_CONTRACT.md)

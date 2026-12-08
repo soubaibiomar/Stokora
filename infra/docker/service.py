@@ -212,6 +212,10 @@ def boot_postgres():
         migration=(APP/"infra/db/migrations/002_cdc.sh").read_text().split("<<'SQL'\n")[1].split("\nSQL")[0]
         run("psql","-Xq","-v","ON_ERROR_STOP=1","-d","stokora",user="postgres",stdin=migration,
             env=dict(ENV,STOKORA_CDC_PASSWORD=(ROOT/"pg/cdc_password").read_text()))
+    # SEC-01 Cycle 05: CDC freshness reads the WAL after the slot's confirmed position (scripts/ops/cdc_health.py)
+    # without touching the replication slot. Contrib extension, maintenance database only, superuser-only functions.
+    if sql("select count(*) from pg_extension where extname='pg_walinspect'","postgres")=="0":
+        sql("CREATE EXTENSION pg_walinspect","postgres")
 
 def boot_kafka():
     data = Path("/var/lib/stokora-kafka")
@@ -233,6 +237,25 @@ def boot_kafka():
             kafka("acls","--add","--allow-principal","User:stokora_"+who,"--operation",op,"--"+resource,value,*(["--resource-pattern-type","prefixed"] if value.endswith("-") else []))
         (Path("/var/lib/stokora-kafka/topics-ready")).touch()
 
+REBALANCE_KEY = "scheduled.rebalance.max.delay.ms"
+
+
+def rebalance_delay():
+    """Connect's lost-assignment delay. A worker that rejoins under a new member id (e.g. after a network partition)
+    gets no tasks until this delay expires, while the status topic still reports RUNNING. The image value comes from
+    infra/kafka/connectors/worker.properties; STOKORA_CONNECT_REBALANCE_DELAY_MS overrides it for qualification only."""
+    value = os.environ.get("STOKORA_CONNECT_REBALANCE_DELAY_MS")
+    if value is None:
+        for line in (APP / "infra/kafka/connectors/worker.properties").read_text().splitlines():
+            if line.startswith(REBALANCE_KEY + "="):
+                value = line.split("=", 1)[1].strip()
+    if value is None:
+        return None
+    if not value.isdigit() or int(value) > 300000:
+        raise ValueError(f"{REBALANCE_KEY} must be an integer between 0 and 300000 ms")
+    return int(value)
+
+
 def boot_connect():
     folder = ROOT / "connector"
     runtime = Path("/run/stokora-connect")
@@ -247,7 +270,12 @@ def boot_connect():
     # Preserve identity and broker settings from either format of the read-only credential volume.
     password = (folder / "rest.pass").read_text().strip()
     lines = [line for line in (folder / "worker.properties").read_text().splitlines()
-             if not line.startswith("listeners.https.")]
+             if not line.startswith(("listeners.https.", REBALANCE_KEY + "="))]
+    # SEC-01 Cycle 05: the volume copy of worker.properties predates this setting, so the image value is applied
+    # at every boot (an existing volume would otherwise keep Kafka's 300 s default).
+    delay = rebalance_delay()
+    if delay is not None:
+        lines.append(f"{REBALANCE_KEY}={delay}")
     lines.extend((
         "listeners.https.ssl.client.auth=required",
         "listeners.https.ssl.keystore.type=PKCS12",

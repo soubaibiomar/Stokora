@@ -23,7 +23,7 @@ Several things are not yet numbered in the roadmap: the future business-logic mi
 
 ## 2. Matrix
 
-| Item | A01 BI: stock-outs / overstock | A02 BI: seasonality, holidays, events | P01 ML: 7-day demand | P02 ML: seasonal increase | D01 Prescriptive: budgeted replenishment |
+| Item | A01 BI: stock-outs / overstock | A02 BI: seasonality, holidays, events | P01 ML: 7-day demand | P02 ML: seasonal increase | D01 Optimisation décisionnelle: budgeted replenishment |
 | --- | --- | --- | --- | --- | --- |
 | Existing source requirements | Data contract (`contracts/data.md`): unavailable cost KPIs stay unavailable. Event contract `stock_movement`. | M5 calendar contract (adapter); data contract | STEP 07 feature dictionary; [STEP 08 entry contract](../STEP_08_ENTRY_CONTRACT.md) | STEP 08 entry contract (chronological splits) | Event contract `purchase_order_approved`; AGENTS.md §10–11 (no automatic orders) |
 | Existing Gold tables | `sales_daily`, `sales_weekly`, `product_store_metrics`, `stock_snapshot_simulated`, `stock_movement` | `sales_daily`, `sales_weekly`, `products`, `stores` | `sales_daily` (input), `forecast_features` | `sales_daily` | `stock_snapshot_simulated` (synthetic), none for cost or budget |
@@ -51,3 +51,9 @@ These bounds stay in place until a scalable replacement is implemented and verif
 * Bounded Kafka batches (`maxOffsetsPerTrigger=1000`, `MAX_BATCH=10_000`).
 
 A01 and A02 at real volume depend on replacing the first and fourth items with distributed, incremental aggregation, measured on a representative workload.
+
+## 4. SEC-01 Cycle 05 review (2026-12-08)
+
+The five statements were re-verified verbatim (one exact match each in [BUSINESS_REQUIREMENTS.md](BUSINESS_REQUIREMENTS.md)); D01 now carries its approved label, *Optimisation décisionnelle*. No requirement was implemented in SEC-01, no M5 data was imported, and no cost, supplier, holiday or budget data was invented. Statuses are unchanged: A01 PARTIAL, A02 PARTIAL, P01 PARTIAL, P02 PLANNED, D01 PLANNED.
+
+Runtime impact for P01/P02: if the owner adopts the UBI 10 Spark candidate, STEP 08 MLlib work would run on CPython 3.12 and OpenJDK 21 instead of CPython 3.13 and Temurin 17. Frozen STEP 07 parity must be re-proved on whichever runtime is adopted (see the [Cycle 05 audit](../../reports/audits/SEC_01_CYCLE_05.md)). CDC freshness ([cdc_health](../../scripts/ops/cdc_health.py)) is a prerequisite for any dashboard claiming data freshness (A01, A02 UI rows).

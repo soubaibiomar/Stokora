@@ -165,11 +165,41 @@ COPY --from=kafka-source /opt/java/openjdk /opt/java/openjdk
 COPY --from=kafka-source /opt/kafka/bin/connect-distributed.sh /opt/kafka/bin/kafka-run-class.sh /opt/kafka/bin/
 COPY --from=kafka-source /opt/kafka/libs /opt/kafka/libs
 COPY --from=kafka-source /opt/kafka/config /opt/kafka/config
-COPY infra/kafka/connectors/sales.json /app/infra/kafka/connectors/
+COPY infra/kafka/connectors/sales.json infra/kafka/connectors/worker.properties /app/infra/kafka/connectors/
 RUN addgroup -g 1001 connector && adduser -D -H -u 1001 -G connector connector \
     && rm /opt/kafka/libs/kafka_2.13-*.jar /opt/kafka/libs/kafka-server-4.3.2.jar
 ADD --checksum=sha256:0b2ec2bb5b84dacf4501773aca754bba05c299ca2ae278985f1af260460af955 https://repo.maven.apache.org/maven2/io/debezium/debezium-connector-postgres/3.7.1.Final/debezium-connector-postgres-3.7.1.Final-plugin.tar.gz /tmp/plugin.tgz
 RUN mkdir -p /kafka/connect && tar xzf /tmp/plugin.tgz -C /kafka/connect && rm /tmp/plugin.tgz
+
+# SEC-01 Cycle 05 candidate (not adopted): the same Spark 4.0.5 / Delta 4.0.1 / Kafka-client payload on Red Hat UBI 10.
+# Debian 13 leaves 47 HIGH occurrences in util-linux, ncurses, sqlite, systemd libs, libacl and perl-base with no fix.
+# UBI 10 ships no Python 3.13 and no Java 17, so this candidate uses the supported distro CPython 3.12 and the Red Hat
+# build of OpenJDK 21 (Spark 4.0 supports Java 17 and 21). Both are Red Hat RPMs, so the OS scanner also covers the
+# JVM (the copied Temurin JDK of spark-runtime has no package metadata and is not vulnerability-matched).
+# The GX wheels are the same versions as spark-gx.lock, re-locked for cp312 (spark-gx-py312.lock).
+FROM registry.access.redhat.com/ubi10/ubi-minimal@sha256:d878ee3be25356c51a51cbd88de279a541de4ca75e4549d1e8cb22a63f7db23c AS spark-ubi-python
+COPY infra/docker/spark-gx-py312.lock /tmp/gx.lock
+RUN --mount=type=bind,source=infra/docker/dnf-fail-closed.sh,target=/tmp/dnf-fail-closed.sh     sh /tmp/dnf-fail-closed.sh python3 python3-pip     && python3 -m pip install --no-cache-dir --only-binary=:all: --require-hashes --target=/opt/gx -r /tmp/gx.lock
+
+FROM registry.access.redhat.com/ubi10/ubi-minimal@sha256:d878ee3be25356c51a51cbd88de279a541de4ca75e4549d1e8cb22a63f7db23c AS spark-ubi-runtime
+RUN --mount=type=bind,source=infra/docker/dnf-fail-closed.sh,target=/tmp/dnf-fail-closed.sh     sh /tmp/dnf-fail-closed.sh java-21-openjdk-headless python3 procps-ng shadow-utils     && useradd -M -U -u 1002 jobs && useradd -M -U -u 1003 reader && useradd -M -U -u 1004 forecast     && ln -s /usr/bin/python3 /usr/local/bin/python
+COPY --from=spark-bundle /opt/spark /opt/spark
+COPY --from=spark-ubi-python /opt/gx /opt/gx
+COPY --from=kafka-source /opt/kafka/libs/kafka-tools-4.3.2.jar /opt/kafka/libs/kafka-tools-api-4.3.2.jar     /opt/kafka/libs/kafka-server-common-4.3.2.jar /opt/kafka/libs/kafka-clients-4.3.2.jar     /opt/kafka/libs/jopt-simple-*.jar /opt/kafka/libs/slf4j-api-*.jar /opt/kafka/libs/argparse4j-*.jar /opt/kafka-client/
+ADD --chmod=0444 --checksum=sha256:a1e76860b19fe1e6b205a4ea7a9099a2f9575d39bb71d49b3e679b299d0efb91 https://repo.maven.apache.org/maven2/io/delta/delta-spark_2.13/4.0.1/delta-spark_2.13-4.0.1.jar /opt/bronze-jars/delta-spark_2.13-4.0.1.jar
+ADD --chmod=0444 --checksum=sha256:ecc42c5aaa51c423312d9e4e48aa4a12b34740bf2c37de0e8f279277ec3d12e4 https://repo.maven.apache.org/maven2/io/delta/delta-storage/4.0.1/delta-storage-4.0.1.jar /opt/bronze-jars/delta-storage-4.0.1.jar
+ADD --chmod=0444 --checksum=sha256:33a3b8b04df4a2e43c9d5bf8ca5972936a1ac662f2714e014d00ef6f27468bf3 https://repo.maven.apache.org/maven2/org/apache/spark/spark-sql-kafka-0-10_2.13/4.0.0/spark-sql-kafka-0-10_2.13-4.0.0.jar /opt/kafka-jars/spark-sql-kafka-0-10_2.13-4.0.0.jar
+ADD --chmod=0444 --checksum=sha256:f2be3b76f9e6cbe63379d4e4e0dc14f59dbf056ae2ad16ff15ac108004c86767 https://repo.maven.apache.org/maven2/org/apache/spark/spark-token-provider-kafka-0-10_2.13/4.0.0/spark-token-provider-kafka-0-10_2.13-4.0.0.jar /opt/kafka-jars/spark-token-provider-kafka-0-10_2.13-4.0.0.jar
+ADD --chmod=0444 --checksum=sha256:014b4ef36884478a932641818b080c36a8f8e2e92dc771e800c9d2694f4f83d8 https://repo.maven.apache.org/maven2/org/apache/kafka/kafka-clients/3.9.2/kafka-clients-3.9.2.jar /opt/kafka-jars/kafka-clients-3.9.2.jar
+ADD --chmod=0444 --checksum=sha256:6d3bd18df8410f3e31b031aca582cc109342358a62a2759ebd0c4cdf30d06f8b https://repo.maven.apache.org/maven2/org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar /opt/kafka-jars/commons-pool2-2.12.0.jar
+ENV JAVA_HOME=/usr/lib/jvm/jre-21-openjdk SPARK_HOME=/opt/spark SPARK_LOCAL_IP=127.0.0.1 PYTHONDONTWRITEBYTECODE=1     LANG=C.UTF-8 PYSPARK_PYTHON=/usr/bin/python3
+ENV PATH=/opt/spark/bin:$PATH
+ENV PYTHONPATH=/app:/opt/gx:/opt/spark/python/lib/pyspark.zip:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
+RUN mkdir -p /home/jovyan && ln -s /var/lib/postgresql/data/forecast /home/jovyan/work     && ln -s /var/lib/postgresql/data/reader /stream && ln -s /var/lib/postgresql/data/jobs /gold     && ln -s /var/lib/postgresql/data/batch /batch && ln -s /app /workspace     && ln -s /app/tests/data/fixtures/m5 /fixtures
+WORKDIR /app
+COPY . /app
+RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora     && chmod 0555 /opt/bronze-jars /opt/kafka-jars /opt/kafka-client     && printf '%s\n' '#!/bin/sh' 'exec java -cp "/opt/kafka-client/*" org.apache.kafka.tools.GetOffsetShell "$@"' > /usr/local/bin/kafka-get-offsets.sh     && chmod 0555 /usr/local/bin/kafka-get-offsets.sh     && test -x "$JAVA_HOME/bin/java"
+ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
 
 FROM spark-python AS spark-runtime
 COPY --from=spark-bundle /opt/java/openjdk /opt/java/openjdk

@@ -38,12 +38,15 @@ if [ -s "$EMB/list.txt" ]; then
   docker rm "$CID" >/dev/null
 fi
 docker volume rm "$CACHE" >/dev/null
+# Cycle 05: RPM vendor inventory. Trivy's RHEL detector skips non-Red Hat RPMs; the verifier requires each one reviewed.
+docker run --rm --network none --entrypoint sh "$ID" -c \
+  'command -v rpm >/dev/null && rpm -qa --qf "%{NAME}-%{VERSION}-%{RELEASE}|%{VENDOR}\n" | sort || true' > "$OUT/$LABEL.os-vendors.txt"
 echo "$LABEL $ROLE $IMAGE $ID scan_rc=$SCAN_RC sbom_rc=$SBOM_RC" >> "$OUT/images.txt"
 python "$HERE/verify_scan.py" --role "$ROLE" --image-id "$ID" \
   --vuln "$OUT/$LABEL.vuln.json" --sbom "$OUT/$LABEL.sbom.cdx.json" \
   --scan-log "$OUT/$LABEL.scan.log" --sbom-log "$OUT/$LABEL.sbom.log" \
   --db-dir "$SNAP/db" --java-db-dir "$SNAP/java-db" --db-sha256 "$DBSHA" --java-db-sha256 "$JDBSHA" \
-  --scan-rc "$SCAN_RC" --sbom-rc "$SBOM_RC" --embedded-dir "$EMB" > "$OUT/$LABEL.integrity.json"
+  --scan-rc "$SCAN_RC" --sbom-rc "$SBOM_RC" --embedded-dir "$EMB" --os-vendors "$OUT/$LABEL.os-vendors.txt" > "$OUT/$LABEL.integrity.json"
 RC=$?
 python -c "import json,sys;d=json.load(open(sys.argv[1]));print(sys.argv[2],d['verdict'],'C',d['critical'],'H',d['high'],'distinct',d['distinct_critical_high'],'sbom',d['sbom_components']);[print('  FAIL',c['check'],c['detail']) for c in d['checks'] if c['status']!='PASS']" "$OUT/$LABEL.integrity.json" "$LABEL"
 exit $RC

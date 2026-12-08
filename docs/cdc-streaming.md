@@ -30,3 +30,26 @@ Le sink compare la clé et la valeur octet par octet, y compris dans un même mi
 L'AdminClient Kafka emploie la même configuration SASL que Spark et vérifie le cluster et l'UUID de topic au démarrage puis avant chaque publication, après lecture des lignes. Voir les API de [Kafka Admin](https://kafka.apache.org/39/javadoc/org/apache/kafka/clients/admin/Admin.html) et de [TopicDescription](https://kafka.apache.org/39/javadoc/org/apache/kafka/clients/admin/TopicDescription.html). L'identité initiale vient du broker authentifié sur le réseau configuré. La propriété `stokora.kafkaBinding` de la version Delta 0 et le fichier `_stokora_kafka_binding` de chaque checkpoint enregistrent la liaison. Un ancien registre sans liaison ou un checkpoint déjà utilisé sans marqueur entraîne un arrêt. Le broker, la table et le checkpoint doivent être cohérents à la reprise. Un checkpoint neuf peut rejoindre la même table liée. Les lignes Spark transportent le nom et la position, et l'UUID est vérifié séparément par AdminClient. La consultation du broker et la transaction Delta sont deux opérations distinctes.
 
 Pour changer d'incarnation, arrêter l'écrivain, conserver en lecture seule l'ancienne table et ses checkpoints, vérifier les identifiants par AdminClient sur la source prévue et faire approuver la réconciliation des coordonnées du connecteur et des ventes. Affecter ensuite un nouveau volume nommé et un checkpoint neuf, vérifier les offsets disponibles et l'intégrité sur ce nouveau registre avant bascule. Les métadonnées existantes ne sont jamais réécrites. Une restauration Kafka qui conserve les mêmes identifiants nécessite une revue de continuité et les conflits d'octets restent bloquants. L'écriture directe par un autre processus, la manipulation du volume par un administrateur et la sécurité en transit sur un réseau non fiable dépassent la garantie locale.
+
+## Santé opérationnelle et fraîcheur CDC (SEC-01 Cycle 05)
+
+L'état `RUNNING` du connecteur ne suffit pas. Au Cycle 04, une partition réseau de 60 s a laissé la tâche Debezium sans affectation pendant 300 s, alors que le topic de statut affichait toujours `RUNNING/RUNNING`. Cause vérifiée dans le journal conservé : le worker rejoint le groupe sous un nouvel identifiant de membre, et le leader diffère l'affectation des tâches « perdues » de `scheduled.rebalance.max.delay.ms`, soit 300 000 ms par défaut dans Kafka Connect 4.3.2 (`Assignment{... taskIds=[] ... delay=300000}`, puis `Starting task sales-0` exactement 300 s plus tard).
+
+Contrôle : `python scripts/ops/cdc_health.py --project <projet> [--kafka] [--watch S --interval S --jsonl F]`, lancé depuis l'hôte. Il est en lecture seule et ne redémarre jamais rien. Chaque échantillon fait trois appels bornés :
+
+1. REST Connect, dans le conteneur Connect, avec l'identité opérateur mTLS : état du connecteur et des tâches, worker affecté, offset source validé (`GET /connectors/sales/offsets` : LSN et horodatage source).
+2. PostgreSQL, en superutilisateur local par authentification peer : walsender attaché au slot `stokora_sales`, position confirmée, âge de la dernière réponse du consommateur. Il compte aussi les modifications du tas de `operational.sales_events` dans le WAL au-delà de la position confirmée, via `pg_walinspect`, sur au plus 64 Mo de WAL. Le slot n'est jamais lu ni consommé.
+3. En option, l'offset de fin du topic CDC (compte observateur, conteneur Spark).
+
+| État | Code | Condition |
+|---|---|---|
+| `HEALTHY_PROCESSING` | 0 | consommateur attaché, modifications en attente, position confirmée qui avance |
+| `HEALTHY_IDLE` | 0 | consommateur attaché, rien en attente. L'absence de transactions métier n'est pas une panne, même si le WAL avance pour d'autres raisons |
+| `RECOVERING` | 1 | consommateur détaché, ou rattaché sans progrès, depuis moins de la période de grâce (90 s par défaut) |
+| `DEGRADED_DETACHED` | 1 | consommateur détaché depuis au moins la période de grâce, sans modification en attente |
+| `STALLED` | 2 | modifications en attente, sans progrès ni consommateur, depuis au moins la période de grâce |
+| `FAILED` | 2 | connecteur ou tâche `FAILED`, ou slot absent |
+
+Un petit fichier d'état conserve l'échantillon précédent : les durées sont mesurées, non supposées. Le signal « Connect annonce RUNNING mais aucun consommateur n'est attaché » est remonté explicitement. Une transaction annulée qui a écrit dans la table compte comme en attente jusqu'à la confirmation suivante. C'est un faux positif borné à la période de grâce, acceptable pour un contrôle opérateur. Tests unitaires : `tests/ops/test_cdc_health.py`.
+
+Correction de la récupération : `scheduled.rebalance.max.delay.ms` est fixé dans `infra/kafka/connectors/worker.properties` et réappliqué par `service.boot_connect` à chaque démarrage, car la copie du volume de credentials est antérieure. La variable `STOKORA_CONNECT_REBALANCE_DELAY_MS` sert uniquement à la qualification. La valeur retenue et les mesures A/B/C figurent dans le [rapport Cycle 05](../reports/audits/SEC_01_CYCLE_05.md).

@@ -65,6 +65,14 @@ The procedure above applies unchanged, except that step 4 builds/uses the UBI ta
 
 **Rollback** is the same as above: after REINDEX under glibc 2.39, never serve the volume with a glibc 2.36 or 2.41 image; restore the consistent backup set instead.
 
+## Cycle 05 additions (candidates, not adopted)
+
+**PostgreSQL `pg_walinspect`.** From Cycle 05, `boot_postgres` creates the contrib extension `pg_walinspect` in the `postgres` maintenance database (not `stokora`) if absent. It is read-only and superuser-only, and is used by `scripts/ops/cdc_health.py` to count pending changes after the slot's confirmed position. On an existing cluster it is created at the first boot of a Cycle 05 image. Rollback to an earlier image leaves the extension in place, which is harmless; `DROP EXTENSION pg_walinspect` in `postgres` removes it.
+
+**Connect rebalance delay.** `boot_connect` now writes `scheduled.rebalance.max.delay.ms` from the image's `infra/kafka/connectors/worker.properties` into the runtime worker file at every boot. The credential volume is untouched, so a rollback image reverts to Kafka's 300 s default with no data change.
+
+**Spark on UBI 10 (`spark-ubi-runtime`).** No on-disk format changes: Delta tables, checkpoints and the forecast store are JVM/Parquet data, and the accounts keep the same numeric IDs (jobs 1002:1002, reader 1003:1003, forecast 1004:1004, verified in s2 and u1). The runtime changes from Temurin 17 + CPython 3.13 to Red Hat OpenJDK 21 + CPython 3.12. Before adoption: run the full qualification suite and frozen parity on the exact image; keep `stokora-spark:sec01-cycle04-s2` (or the canonical `stokora:local`) as the rollback image; take a volume backup of `stream`, `batch`, `gold` and `forecast`. Rollback = stop the stack, select the previous Spark image, start, and verify Bronze idempotence (a replay produces no new Delta version).
+
 ## Not covered
 
 * The legacy canonical credentials use a CA without the Key Usage extension. Rotate it with the [TLS CA rotation runbook](TLS_CA_ROTATION.md) (rehearsed on copies in SEC-01 Cycle 03; canonical rotation still needs owner authorization).

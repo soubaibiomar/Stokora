@@ -80,7 +80,7 @@ Future requirements:
 
 The current synthetic benchmark history spans about five months of 2024: eligible origins start on 6 January, and the last target date is 31 May. **It cannot validate annual seasonality or real holiday effects**, and no claim of that kind may be made from it.
 
-## D01 — Prescriptive Analytics
+## D01 — Optimisation décisionnelle (prescriptive analytics)
 
 > **Quels produits doivent être réapprovisionnés en priorité avec un budget limité ?**
 
