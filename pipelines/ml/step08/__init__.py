@@ -1,0 +1,5 @@
+"""STOKORA STEP 08: Spark MLlib & MLflow predictive intelligence for P01 and P02."""
+
+FEATURE_CONTRACT_VERSION = "step08-feat-v1.0"
+P01_HORIZON_DAYS = 7
+P02_DEFAULT_EXPERIMENTAL_THRESHOLD = 0.20

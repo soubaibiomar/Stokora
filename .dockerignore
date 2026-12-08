@@ -12,6 +12,7 @@
 !pipelines/**
 !services/
 !services/**
+services/web/
 !contracts/
 !contracts/**
 !scripts/

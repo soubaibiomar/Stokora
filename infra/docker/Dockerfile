@@ -220,6 +220,22 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
 ENTRYPOINT ["python", "-m", "uvicorn", "services.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-server-header"]
 
+# STEP 08 isolated development candidate (not adopted on canonical stokora-local):
+# Adds hash-locked mlflow-skinny==3.18.0 into /opt/mlflow on top of api-ubi-runtime.
+# Zero new OS packages; local file-store MLflow tracking only (no public tracking server).
+FROM registry.access.redhat.com/ubi10/ubi-minimal@sha256:d878ee3be25356c51a51cbd88de279a541de4ca75e4549d1e8cb22a63f7db23c AS ml-ubi-python
+COPY infra/docker/mlflow-py312.lock /tmp/mlflow.lock
+RUN --mount=type=bind,source=infra/docker/dnf-fail-closed.sh,target=/tmp/dnf-fail-closed.sh \
+    sh /tmp/dnf-fail-closed.sh python3 python3-pip \
+    && python3 -m pip install --no-cache-dir --no-deps --only-binary=:all: --require-hashes --target=/opt/mlflow -r /tmp/mlflow.lock
+
+FROM api-ubi-runtime AS ml-ubi-runtime
+COPY --from=ml-ubi-python /opt/mlflow /opt/mlflow
+ENV PYTHONPATH=/app:/opt/mlflow:/opt/api:/opt/gx:/opt/spark/python/lib/pyspark.zip:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
+ENV PATH=/opt/mlflow/bin:/opt/api/bin:/opt/spark/bin:$PATH
+USER 1002:1002
+ENTRYPOINT ["python", "-u", "/app/infra/docker/service.py"]
+
 FROM spark-python AS spark-runtime
 COPY --from=spark-bundle /opt/java/openjdk /opt/java/openjdk
 COPY --from=spark-bundle /opt/spark /opt/spark

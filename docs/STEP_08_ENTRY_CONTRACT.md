@@ -1,6 +1,6 @@
 # STEP 08 entry contract
 
-**NOT AUTHORIZED.** This document specifies the inputs and acceptance rules for a future owner-approved implementation. SEC-01 remains PARTIAL and its supply-chain threshold FAILS. Acquiring real M5, deploying a candidate, starting training, and publishing to GitHub are separate gated actions.
+**GOVERNANCE SEPARATION (Owner-Authorized 2026-12-08):** The project owner explicitly authorized **STEP 08 isolated synthetic development** in restricted Docker environments (`gemini/step08`, `stokora-spark:step08-s1`), strictly separated from **canonical deployment eligibility (`BLOCKED`)** and **production release eligibility (`BLOCKED`)**. `SEC-01` remains `PARTIAL`, supply-chain assurance remains `FAIL`, and the zero-CRITICAL / zero-HIGH production policy remains unchanged without waivers. Acquiring real M5, adopting canonical images, rotating canonical credentials, and publishing to GitHub remain separate gated actions.
 
 ## Accepted source and provenance
 
