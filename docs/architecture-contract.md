@@ -8,7 +8,7 @@ Flux cible Lambda. M5 → Spark batch → Bronze. Transferts opérationnels Post
 | F02 / R01 | PostgreSQL, Debezium, Kafka, Spark streaming | Offset, opération et lignes à chaque couche |
 | F04, F05 / R02, R03 | Great Expectations, Silver et Gold Delta | Quarantaine d'une ligne invalide, agrégats invariants après rejeu |
 | F06 / R05 | MLlib, fenêtre gelée et MLflow | MAE/WAPE, baseline et identifiant du run |
-| F07–F09 / R06, R07 | Service de décision et FastAPI | Calcul explicable, contrôle de concurrence et audit de la décision |
+| F07–F09 / R06, R07 | Service de décision (`DECISION-01` : moteur MILP autonome HiGHS `services/decision/`, `d01-milp-v1.0`, arithmétique entière en centimes, `pending_human_approval`) et FastAPI/approbation atomique (futur STEP 09) | Oracles par énumération exhaustive `24/24` PASS ([DECISION-01](../reports/audits/DECISION_01_ACCEPTANCE.md), [DECISION_MODEL.md](optimization/DECISION_MODEL.md)) ; intégration prévisions STEP 08, API et approbation humaine à venir |
 | F10, F13 / R04 | Spark SQL (`BUSINESS-01` : 6 marts analytiques Gold A01/A02 + `business_view`), FastAPI (`API-01` : 11 endpoints `/api/v1/*` + `/health/*`, JWT/RBAC/ABAC, cache LRU `_delta_log`), Next.js + GSAP (`UI-01` : `services/web/`, BFF `HttpOnly`, 6 pages analytiques A01/A02 + 2 pages réservées), Superset (futur) | Marts Gold ([BUSINESS-01](../reports/audits/BUSINESS_01_ACCEPTANCE.md)), API ([API-01](../reports/audits/API_01_ACCEPTANCE.md)) et interface Next.js/GSAP ([UI-01](../reports/audits/UI_01_ACCEPTANCE.md), [UI_DESIGN_SYSTEM.md](frontend/UI_DESIGN_SYSTEM.md)) vérifiés par Chrome réel sur données synthétiques |
 | F11 / R08 | Airflow | Exécution d'un DAG et reprise |
 | F12 / R08 | Prometheus et Grafana | Santé et alerte vérifiées |
