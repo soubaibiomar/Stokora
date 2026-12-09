@@ -1,35 +1,36 @@
-# STOKORA — Isolated Deployment Runbook (STEP 12C)
+# STOKORA — Unified Isolated Deployment Runbook
 
-> **Scope:** Isolated synthetic academic demonstration ONLY (`project: stokora-step12-demo`). Canonical `stokora-local` and production deployment remain **BLOCKED** under `SEC-01: PARTIAL` and `Supply-chain assurance: FAIL`.
+> **Scope:** Single consolidated Docker Compose project **`stokora`** (`infra/compose/stokora.yml`) managed by `scripts/stokora.ps1` (with `scripts/stokora-demo.ps1` delegating for backward compatibility). Canonical production release remains **BLOCKED** under `SEC-01: PARTIAL` and `Supply-chain assurance: FAIL`.
 
-## 1. Prerequisites
-- Docker Desktop (WSL2 backend) on a 16 GiB RAM host.
-- Pre-built eligible images: `stokora-postgres:sec01-cycle05-f1` (`0C/0H`), `stokora-api:step11-s1` (`0C/24H` existing Spark JVM), `stokora-web:step10-s1` (`0C/0H`).
-- Committed synthetic Gold & Forecast data directory (`C:/Users/omar/Documents/STOKORA/docs/evidence/step-09/data`).
+## 1. Consolidated Services (`name: stokora`)
+- **Default Running Core (Security-Eligible Isolated Stack):**
+  - `stokora-postgres` (`stokora-postgres:sec01-cycle05-f1`, `0C/0H`, persistent volume `stokora_app_pgdata`)
+  - `stokora-api` (`stokora-api:step11-s1`, `0C/24H` existing Spark JVM under isolated dev scope)
+  - `stokora-web` (`stokora-web:step10-s1`, `0C/0H`, loopback-only `http://127.0.0.1:3012`)
+- **Profiled On-Demand Services:** `spark` (`stokora-spark`), `cdc` (`stokora-kafka`, `stokora-connect`).
+- **Security-Blocked Optional Profiles (Refused with exit code `2`):** `airflow` (`6C/460H`), `superset` (`21C/876H`), `prometheus` (`0C/2H`), `grafana` (`0C/9H`).
 
-## 2. Standard Lifecycle Commands (`scripts/stokora-demo.ps1`)
+## 2. Authoritative Commands (`scripts/stokora.ps1`)
 ```powershell
-# 1. Validate Compose config & generate ephemeral runtime secrets outside Git
-.\scripts\stokora-demo.ps1 -Action validate
+# Validate Compose & auth configuration (fail-closed)
+.\scripts\stokora.ps1 -Action validate
 
-# 2. Start eligible isolated core (dependency-aware healthchecks, ~32s cold start)
-.\scripts\stokora-demo.ps1 -Action start
+# Start (idempotent; checks $LASTEXITCODE and readiness before printing [READY])
+.\scripts\stokora.ps1 -Action start
 
-# 3. Check container health & status
-.\scripts\stokora-demo.ps1 -Action status
+# Check status / logs
+.\scripts\stokora.ps1 -Action status
+.\scripts\stokora.ps1 -Action logs
 
-# 4. Run atomic Delta-to-PostgreSQL reporting projection (RLS enabled)
-.\scripts\stokora-demo.ps1 -Action refresh-reporting
+# Stop or restart (preserves persistent volume stokora_app_pgdata)
+.\scripts\stokora.ps1 -Action stop
+.\scripts\stokora.ps1 -Action restart
 
-# 5. Perform disposable logical PostgreSQL backup
-.\scripts\stokora-demo.ps1 -Action backup
+# Logical backup / API recovery / reporting projection
+.\scripts\stokora.ps1 -Action backup
+.\scripts\stokora.ps1 -Action recover
+.\scripts\stokora.ps1 -Action refresh-reporting
 
-# 6. Recover API after simulated restart
-.\scripts\stokora-demo.ps1 -Action recover
-
-# 7. Clean teardown (removes disposable containers & network; canonical stokora-local untouched)
-.\scripts\stokora-demo.ps1 -Action stop
+# Remove STOKORA containers & bridge network (preserves named volumes)
+.\scripts\stokora.ps1 -Action cleanup
 ```
-
-## 3. Security-Blocked Optional Services
-Prometheus (`v3.16.0`: `0C/2H`), Grafana (`13.4.0`: `0C/9H`), Apache Airflow (`slim-3.4.0`: `6C/460H`), and Apache Superset (`6.1.0`: `21C/876H`) are **intentionally excluded** from the default stack because they do not satisfy the zero-CRITICAL / zero-HIGH policy.

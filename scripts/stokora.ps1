@@ -1,22 +1,214 @@
-param([ValidateSet('build','up','status','generate','test','pipeline','recover','forecast','logs','stop','restart')][string]$Action='status')
-$ErrorActionPreference='Stop'
-$file=Join-Path $PSScriptRoot '../infra/compose/local.yml'
-$commands=@{
-    build=@('build')
-    up=@('up','-d','--wait','--wait-timeout','300')
-    status=@('ps')
-    generate=@('exec','-T','postgres','stokora','generate')
-    test=@('exec','-T','spark','stokora','test')
-    pipeline=@('exec','-T','spark','stokora','pipeline')
-    recover=@('exec','-T','spark','stokora','recover')
-    forecast=@('exec','-T','spark','stokora','forecast')
-    logs=@('logs','--tail','100')
-    stop=@('stop')
-    restart=@('stop')
+﻿<#
+.SYNOPSIS
+  STOKORA — Authoritative Unified Docker Compose Management CLI (PowerShell 5.1 & 7+)
+.DESCRIPTION
+  Manages the single consolidated STOKORA Compose project (`name: stokora`, file `infra/compose/stokora.yml`).
+  Default containers: stokora-postgres, stokora-api, stokora-web (http://127.0.0.1:3012).
+  Enforces strict $LASTEXITCODE checking after every Docker call, fail-closed auth validation,
+  persistent data preservation across stop/restart, and hard security blocking of unqualified profiles.
+#>
+param(
+    [Parameter(Mandatory = $false)]
+    [ValidateSet("validate", "start", "stop", "restart", "status", "logs", "cleanup", "refresh-reporting", "backup", "recover")]
+    [string]$Action = "status",
+    [string]$Profile = "",
+    [string]$EnvFile = "$env:TEMP\stokora-step12-demo.env",
+    [string]$DataDir = "C:/Users/omar/Documents/STOKORA/docs/evidence/step-09/data"
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$ComposeFile = Join-Path $RepoRoot "infra\compose\stokora.yml"
+$Project = "stokora"
+$BlockedProfiles = @(
+    "airflow", "blocked-airflow",
+    "superset", "blocked-superset",
+    "prometheus", "blocked-prometheus",
+    "grafana", "blocked-grafana",
+    "monitoring", "orchestration", "bi"
+)
+
+if ($Profile -and ($BlockedProfiles -contains $Profile.ToLower())) {
+    Write-Host "[SECURITY BLOCK] Profile '$Profile' is BLOCKED under the zero-CRITICAL/zero-HIGH supply-chain policy. Refusing to launch unqualified image." -ForegroundColor Red
+    exit 2
 }
-& docker compose -p stokora-local -f $file @($commands[$Action])
-if($LASTEXITCODE){throw "Docker action $Action failed with exit code $LASTEXITCODE"}
-if($Action -eq 'restart'){
-    & docker compose -p stokora-local -f $file @($commands.up)
-    if($LASTEXITCODE){throw "Docker restart failed with exit code $LASTEXITCODE"}
+
+function Invoke-DockerStrict {
+    param([string[]]$DockerArgs, [string]$StepName)
+    & docker @DockerArgs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[FAIL] Docker step '$StepName' failed with exit code $LASTEXITCODE." -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+}
+
+function Ensure-EphemeralEnv {
+    if (-not (Test-Path $EnvFile)) {
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        function New-Hex([int]$bytes) {
+            $buf = New-Object byte[] $bytes
+            $rng.GetBytes($buf)
+            return ([System.BitConverter]::ToString($buf) -replace '-', '').ToLower()
+        }
+        $demoUsers = '[{"username":"analyst_a","password":"' + (New-Hex 8) + '","tenant_id":"SIM_A","roles":["analyst"],"sites":[],"datasets":[]},{"username":"approver_a","password":"' + (New-Hex 8) + '","tenant_id":"SIM_A","roles":["approver"],"sites":[],"datasets":[]},{"username":"analyst_b","password":"' + (New-Hex 8) + '","tenant_id":"SIM_B","roles":["analyst"],"sites":[],"datasets":[]},{"username":"approver_b","password":"' + (New-Hex 8) + '","tenant_id":"SIM_B","roles":["approver"],"sites":[],"datasets":[]}]'
+        @(
+            "STOKORA_DEMO_DB_ADMIN_PW=$(New-Hex 16)"
+            "STOKORA_DEMO_DB_APP_PW=$(New-Hex 16)"
+            "STOKORA_DEMO_JWT_SECRET=$(New-Hex 32)"
+            "STOKORA_DEMO_USERS_JSON=$demoUsers"
+            "STOKORA_DEMO_DATA_DIR=$DataDir"
+        ) | Set-Content -Path $EnvFile -Encoding ASCII
+        Write-Host "[STOKORA] Generated ephemeral runtime env at $EnvFile (outside Git)"
+    }
+}
+
+function Test-AuthConfig {
+    $envMap = @{}
+    Get-Content $EnvFile | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { $envMap[$matches[1]] = $matches[2] } }
+    if (-not $envMap["STOKORA_DEMO_JWT_SECRET"] -or $envMap["STOKORA_DEMO_JWT_SECRET"].Length -lt 32) {
+        throw "AUTH_CONFIG_INVALID: STOKORA_DEMO_JWT_SECRET must be >= 32 characters"
+    }
+    if (-not $envMap["STOKORA_DEMO_USERS_JSON"]) {
+        throw "AUTH_CONFIG_INVALID: STOKORA_DEMO_USERS_JSON missing"
+    }
+    $users = $envMap["STOKORA_DEMO_USERS_JSON"] | ConvertFrom-Json
+    if (-not $users -or $users.Count -lt 2) {
+        throw "AUTH_CONFIG_INVALID: STOKORA_DEMO_USERS_JSON must define at least 2 synthetic users"
+    }
+    $hasAnalyst = $false; $hasApprover = $false
+    foreach ($u in $users) {
+        if (-not $u.username -or -not $u.password -or -not $u.tenant_id -or $null -eq $u.sites -or $null -eq $u.datasets) {
+            throw "AUTH_CONFIG_INVALID: Demo user record missing required fields (username, password, tenant_id, sites, datasets)"
+        }
+        if ($u.roles -contains "analyst") { $hasAnalyst = $true }
+        if ($u.roles -contains "approver") { $hasApprover = $true }
+    }
+    if (-not ($hasAnalyst -and $hasApprover)) {
+        throw "AUTH_CONFIG_INVALID: STOKORA_DEMO_USERS_JSON must include both analyst and approver roles"
+    }
+    $composeText = Get-Content $ComposeFile -Raw
+    if ($composeText -notmatch 'STOKORA_DEMO_AUTH_ENABLED:\s*"true"' -or $composeText -notmatch 'STOKORA_API_INTERNAL_URL:\s*http://api:8000') {
+        throw "AUTH_CONFIG_INVALID: Compose file missing STOKORA_DEMO_AUTH_ENABLED or STOKORA_API_INTERNAL_URL"
+    }
+    if (-not (Test-Path $DataDir)) {
+        throw "DATA_CONFIG_INVALID: Committed synthetic data directory not found at $DataDir"
+    }
+    Write-Host "[PASS] Startup auth & data config validated (users=$($users.Count), analyst+approver present, STOKORA_DEMO_AUTH_ENABLED=true)"
+}
+
+function Assert-LiveReadiness {
+    param([int]$TimeoutSeconds = 90)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $required = @("stokora-postgres", "stokora-api", "stokora-web")
+    while ((Get-Date) -lt $deadline) {
+        $allHealthy = $true
+        foreach ($c in $required) {
+            $st = & docker inspect --format "{{.State.Health.Status}}" $c 2>$null
+            if ($LASTEXITCODE -ne 0 -or $st -ne "healthy") {
+                $allHealthy = $false
+                break
+            }
+        }
+        if ($allHealthy) {
+            try {
+                $resp = Invoke-WebRequest -Uri "http://127.0.0.1:3012/connexion" -UseBasicParsing -TimeoutSec 5
+                if ($resp.StatusCode -eq 200) {
+                    Write-Host "[READY] Consolidated STOKORA application healthy and verified at http://127.0.0.1:3012" -ForegroundColor Green
+                    return
+                }
+            } catch {
+                # keep waiting until deadline
+            }
+        }
+        Start-Sleep -Seconds 2
+    }
+    Write-Host "[FAIL] Readiness deadline (${TimeoutSeconds}s) exceeded; one or more services are not healthy." -ForegroundColor Red
+    exit 1
+}
+
+$composeBase = @("compose", "--env-file", $EnvFile, "-p", $Project, "-f", $ComposeFile)
+if ($Profile) {
+    $composeBase += @("--profile", $Profile)
+}
+
+switch ($Action) {
+    "validate" {
+        Ensure-EphemeralEnv
+        Test-AuthConfig
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("config", "--quiet")) -StepName "compose config"
+        Write-Host "[PASS] Compose project 'stokora' valid (eligible core: stokora-postgres, stokora-api, stokora-web)."
+        Write-Host "[INFO] Optional Airflow/Superset/Prometheus/Grafana profiles remain SECURITY-BLOCKED."
+    }
+    "start" {
+        Ensure-EphemeralEnv
+        Test-AuthConfig
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("up", "-d", "--wait", "--wait-timeout", "180")) -StepName "compose up"
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("ps")) -StepName "compose ps"
+        Assert-LiveReadiness -TimeoutSeconds 90
+    }
+    "stop" {
+        Ensure-EphemeralEnv
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("stop")) -StepName "compose stop"
+        Write-Host "[STOPPED] STOKORA containers stopped cleanly. Persistent volume stokora_app_pgdata preserved."
+    }
+    "restart" {
+        Ensure-EphemeralEnv
+        Test-AuthConfig
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("restart")) -StepName "compose restart"
+        Assert-LiveReadiness -TimeoutSeconds 90
+    }
+    "status" {
+        Ensure-EphemeralEnv
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("ps")) -StepName "compose ps"
+    }
+    "logs" {
+        Ensure-EphemeralEnv
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("logs", "--tail", "60")) -StepName "compose logs"
+    }
+    "recover" {
+        Ensure-EphemeralEnv
+        Test-AuthConfig
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("restart", "api")) -StepName "restart api"
+        Assert-LiveReadiness -TimeoutSeconds 90
+    }
+    "refresh-reporting" {
+        Ensure-EphemeralEnv
+        $envMap = @{}
+        Get-Content $EnvFile | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { $envMap[$matches[1]] = $matches[2] } }
+        Invoke-DockerStrict -StepName "refresh-reporting" -DockerArgs @(
+            "run", "--rm", "--entrypoint", "python", "--network", "stokora_stokora-net",
+            "-v", "${RepoRoot}\pipelines:/app/pipelines:ro",
+            "-v", "${DataDir}:/data:ro",
+            "-e", "STOKORA_REPORTING_DB_HOST=postgres",
+            "-e", "STOKORA_REPORTING_DB_PORT=5432",
+            "-e", "STOKORA_REPORTING_DB_NAME=stokora_reporting",
+            "-e", "STOKORA_REPORTING_DB_USER=stokora_reporting_writer",
+            "-e", "STOKORA_REPORTING_DB_PASSWORD=$($envMap['STOKORA_DEMO_DB_APP_PW'])",
+            "-e", "STOKORA_DECISION_DB_HOST=postgres",
+            "-e", "STOKORA_DECISION_DB_PORT=5432",
+            "-e", "STOKORA_DECISION_DB_NAME=stokora_step09",
+            "-e", "STOKORA_DECISION_DB_USER=stokora_api_user",
+            "-e", "STOKORA_DECISION_DB_PASSWORD=$($envMap['STOKORA_DEMO_DB_APP_PW'])",
+            "-e", "STOKORA_GOLD_ROOT=/data/business_gold",
+            "-e", "STOKORA_FORECAST_ROOT=/data/forecasts",
+            "stokora-api:step11-s1", "/app/pipelines/reporting/project_to_postgres.py"
+        )
+    }
+    "backup" {
+        Ensure-EphemeralEnv
+        $envMap = @{}
+        Get-Content $EnvFile | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { $envMap[$matches[1]] = $matches[2] } }
+        $backupPath = Join-Path $env:TEMP "stokora_step09_backup.sql"
+        & docker exec -e "PGPASSWORD=$($envMap['STOKORA_DEMO_DB_ADMIN_PW'])" stokora-postgres /usr/pgsql-16/bin/pg_dump -h /tmp -U stokora_admin -d stokora_step09 > $backupPath
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[FAIL] pg_dump failed with exit code $LASTEXITCODE." -ForegroundColor Red
+            exit $LASTEXITCODE
+        }
+        Write-Host "[BACKUP] Saved logical dump to $backupPath ($((Get-Item $backupPath).Length) bytes)"
+    }
+    "cleanup" {
+        Ensure-EphemeralEnv
+        Invoke-DockerStrict -DockerArgs ($composeBase + @("down")) -StepName "compose down (preserving named volumes)"
+        Write-Host "[CLEANUP] Removed STOKORA containers and bridge network. Named volumes (including stokora_app_pgdata and protected historical volumes) preserved."
+    }
 }

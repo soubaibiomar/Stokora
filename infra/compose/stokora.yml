@@ -1,0 +1,244 @@
+# STOKORA — Authoritative Unified Docker Compose Deployment
+# Single permanent Compose project: name: stokora
+#
+# DEFAULT OPERATIONAL SERVICES (Security-Eligible Isolated Core):
+#   - stokora-postgres (stokora-postgres:sec01-cycle05-f1 — 0 CRITICAL / 0 HIGH, persistent volume stokora_app_pgdata)
+#   - stokora-api      (stokora-api:step11-s1 — 0 CRITICAL / 24 existing Spark JVM HIGH under isolated dev scope)
+#   - stokora-web      (stokora-web:step10-s1 — 0 CRITICAL / 0 HIGH, bound to 127.0.0.1:3012)
+#
+# PROFILED ON-DEMAND SERVICES (same project `stokora`, never started by default):
+#   - spark: stokora-spark (stokora-spark:step09-s1)
+#   - cdc:   stokora-kafka (stokora-kafka:sec01-cycle05-f1), stokora-connect (stokora-connect:sec01-cycle05-f1)
+#
+# SECURITY-BLOCKED OPTIONAL PROFILES (refused by scripts/stokora.ps1 under zero-CRITICAL/zero-HIGH policy):
+#   - blocked-airflow    (stokora-airflow)
+#   - blocked-superset   (stokora-superset)
+#   - blocked-prometheus (stokora-prometheus)
+#   - blocked-grafana    (stokora-grafana)
+
+name: stokora
+
+services:
+  postgres:
+    image: stokora-postgres:sec01-cycle05-f1
+    container_name: stokora-postgres
+    user: "postgres"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+      - /run/postgresql:rw,nosuid,nodev,size=32m
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_USER: stokora_admin
+      POSTGRES_PASSWORD: ${STOKORA_DEMO_DB_ADMIN_PW}
+      APP_PASSWORD: ${STOKORA_DEMO_DB_APP_PW}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ ! -f "$$PGDATA/PG_VERSION" ]; then
+          printf '%s' "$$POSTGRES_PASSWORD" > /tmp/pw
+          /usr/pgsql-16/bin/initdb -D "$$PGDATA" --auth=scram-sha-256 --username=stokora_admin --pwfile=/tmp/pw
+          rm -f /tmp/pw
+          echo "host all all 0.0.0.0/0 scram-sha-256" >> "$$PGDATA/pg_hba.conf"
+          echo "listen_addresses = '*'" >> "$$PGDATA/postgresql.conf"
+          echo "unix_socket_directories = '/tmp'" >> "$$PGDATA/postgresql.conf"
+          echo "logging_collector = off" >> "$$PGDATA/postgresql.conf"
+          /usr/pgsql-16/bin/pg_ctl -D "$$PGDATA" -w start
+          export PGPASSWORD="$$POSTGRES_PASSWORD"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d postgres -c "CREATE DATABASE stokora_step09;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -f /init/step09_decisions.sql
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "CREATE ROLE stokora_api_user LOGIN PASSWORD '$$APP_PASSWORD';"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT USAGE ON SCHEMA step09 TO stokora_api_user;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT SELECT, INSERT, UPDATE ON step09.budget_allocations, step09.decision_scenarios, step09.decisions TO stokora_api_user;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT SELECT, INSERT ON step09.decision_audit_log TO stokora_api_user;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA step09 TO stokora_api_user;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "REVOKE UPDATE, DELETE, TRUNCATE ON step09.decision_audit_log FROM stokora_api_user;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d postgres -c "CREATE DATABASE stokora_reporting;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -f /init/step11_reporting.sql
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE stokora_reporting_writer LOGIN PASSWORD '$$APP_PASSWORD';"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "ALTER ROLE stokora_reporting_writer BYPASSRLS;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT USAGE ON SCHEMA reporting TO stokora_reporting_writer;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA reporting TO stokora_reporting_writer;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE superset_sim_a_ro LOGIN PASSWORD '$$APP_PASSWORD';"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE superset_sim_b_ro LOGIN PASSWORD '$$APP_PASSWORD';"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT USAGE ON SCHEMA reporting TO superset_sim_a_ro, superset_sim_b_ro;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT SELECT ON ALL TABLES IN SCHEMA reporting TO superset_sim_a_ro, superset_sim_b_ro;"
+          for t in stock_performance_a01 commercial_events_a02 forecasts_7d_p01 seasonal_predictions_p02 decisions_summary_d01; do
+            /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE POLICY pol_sim_a ON reporting.$$t FOR SELECT TO superset_sim_a_ro USING (tenant_id = 'SIM_A');"
+            /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE POLICY pol_sim_b ON reporting.$$t FOR SELECT TO superset_sim_b_ro USING (tenant_id = 'SIM_B');"
+          done
+          /usr/pgsql-16/bin/pg_ctl -D "$$PGDATA" -w stop
+        fi
+        exec /usr/pgsql-16/bin/postgres -D "$$PGDATA"
+    volumes:
+      - stokora_app_pgdata:/var/lib/postgresql/data
+      - ../../infra/sql/step09_decisions.sql:/init/step09_decisions.sql:ro
+      - ../../infra/sql/step11_reporting.sql:/init/step11_reporting.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/pgsql-16/bin/pg_isready -U stokora_api_user -d stokora_step09 -h 127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - stokora-net
+
+  api:
+    image: stokora-api:step11-s1
+    container_name: stokora-api
+    user: "1002:1002"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2560m
+    cpus: 2.0
+    pids_limit: 512
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=512m
+    environment:
+      HOME: /tmp
+      JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp
+      STOKORA_API_GOLD_ROOT: /data/business_gold
+      STOKORA_API_FORECAST_ROOT: /data/forecasts
+      STOKORA_API_JWT_SECRET: ${STOKORA_DEMO_JWT_SECRET}
+      STOKORA_DECISION_DB_HOST: postgres
+      STOKORA_DECISION_DB_PORT: "5432"
+      STOKORA_DECISION_DB_NAME: stokora_step09
+      STOKORA_DECISION_DB_USER: stokora_api_user
+      STOKORA_DECISION_DB_PASSWORD: ${STOKORA_DEMO_DB_APP_PW}
+    volumes:
+      - ${STOKORA_DEMO_DATA_DIR}:/data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks:
+      - stokora-net
+
+  web:
+    image: stokora-web:step10-s1
+    container_name: stokora-web
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      STOKORA_API_INTERNAL_URL: http://api:8000
+      STOKORA_DEMO_AUTH_ENABLED: "true"
+      STOKORA_API_JWT_SECRET: ${STOKORA_DEMO_JWT_SECRET}
+      STOKORA_DEMO_USERS_JSON: ${STOKORA_DEMO_USERS_JSON}
+      STOKORA_SESSION_TTL_S: "3600"
+      STOKORA_COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:3012:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/connexion >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - stokora-net
+
+  # --- On-demand Spark & CDC profiles (same `stokora` project, not started by default) ---
+  spark:
+    image: stokora-spark:step09-s1
+    container_name: stokora-spark
+    profiles: ["spark"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2048m
+    cpus: 2.0
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=512m
+    environment:
+      HOME: /tmp
+      JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp
+      SPARK_LOCAL_IP: 127.0.0.1
+    volumes:
+      - ${STOKORA_DEMO_DATA_DIR}:/data:ro
+    networks:
+      - stokora-net
+
+  kafka:
+    image: stokora-kafka:sec01-cycle05-f1
+    container_name: stokora-kafka
+    profiles: ["cdc"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1024m
+    cpus: 1.0
+    networks:
+      - stokora-net
+
+  connect:
+    image: stokora-connect:sec01-cycle05-f1
+    container_name: stokora-connect
+    profiles: ["cdc"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1024m
+    cpus: 1.0
+    depends_on:
+      - kafka
+    networks:
+      - stokora-net
+
+  # --- Security-blocked optional profiles (DO NOT LAUNCH until 0 CRITICAL / 0 HIGH verified) ---
+  airflow:
+    image: apache/airflow:slim-3.4.0-python3.12
+    container_name: stokora-airflow
+    profiles: ["blocked-airflow"]
+    networks:
+      - stokora-net
+
+  superset:
+    image: apache/superset:6.1.0
+    container_name: stokora-superset
+    profiles: ["blocked-superset"]
+    networks:
+      - stokora-net
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: stokora-prometheus
+    profiles: ["blocked-prometheus"]
+    networks:
+      - stokora-net
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    container_name: stokora-grafana
+    profiles: ["blocked-grafana"]
+    networks:
+      - stokora-net
+
+volumes:
+  stokora_app_pgdata:
+    name: stokora_app_pgdata
+
+networks:
+  stokora-net:
+    driver: bridge

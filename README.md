@@ -67,7 +67,8 @@ Start with the [developer guide](docs/HANDOVER.md), [setup checklist](docs/HANDO
 
 ---
 
-## STEP 12 Final Academic Delivery (`2026-12-09`)
-- **Démonstration académique isolée éligible :** `.\scripts\stokora-demo.ps1 -Action validate` puis `.\scripts\stokora-demo.ps1 -Action start` (`http://127.0.0.1:3012`, `stokora-postgres:sec01-cycle05-f1`, `stokora-api:step11-s1`, `stokora-web:step10-s1`).
+## STEP 12 Final Academic Delivery & Unified Docker Consolidation (`2026-12-09`)
+- **Projet Docker Compose unique (`name: stokora`, `infra/compose/stokora.yml`) :** `.\scripts\stokora.ps1 -Action validate` puis `.\scripts\stokora.ps1 -Action start` (`http://127.0.0.1:3012`, conteneurs `stokora-postgres`, `stokora-api`, `stokora-web`, volume persistant `stokora_app_pgdata`).
+- **Arrêt / Redémarrage (données préservées) :** `.\scripts\stokora.ps1 -Action stop` / `.\scripts\stokora.ps1 -Action restart`.
 - **Documentation finale EMSI :** [docs/FINAL_TECHNICAL_DOSSIER.md](docs/FINAL_TECHNICAL_DOSSIER.md), [docs/DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md), [docs/ACADEMIC_DEMO_GUIDE.md](docs/ACADEMIC_DEMO_GUIDE.md), [docs/RECOVERY_RUNBOOK.md](docs/RECOVERY_RUNBOOK.md), [docs/FINAL_LIMITATIONS.md](docs/FINAL_LIMITATIONS.md), [reports/audits/FINAL_ACCEPTANCE.md](reports/audits/FINAL_ACCEPTANCE.md), [reports/audits/FINAL_SECURITY_STATUS.md](reports/audits/FINAL_SECURITY_STATUS.md).
 - **Gouvernance :** `SEC-01: PARTIAL`, `Supply-chain assurance: FAIL`, `Canonical deployment: BLOCKED`, `Production release: BLOCKED` (politique zéro-CRITICAL / zéro-HIGH maintenue sans dérogation).

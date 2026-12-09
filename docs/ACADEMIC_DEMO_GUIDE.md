@@ -3,8 +3,8 @@
 > **Transparence :** Toutes les données affichées proviennent du jeu synthétique `simulator:sim-spec-v1-seasonal_ml-42` (`is_simulated=true`, période `2023-01-01` -> `2025-12-31`, date métier simulée `2025-12-24`).
 
 ## Déroulé Pas-à-Pas (Stack Éligible Isolée)
-1. **Validation & Démarrage :** Exécuter `.\scripts\stokora-demo.ps1 -Action validate` puis `.\scripts\stokora-demo.ps1 -Action start` (~32 s, `878 MiB` RAM).
-2. **Vérification de disponibilité :** Vérifier les 3 conteneurs `healthy` (`demo-postgres`, `demo-api`, `demo-web`) via `.\scripts\stokora-demo.ps1 -Action status`.
+1. **Validation & Démarrage :** Exécuter `.\scripts\stokora.ps1 -Action validate` puis `.\scripts\stokora.ps1 -Action start` (~26 s, projet unique `stokora`).
+2. **Vérification de disponibilité :** Vérifier les 3 conteneurs `healthy` (`stokora-postgres`, `stokora-api`, `stokora-web`) via `.\scripts\stokora.ps1 -Action status`.
 3. **Provenance & Qualité :** Présenter `manifest.json` (`DATA-01`), les `74/74` empreintes protégées et les `36/36` tests de contrats/CDC.
 4. **Connexion Analyste / Approbateur (`http://127.0.0.1:3012/connexion`) :** Utiliser les identifiants éphémères générés hors Git dans `%TEMP%\stokora-step12-demo.env` (ne jamais exposer de secrets dans le dépôt).
 5. **Réponse A01 (Ruptures & Surstocks) :** Ouvrir *Vue d'ensemble* et *Gestion des stocks / Ruptures & surstocks* (`/api/v1/inventory/stockouts`, `/overstock`).
