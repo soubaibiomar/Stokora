@@ -30,6 +30,8 @@ from services.api.serving import (
     query_events,
     query_filters,
     query_inventory_metrics,
+    query_inventory_trend,
+    query_sales_summary,
     query_product_rankings,
     query_seasonality,
     query_stock_risk,
@@ -39,6 +41,8 @@ from services.api.step09_routes import build_step09_router
 ID_PAT = r"^[A-Za-z0-9_:-]{1,64}$"
 MONTH_PAT = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
 SEASON_PAT = r"^(winter|spring|summer|autumn)$"
+INVENTORY_SORT_PAT = r"^(period_month|product_id|site_id|stockout_rate|overstock_rate|availability_rate|inventory_turnover|avg_inventory_value_at_cost|units_sold_total|completeness_rate)$"
+SORT_DIR_PAT = r"^(asc|desc)$"
 EVENT_TYPE_PAT = r"^(regular|holiday|commercial_event|holiday_and_promo)$"
 
 
@@ -190,6 +194,8 @@ def create_app(
         dataset: str | None = Query(default=None, pattern=ID_PAT),
         limit: int = Query(default=50, ge=1, le=200),
         offset: int = Query(default=0, ge=0, le=50000),
+        sort_by: str | None = Query(default=None, pattern=INVENTORY_SORT_PAT),
+        sort_dir: str | None = Query(default=None, pattern=SORT_DIR_PAT),
         principal: PrincipalContext = Depends(get_principal),
     ):
         if month_from and month_to and month_from > month_to:
@@ -199,7 +205,7 @@ def create_app(
             principal, "inventory_metrics",
             {"site_id": site_id, "product_id": product_id, "category_id": category_id,
              "period_month": period_month, "month_from": month_from, "month_to": month_to,
-             "limit": limit, "offset": offset},
+             "limit": limit, "offset": offset, "sort_by": sort_by, "sort_dir": sort_dir},
             query_inventory_metrics, dataset=dataset,
         )
 
@@ -291,6 +297,42 @@ def create_app(
             principal, "product_rankings",
             {"season_label": season_label, "category_id": category_id, "limit": limit, "offset": offset},
             query_product_rankings, dataset=dataset,
+        )
+
+    # --- UI-REDESIGN: narrow, authorized, snapshot-pinned aggregate endpoints (full filtered population) ---
+    @app.get("/api/v1/sales/summary", tags=["A02 Seasonal Sales"])
+    async def get_sales_summary(
+        request: Request,
+        site_id: str | None = Query(default=None, pattern=ID_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        season_label: str | None = Query(default=None, pattern=SEASON_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        enforce_site_scope(principal, site_id)
+        return await request.app.state.engine.run_scoped_query(
+            principal, "sales_summary",
+            {"site_id": site_id, "category_id": category_id, "season_label": season_label},
+            query_sales_summary, dataset=dataset,
+        )
+
+    @app.get("/api/v1/inventory/trend", tags=["A01 Inventory"])
+    async def get_inventory_trend(
+        request: Request,
+        site_id: str | None = Query(default=None, pattern=ID_PAT),
+        category_id: str | None = Query(default=None, pattern=ID_PAT),
+        month_from: str | None = Query(default=None, pattern=MONTH_PAT),
+        month_to: str | None = Query(default=None, pattern=MONTH_PAT),
+        dataset: str | None = Query(default=None, pattern=ID_PAT),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        if month_from and month_to and month_from > month_to:
+            raise HTTPException(status_code=422, detail={"code": "invalid_date_range", "message": "month_from must be <= month_to"})
+        enforce_site_scope(principal, site_id)
+        return await request.app.state.engine.run_scoped_query(
+            principal, "inventory_trend",
+            {"site_id": site_id, "category_id": category_id, "month_from": month_from, "month_to": month_to},
+            query_inventory_trend, dataset=dataset,
         )
 
     app.include_router(build_step09_router())

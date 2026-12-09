@@ -187,6 +187,13 @@ def query_filters(spark, gold_root, manifest, principal, params) -> dict:
     }
 
 
+# UI-REDESIGN: presentation-only sort whitelist (no KPI definition is changed).
+INVENTORY_SORT_COLUMNS = (
+    "period_month", "product_id", "site_id", "stockout_rate", "overstock_rate", "availability_rate",
+    "inventory_turnover", "avg_inventory_value_at_cost", "units_sold_total", "completeness_rate",
+)
+
+
 def query_inventory_metrics(spark, gold_root, manifest, principal, params) -> dict:
     flt = {k: params[k] for k in ("site_id", "product_id", "category_id", "period_month") if params.get(k)}
     df = _authorized_mart(spark, gold_root, manifest, principal, "inventory_period_metrics", flt)
@@ -196,7 +203,12 @@ def query_inventory_metrics(spark, gold_root, manifest, principal, params) -> di
         df = df.where(F.col("period_month") <= F.lit(params["month_to"]))
     total = df.count()
     limit, offset = params["limit"], params["offset"]
-    rows = df.orderBy("period_month", "site_id", "product_id").limit(offset + limit).collect()[offset:offset + limit]
+    sort_by = params.get("sort_by") or "period_month"
+    if sort_by not in INVENTORY_SORT_COLUMNS:
+        sort_by = "period_month"
+    sort_col = F.col(sort_by).desc_nulls_last() if params.get("sort_dir") == "desc" else F.col(sort_by).asc_nulls_last()
+    order = [sort_col] + [F.col(c).asc() for c in ("period_month", "site_id", "product_id") if c != sort_by]
+    rows = df.orderBy(*order).limit(offset + limit).collect()[offset:offset + limit]
     items = [
         {
             "site_id": r.site_id, "product_id": r.product_id, "category_id": r.category_id,
@@ -347,4 +359,123 @@ def query_dashboard_overview(spark, gold_root, manifest, principal, params) -> d
         "top_stockout_products": top_so,
         "top_overstock_products": top_ov,
         "event_associations": ev_items,
+    }
+
+
+# ---------------------------------------------------------------------------------------------------------
+# UI-REDESIGN narrow aggregate endpoints.
+# Both read the same authorized, snapshot-pinned Gold marts as the existing endpoints (_authorized_mart enforces
+# tenant + site scope) and only SUM existing additive columns; rates are recomputed as ratio of sums, exactly as
+# query_dashboard_overview does. No KPI definition is introduced or modified.
+# ---------------------------------------------------------------------------------------------------------
+_SEASON_ORDER = {"winter": 0, "spring": 1, "summer": 2, "autumn": 3}
+
+
+def query_sales_summary(spark, gold_root, manifest, principal, params) -> dict:
+    """Full-population A02 sales aggregates for the authorized filter scope (never a single page)."""
+    flt = {k: params[k] for k in ("site_id", "category_id", "season_label") if params.get(k)}
+    df = _authorized_mart(spark, gold_root, manifest, principal, "sales_seasonal_metrics", flt)
+
+    def _agg(frame, keys):
+        return frame.groupBy(*keys).agg(
+            F.coalesce(F.sum("units_sold_total"), F.lit(0)).alias("units"),
+            F.sum("revenue_total").alias("revenue"),
+            F.coalesce(F.sum("observed_days"), F.lit(0)).alias("obs"),
+        )
+
+    def _row(r, keys):
+        obs = int(r.obs)
+        out = {k: (int(getattr(r, k)) if k == "year" else getattr(r, k)) for k in keys}
+        out.update({
+            "units_sold_total": int(r.units),
+            "revenue_total": _fmt_dec(r.revenue),
+            "observed_sku_days": obs,
+            "avg_daily_units": round(int(r.units) / obs, 4) if obs > 0 else None,
+        })
+        return out
+
+    tot = df.agg(
+        F.coalesce(F.sum("units_sold_total"), F.lit(0)).alias("units"),
+        F.sum("revenue_total").alias("revenue"),
+        F.coalesce(F.sum("observed_days"), F.lit(0)).alias("obs"),
+        F.count("*").alias("rows"),
+        F.first("currency").alias("currency"),
+        F.first("calendar_source_type").alias("calendar_source_type"),
+    ).first()
+    by_period = sorted(
+        (_row(r, ("year", "season_label")) for r in _agg(df, ["year", "season_label"]).collect()),
+        key=lambda x: (x["year"], _SEASON_ORDER.get(x["season_label"], 9)),
+    )
+    by_year = sorted((_row(r, ("year",)) for r in _agg(df, ["year"]).collect()), key=lambda x: x["year"])
+    by_category = sorted((_row(r, ("category_id",)) for r in _agg(df, ["category_id"]).collect()), key=lambda x: x["category_id"])
+    by_site = sorted((_row(r, ("site_id",)) for r in _agg(df, ["site_id"]).collect()), key=lambda x: x["site_id"])
+    top = (
+        _agg(df, ["product_id", "category_id"])
+        .orderBy(F.desc("revenue"), F.asc("product_id"))
+        .limit(10)
+        .collect()
+    )
+    obs_tot = int(tot.obs)
+    return {
+        **_envelope(manifest, principal),
+        "currency": tot.currency or "MAD",
+        "calendar_source_type": tot.calendar_source_type or "simulated",
+        "source_row_count": int(tot.rows),
+        "totals": {
+            "units_sold_total": int(tot.units),
+            "revenue_total": _fmt_dec(tot.revenue),
+            "observed_sku_days": obs_tot,
+            "avg_daily_units": round(int(tot.units) / obs_tot, 4) if obs_tot > 0 else None,
+        },
+        "by_period": by_period,
+        "by_year": by_year,
+        "by_category": by_category,
+        "by_site": by_site,
+        "top_products_by_revenue": [_row(r, ("product_id", "category_id")) for r in top],
+    }
+
+
+def query_inventory_trend(spark, gold_root, manifest, principal, params) -> dict:
+    """Monthly A01 trend for the authorized scope: ratio of summed numerators / denominators per month."""
+    flt = {k: params[k] for k in ("site_id", "category_id") if params.get(k)}
+    df = _authorized_mart(spark, gold_root, manifest, principal, "inventory_period_metrics", flt)
+    if params.get("month_from"):
+        df = df.where(F.col("period_month") >= F.lit(params["month_from"]))
+    if params.get("month_to"):
+        df = df.where(F.col("period_month") <= F.lit(params["month_to"]))
+    rows = (
+        df.groupBy("period_month")
+        .agg(
+            F.coalesce(F.sum("total_days"), F.lit(0)).alias("total_days"),
+            F.coalesce(F.sum("observed_days"), F.lit(0)).alias("observed_days"),
+            F.coalesce(F.sum("stockout_days"), F.lit(0)).alias("stockout_days"),
+            F.coalesce(F.sum("overstock_days"), F.lit(0)).alias("overstock_days"),
+            F.coalesce(F.sum("units_sold_total"), F.lit(0)).alias("units"),
+            F.coalesce(F.sum("immobilized_value_overstock"), F.lit(0.0)).alias("immob"),
+            F.coalesce(F.sum("avg_inventory_value_at_cost"), F.lit(0.0)).alias("val_cost"),
+            F.first("currency").alias("currency"),
+        )
+        .orderBy("period_month")
+        .collect()
+    )
+    items = []
+    for r in rows:
+        td = int(r.total_days)
+        items.append({
+            "period_month": r.period_month,
+            "total_sku_days": td,
+            "observed_sku_days": int(r.observed_days),
+            "stockout_days": int(r.stockout_days),
+            "overstock_days": int(r.overstock_days),
+            "stockout_rate": round(int(r.stockout_days) / td, 6) if td > 0 else None,
+            "overstock_rate": round(int(r.overstock_days) / td, 6) if td > 0 else None,
+            "availability_rate": round(1.0 - int(r.stockout_days) / td, 6) if td > 0 else None,
+            "units_sold_total": int(r.units),
+            "total_immobilized_value_overstock": _fmt_dec(r.immob),
+            "total_avg_inventory_value_at_cost": _fmt_dec(r.val_cost),
+        })
+    return {
+        **_envelope(manifest, principal),
+        "currency": (rows[0].currency if rows else None) or "MAD",
+        "items": items,
     }

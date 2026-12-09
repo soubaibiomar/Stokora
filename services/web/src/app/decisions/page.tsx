@@ -1,451 +1,505 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ClipboardCheck, Clock, FileCheck2, ShieldAlert, XCircle } from "lucide-react";
-import { apiClient, ApiClientError } from "@/lib/api-client";
-import type {
-  DecisionAuditItem,
-  DecisionDetailResponse,
-  DecisionListItem,
-} from "@/lib/types";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Eye, Loader2, Search, ShieldCheck, XCircle } from "lucide-react";
 import { useSession } from "@/components/SessionContext";
-import { MotionSection } from "@/components/MotionSection";
-import { EmptyState, ErrorBanner, SkeletonPanel } from "@/components/StatusStates";
+import { Dialog } from "@/components/ui/overlays";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  KeyValue,
+  LoadingBlock,
+  Metric,
+  Notice,
+  PageHeader,
+  Panel,
+  RatioBar,
+  SegmentedControl,
+  StatusPill,
+  cx,
+} from "@/components/ui/primitives";
+import { ApiClientError, apiClient } from "@/lib/api-client";
+import { formatDecimal, formatInt, formatIsoDateTimeFr, formatMinor, shortHash } from "@/lib/format";
+import { useApi, usePageReveal } from "@/lib/hooks";
+import { PRIORITY_LABELS, approvalStatus, roleLabel, siteLabel, solverStatus } from "@/lib/labels";
+import { DUR, EASE, gsap, prefersReducedMotion } from "@/lib/motion";
+import type { DecisionAuditItem, DecisionDetailResponse } from "@/lib/types";
 
-const APPROVAL_FR: Record<string, { label: string; cls: string }> = {
-  pending_human_approval: { label: "En attente de validation", cls: "bg-amber-50 text-amber-800 border-amber-200" },
-  approved: { label: "Approuvée (interne synthétique)", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  rejected: { label: "Rejetée", cls: "bg-rose-50 text-rose-700 border-rose-200" },
-  expired: { label: "Expirée / obsolète", cls: "bg-slate-100 text-slate-700 border-slate-200" },
-  superseded: { label: "Remplacée", cls: "bg-slate-100 text-slate-700 border-slate-200" },
-};
+type StatusFilter = "" | "pending_human_approval" | "approved" | "rejected";
+type Action = "approve" | "reject";
 
-function minorToMad(minor: number): string {
-  return `${(minor / 100).toFixed(2)} MAD`;
-}
-
-export default function DecisionsWorkflowPage() {
+export default function DecisionsPage() {
+  const router = useRouter();
   const { session } = useSession();
-  const [statusFilter, setStatusFilter] = useState("");
-  const [search, setSearch] = useState("");
-  const [list, setList] = useState<DecisionListItem[]>([]);
-  const [selectedId, setSelectedId] = useState<string>("");
-  const [detail, setDetail] = useState<DecisionDetailResponse | null>(null);
-  const [audit, setAudit] = useState<DecisionAuditItem[]>([]);
-  const [loadingList, setLoadingList] = useState(true);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
-
-  // Confirmation modal state
-  const [modalAction, setModalAction] = useState<"approve" | "reject" | null>(null);
-  const [reason, setReason] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
   const canApprove = Boolean(session?.roles.some((r) => r === "approver" || r === "admin"));
+  const [status, setStatus] = useState<StatusFilter>("");
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [action, setAction] = useState<Action | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "success" | "info"; text: string } | null>(null);
+  const [actionError, setActionError] = useState<{ status?: number; message: string } | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const qId = sp.get("id");
-      if (qId) setSelectedId(qId);
-    }
+    const qId = new URLSearchParams(window.location.search).get("id");
+    if (qId) setSelectedId(qId);
   }, []);
 
-  const loadList = useCallback(() => {
-    if (!session) return;
-    const ctrl = new AbortController();
-    setLoadingList(true);
-    apiClient
-      .listDecisions({ status: statusFilter || undefined, limit: 50 }, ctrl.signal)
-      .then((res) => {
-        setList(res.items);
-        setSelectedId((prev) => prev || res.items[0]?.decision_id || "");
-        setLoadingList(false);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setError({
-          status: err instanceof ApiClientError ? err.status : undefined,
-          message: err instanceof Error ? err.message : "Erreur de chargement de l'historique des décisions.",
-        });
-        setLoadingList(false);
-      });
-    return () => ctrl.abort();
-  }, [session, statusFilter]);
+  const list = useApi((s) => apiClient.listDecisions({ status: status || undefined, limit: 50 }, s), [status], !!session);
+  const activeId = selectedId || list.data?.items[0]?.decision_id || "";
+  const detail = useApi(
+    async (s) => {
+      const [d, a] = await Promise.all([apiClient.getDecision(activeId, s), apiClient.getDecisionAudit(activeId, s)]);
+      return { d, audit: a.items };
+    },
+    [activeId],
+    !!session && !!activeId
+  );
+  const scope = usePageReveal(!!list.data);
 
-  useEffect(() => {
-    return loadList();
-  }, [loadList]);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const items = list.data?.items ?? [];
+    if (!q) return items;
+    return items.filter((d) =>
+      [d.decision_id, d.site_id, siteLabel(d.site_id), d.budget_allocation_key, d.created_by].some((v) => v.toLowerCase().includes(q))
+    );
+  }, [list.data, search]);
 
-  const loadDetail = useCallback((id: string) => {
-    if (!session || !id) {
-      setDetail(null);
-      setAudit([]);
-      return;
-    }
-    const ctrl = new AbortController();
-    setLoadingDetail(true);
-    Promise.all([apiClient.getDecision(id, ctrl.signal), apiClient.getDecisionAudit(id, ctrl.signal)])
-      .then(([d, a]) => {
-        setDetail(d);
-        setAudit(a.items);
-        setLoadingDetail(false);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setError({
-          status: err instanceof ApiClientError ? err.status : undefined,
-          message: err instanceof Error ? err.message : "Erreur de chargement du détail de la décision.",
-        });
-        setLoadingDetail(false);
-      });
-    return () => ctrl.abort();
-  }, [session]);
-
-  useEffect(() => {
-    return loadDetail(selectedId);
-  }, [selectedId, loadDetail]);
-
-  const handleTransition = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!detail || !modalAction) return;
-    if (reason.trim().length < 3) {
-      setError({ message: "Veuillez saisir un motif explicite (minimum 3 caractères)." });
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
+  const select = (id: string) => {
+    setSelectedId(id);
     setFeedback(null);
+    setActionError(null);
+    router.replace(`/decisions?id=${encodeURIComponent(id)}`, { scroll: false });
+    if (window.matchMedia("(max-width: 1279px)").matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" }));
+    }
+  };
+
+  const onDone = (msg: { tone: "success" | "info"; text: string } | null, err: { status?: number; message: string } | null) => {
+    setAction(null);
+    setFeedback(msg);
+    setActionError(err);
+    // Always re-read authoritative server state after a transition attempt (success or conflict). Never replay.
+    list.reload();
+    detail.reload();
+  };
+
+  const d = detail.data?.d;
+  const pendingCount = (list.data?.items ?? []).filter((x) => x.approval_status === "pending_human_approval").length;
+
+  return (
+    <div ref={scope} className="space-y-6">
+      <PageHeader
+        eyebrow="Décisions"
+        code="D01"
+        title="Validations et audit"
+        description="Examiner chaque recommandation de réapprovisionnement, l'approuver ou la rejeter avec un motif, et consulter son historique."
+        actions={
+          <Link href="/reapprovisionnement" className="inline-flex h-10 items-center rounded-[10px] border border-line-2 bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-2">
+            Nouveau scénario
+          </Link>
+        }
+      />
+
+      {!canApprove && session && (
+        <Notice tone="info" title="Consultation seule">
+          Votre rôle ({session.roles.map(roleLabel).join(", ")}) permet de consulter les décisions et leur historique, pas de les approuver ou de les rejeter.
+        </Notice>
+      )}
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
+        {/* Queue */}
+        <Panel
+          title="File de décisions"
+          subtitle={list.data ? `${formatInt(list.data.total_count)} décisions · ${formatInt(pendingCount)} en attente dans cette vue` : undefined}
+          bodyClassName="p-0"
+          className="xl:sticky xl:top-[84px]"
+        >
+          <div className="space-y-3 px-5 pb-4 sm:px-6">
+            <SegmentedControl<StatusFilter>
+              ariaLabel="Filtrer par statut"
+              size="sm"
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: "", label: "Toutes" },
+                { value: "pending_human_approval", label: "En attente" },
+                { value: "approved", label: "Approuvées" },
+                { value: "rejected", label: "Rejetées" },
+              ]}
+            />
+            <div className="relative">
+              <label htmlFor="dec-search" className="sr-only">
+                Rechercher une décision
+              </label>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4" aria-hidden />
+              <input id="dec-search" className="field pl-9" placeholder="Identifiant, site, clé budgétaire…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+          </div>
+          {list.error ? (
+            <div className="px-5 pb-5">
+              <ErrorState status={list.error.status} message={list.error.message} onRetry={list.reload} />
+            </div>
+          ) : !list.data ? (
+            <LoadingBlock className="mx-5 mb-5 h-[320px] border-0 shadow-none" />
+          ) : filtered.length === 0 ? (
+            <div className="px-5 pb-5">
+              <EmptyState title="Aucune décision" description="Aucune décision ne correspond à ce filtre." />
+            </div>
+          ) : (
+            <ul className="scroll-area max-h-[640px] divide-y divide-line overflow-y-auto border-t border-line" aria-label="Décisions">
+              {filtered.map((item) => {
+                const st = approvalStatus(item.approval_status);
+                const active = item.decision_id === activeId;
+                return (
+                  <li key={item.decision_id}>
+                    <button
+                      type="button"
+                      onClick={() => select(item.decision_id)}
+                      aria-current={active ? "true" : undefined}
+                      className={cx(
+                        "relative block w-full px-5 py-3.5 text-left transition-colors sm:px-6",
+                        active ? "bg-lavender-2" : "hover:bg-surface-2"
+                      )}
+                    >
+                      {active && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-indigo" />}
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate font-mono text-[12px] font-semibold text-ink">{item.decision_id}</span>
+                        <StatusPill tone={st.tone}>{st.label}</StatusPill>
+                      </span>
+                      <span className="mt-1.5 flex items-center justify-between gap-2 text-[12.5px] text-ink-3">
+                        <span className="truncate">
+                          {siteLabel(item.site_id)} · {item.budget_allocation_key}
+                        </span>
+                        <span className="num shrink-0 font-semibold text-ink-2">{formatMinor(item.total_expenditure_minor)}</span>
+                      </span>
+                      <span className="mt-0.5 block text-[11.5px] text-ink-4">
+                        {formatIsoDateTimeFr(item.created_at)} · {item.created_by}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        {/* Review */}
+        <div ref={detailRef} className="min-w-0 scroll-mt-24 space-y-5">
+          {feedback && (
+            <div role="status" className="flex items-start gap-2.5 rounded-[14px] border border-[#bfe3d6] bg-healthy-soft px-4 py-3 text-[13px] text-healthy-ink">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span>{feedback.text}</span>
+            </div>
+          )}
+          {actionError && (
+            <ErrorState
+              status={actionError.status}
+              message={
+                actionError.status === 409
+                  ? "La décision a changé entre-temps (déjà traitée, recommandation modifiée ou budget partagé déjà engagé). L'état affiché vient d'être rechargé depuis le serveur ; vérifiez-le avant toute nouvelle action."
+                  : actionError.status === 403
+                    ? "Votre rôle ou votre périmètre ne permet pas cette action."
+                    : actionError.message
+              }
+            />
+          )}
+          {!activeId ? (
+            list.data ? <EmptyState title="Aucune décision sélectionnée" description="Choisissez une décision dans la file." /> : null
+          ) : detail.error ? (
+            <ErrorState status={detail.error.status} message={detail.error.message} onRetry={detail.reload} />
+          ) : !d ? (
+            <LoadingBlock className="h-[520px]" label="Chargement de la décision" />
+          ) : (
+            <div aria-busy={detail.loading} className={cx("space-y-5", detail.loading && "opacity-60")}>
+              <ReviewPanel d={d} canApprove={canApprove} onAction={(a) => { setFeedback(null); setActionError(null); setAction(a); }} />
+              <AuditTimeline items={detail.data?.audit ?? []} />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {d && action && <TransitionDialog d={d} action={action} onCancel={() => setAction(null)} onDone={onDone} />}
+    </div>
+  );
+}
+
+function ReviewPanel({ d, canApprove, onAction }: { d: DecisionDetailResponse; canApprove: boolean; onAction: (a: Action) => void }) {
+  const st = approvalStatus(d.approval_status);
+  const solver = solverStatus(d.solver_status);
+  const pending = d.approval_status === "pending_human_approval";
+  const ratio = d.total_budget_minor > 0 ? d.total_expenditure_minor / d.total_budget_minor : 0;
+  return (
+    <Panel
+      title={
+        <span className="flex flex-wrap items-center gap-2.5">
+          <span className="font-mono text-[14px]">{d.decision_id}</span>
+          <StatusPill tone={st.tone}>{st.label}</StatusPill>
+        </span>
+      }
+      subtitle={`${siteLabel(d.site_id)} · clé ${d.budget_allocation_key} · créée le ${formatIsoDateTimeFr(d.created_at)} par ${d.created_by}`}
+      actions={
+        canApprove && pending ? (
+          <div className="flex gap-2">
+            <Button variant="danger" onClick={() => onAction("reject")}>
+              <XCircle className="h-4 w-4" aria-hidden /> Rejeter
+            </Button>
+            <Button variant="success" onClick={() => onAction("approve")}>
+              <CheckCircle2 className="h-4 w-4" aria-hidden /> Approuver
+            </Button>
+          </div>
+        ) : null
+      }
+    >
+      <div className="grid gap-5 md:grid-cols-4">
+        <div className="md:col-span-2">
+          <p className="text-[12.5px] font-semibold text-ink-3">Dépense recommandée</p>
+          <p className="num mt-2 text-[32px] font-extrabold leading-none tracking-[-0.03em] text-midnight">{formatMinor(d.total_expenditure_minor)}</p>
+          <div className="mt-3">
+            <RatioBar value={ratio} max={1} label="Part du budget" height={7} />
+          </div>
+          <p className="num mt-2 text-xs text-ink-3">
+            sur {formatMinor(d.total_budget_minor)} · reste {formatMinor(d.remaining_budget_minor)}
+          </p>
+        </div>
+        <Metric size="md" label="Unités recommandées" value={formatInt(d.total_recommended_units)} />
+        <Metric size="md" label="Non couvert" value={formatInt(d.total_uncovered_units)} unit="u" tone={d.total_uncovered_units > 0 ? "critical" : "healthy"} />
+      </div>
+
+      <div className="mt-5 rounded-[12px] border border-line bg-surface-2 p-4">
+        <p className="flex items-center gap-2 text-[12.5px] font-bold text-midnight">
+          <ShieldCheck className="h-4 w-4 text-indigo" aria-hidden /> Recommandation examinée
+        </p>
+        <p className="mt-1 text-xs text-ink-3">La validation porte exactement sur cette empreinte ; si la recommandation change côté serveur, l&apos;action est refusée.</p>
+        <p className="mt-2 break-all font-mono text-[11.5px] text-ink-2">{d.recommendation_digest}</p>
+      </div>
+
+      <div className="scroll-area mt-5 overflow-x-auto">
+        <table className="data-table min-w-[720px]">
+          <caption className="sr-only">Lignes de la recommandation</caption>
+          <thead>
+            <tr>
+              <th scope="col">Produit</th>
+              <th scope="col">Priorité</th>
+              <th scope="col" className="text-right">Besoin net</th>
+              <th scope="col" className="text-right">Quantité</th>
+              <th scope="col" className="text-right">Non couvert</th>
+              <th scope="col" className="text-right">Coût de ligne</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.result.recommendations
+              .slice()
+              .sort((a, b) => a.priority_rank - b.priority_rank)
+              .map((r) => (
+                <tr key={r.product_id}>
+                  <td className="font-semibold text-ink">{r.product_id}</td>
+                  <td>{PRIORITY_LABELS[r.priority_tier] ?? r.priority_tier}</td>
+                  <td className="num text-right">{formatInt(r.net_requirement_units)}</td>
+                  <td className="num text-right font-bold text-midnight">{formatInt(r.recommended_order_qty)}</td>
+                  <td className={cx("num text-right", r.remaining_uncovered_units > 0 && "font-semibold text-critical-ink")}>{formatInt(r.remaining_uncovered_units)}</td>
+                  <td className="num whitespace-nowrap text-right">
+                    {r.estimated_line_cost} {r.currency}
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-5 border-t border-line pt-5">
+        <KeyValue
+          columns={3}
+          items={[
+            { k: "Solveur", v: <StatusPill tone={solver.tone}>{solver.label}</StatusPill> },
+            { k: "Écart d'optimalité", v: d.optimality_gap == null ? "—" : `${formatDecimal(d.optimality_gap * 100, 4)} %` },
+            { k: "Temps de résolution", v: `${formatDecimal(d.solve_time_ms, 1)} ms` },
+            { k: "Décidée par", v: d.decided_by ?? "—" },
+            { k: "Décidée le", v: d.decided_at ? formatIsoDateTimeFr(d.decided_at) : "—" },
+            { k: "Motif", v: d.decision_reason ?? "—" },
+            { k: "Modèle de prévision", v: d.forecast_model_identity, mono: true },
+            { k: "Snapshot des prévisions", v: shortHash(d.forecast_snapshot_id, 16), mono: true },
+            { k: "Empreinte des entrées", v: shortHash(d.input_digest, 16), mono: true },
+          ]}
+        />
+      </div>
+    </Panel>
+  );
+}
+
+function TransitionDialog({
+  d,
+  action,
+  onCancel,
+  onDone,
+}: {
+  d: DecisionDetailResponse;
+  action: Action;
+  onCancel: () => void;
+  onDone: (msg: { tone: "success" | "info"; text: string } | null, err: { status?: number; message: string } | null) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const errId = useId();
+  const valid = reason.trim().length >= 3;
+  const approve = action === "approve";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (!valid || submitting) return;
+    setSubmitting(true);
+    const payload = { reason: reason.trim(), expected_recommendation_digest: d.recommendation_digest };
     try {
-      const payload = {
-        reason: reason.trim(),
-        expected_recommendation_digest: detail.recommendation_digest,
-      };
-      const out =
-        modalAction === "approve"
-          ? await apiClient.approveDecision(detail.decision_id, payload)
-          : await apiClient.rejectDecision(detail.decision_id, payload);
-      setFeedback(
-        out.approval_status === "approved"
-          ? `Décision ${out.decision_id} approuvée par ${out.decided_by} (validation interne synthétique — aucune commande fournisseur envoyée).`
-          : `Décision ${out.decision_id} rejetée par ${out.decided_by}.`
+      const out = approve ? await apiClient.approveDecision(d.decision_id, payload) : await apiClient.rejectDecision(d.decision_id, payload);
+      onDone(
+        {
+          tone: "success",
+          text:
+            out.approval_status === "approved"
+              ? `Décision ${out.decision_id} approuvée par ${out.decided_by}. Aucune commande fournisseur n'a été transmise.`
+              : `Décision ${out.decision_id} rejetée par ${out.decided_by}.`,
+        },
+        null
       );
-      setModalAction(null);
-      setReason("");
-      loadList();
-      loadDetail(detail.decision_id);
     } catch (err) {
       const status = err instanceof ApiClientError ? err.status : undefined;
-      setError({
-        status,
-        message: err instanceof Error ? err.message : "Échec de la transition de décision.",
-      });
-      // For HTTP 409 conflict (stale, duplicate, shared budget), refresh authoritative state immediately!
-      if (status === 409) {
-        loadList();
-        loadDetail(detail.decision_id);
+      if (status === 401) {
+        window.location.assign(`/connexion?reason=expired&next=${encodeURIComponent(`/decisions?id=${d.decision_id}`)}`);
+        return;
       }
-      setModalAction(null);
+      onDone(null, { status, message: err instanceof Error ? err.message : "La transition a échoué." });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const filtered = search.trim()
-    ? list.filter(
-        (d) =>
-          d.decision_id.toLowerCase().includes(search.toLowerCase()) ||
-          d.site_id.toLowerCase().includes(search.toLowerCase()) ||
-          d.budget_allocation_key.toLowerCase().includes(search.toLowerCase())
-      )
-    : list;
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--stokora-violet)]">
-            Gouvernance &amp; traçabilité · D01
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--stokora-navy)]">
-            Validations humaines, historique &amp; journal d&apos;audit
-          </h1>
-          <p className="mt-1 text-sm text-[var(--stokora-text-muted)]">
-            Revue des recommandations persistées, approbation/rejet transactionnel et historique d&apos;audit ordonné.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="search"
-            aria-label="Rechercher une décision"
-            placeholder="Rechercher ID, site, enveloppe..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="rounded-xl border border-[var(--stokora-border)] bg-white px-3 py-2 text-xs text-[var(--stokora-text)]"
-          />
-          <select
-            aria-label="Filtrer par statut"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-[var(--stokora-border)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-          >
-            <option value="">Tous les statuts</option>
-            <option value="pending_human_approval">En attente</option>
-            <option value="approved">Approuvées</option>
-            <option value="rejected">Rejetées</option>
-            <option value="expired">Expirées</option>
-          </select>
-        </div>
-      </div>
-
-      {feedback ? (
-        <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
-          {feedback}
-        </div>
-      ) : null}
-      {error ? <ErrorBanner status={error.status} message={error.message} /> : null}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Left: Decision history list */}
-        <MotionSection className="rounded-2xl border border-[var(--stokora-border)] bg-white p-4 lg:col-span-1">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--stokora-navy)]">
-            <ClipboardCheck className="h-4 w-4 text-[var(--stokora-violet)]" aria-hidden="true" />
-            Décisions ({filtered.length})
-          </h2>
-          {loadingList ? (
-            <SkeletonPanel />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              title="Aucune décision persistée"
-              description="Créez une optimisation dans le module Réapprovisionnement pour générer une recommandation."
-            />
-          ) : (
-            <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
-              {filtered.map((item) => {
-                const st = APPROVAL_FR[item.approval_status] || { label: item.approval_status, cls: "bg-slate-100 text-slate-700 border-slate-200" };
-                const active = item.decision_id === selectedId;
-                return (
-                  <button
-                    key={item.decision_id}
-                    type="button"
-                    onClick={() => setSelectedId(item.decision_id)}
-                    className={`w-full rounded-xl border p-3 text-left transition-colors ${
-                      active
-                        ? "border-[var(--stokora-navy)] bg-[var(--stokora-surface-subtle)]"
-                        : "border-[var(--stokora-border)] bg-white hover:bg-[var(--stokora-surface)]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-[var(--stokora-navy)]">{item.decision_id}</span>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${st.cls}`}>{st.label}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-[var(--stokora-text-muted)]">
-                      {item.site_id} · {minorToMad(item.total_expenditure_minor)} / {minorToMad(item.total_budget_minor)} · {item.total_recommended_units} u
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-[var(--stokora-text-muted)]">
-                      Créée par {item.created_by} · {item.created_at.slice(0, 19).replace("T", " ")} UTC
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </MotionSection>
-
-        {/* Right: Selected decision detail + approval actions + audit timeline */}
-        <MotionSection className="space-y-5 lg:col-span-2">
-          {loadingDetail ? (
-            <SkeletonPanel />
-          ) : !detail ? (
-            <EmptyState
-              title="Sélectionnez une décision"
-              description="Choisissez une décision dans la liste pour examiner ses recommandations, ses digests et son journal d'audit."
-            />
-          ) : (
-            <>
-              <div className="rounded-2xl border border-[var(--stokora-border)] bg-white p-5 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-semibold text-[var(--stokora-navy)]">
-                      Revue de décision · <span className="font-mono">{detail.decision_id}</span>
-                    </h2>
-                    <p className="mt-1 text-xs text-[var(--stokora-text-muted)]">
-                      Site : <strong>{detail.site_id}</strong> · Enveloppe : <code>{detail.budget_allocation_key}</code> · Snapshot :{" "}
-                      <code>{detail.forecast_snapshot_id.slice(0, 12)}</code>
-                    </p>
-                  </div>
-                  <span
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                      (APPROVAL_FR[detail.approval_status] || { cls: "bg-slate-100 text-slate-700 border-slate-200" }).cls
-                    }`}
-                  >
-                    {(APPROVAL_FR[detail.approval_status] || { label: detail.approval_status }).label}
-                  </span>
-                </div>
-
-                <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-                  <div className="rounded-xl bg-[var(--stokora-surface)] p-3">
-                    <dt className="text-[var(--stokora-text-muted)]">Dépense totale</dt>
-                    <dd className="mt-1 font-bold text-[var(--stokora-navy)]">{minorToMad(detail.total_expenditure_minor)}</dd>
-                  </div>
-                  <div className="rounded-xl bg-[var(--stokora-surface)] p-3">
-                    <dt className="text-[var(--stokora-text-muted)]">Plafond budget</dt>
-                    <dd className="mt-1 font-semibold">{minorToMad(detail.total_budget_minor)}</dd>
-                  </div>
-                  <div className="rounded-xl bg-[var(--stokora-surface)] p-3">
-                    <dt className="text-[var(--stokora-text-muted)]">Unités rec.</dt>
-                    <dd className="mt-1 font-semibold">{detail.total_recommended_units} u</dd>
-                  </div>
-                  <div className="rounded-xl bg-[var(--stokora-surface)] p-3">
-                    <dt className="text-[var(--stokora-text-muted)]">Solveur</dt>
-                    <dd className="mt-1 font-semibold">{detail.solver_status}</dd>
-                  </div>
-                </dl>
-
-                <div className="rounded-xl bg-[var(--stokora-surface)] p-3 text-[11px] text-[var(--stokora-text-muted)]">
-                  Digest entrées : <code>{detail.input_digest.slice(0, 16)}…</code> · Digest recommandation :{" "}
-                  <code>{detail.recommendation_digest.slice(0, 16)}…</code> · Modèle : <code>{detail.solver_model_version}</code>
-                </div>
-
-                {/* Role-aware Approval Actions */}
-                {detail.approval_status === "pending_human_approval" ? (
-                  canApprove ? (
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModalAction("approve");
-                          setReason("");
-                        }}
-                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-                      >
-                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                        Approuver la recommandation
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModalAction("reject");
-                          setReason("");
-                        }}
-                        className="inline-flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                      >
-                        <XCircle className="h-4 w-4" aria-hidden="true" />
-                        Rejeter
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        Consultation uniquement : votre rôle (<code>{session?.roles.join(", ")}</code>) ne permet pas d&apos;approuver ou de rejeter (rôle <code>approver</code> requis côté serveur).
-                      </span>
-                    </div>
-                  )
-                ) : (
-                  <p className="text-xs text-[var(--stokora-text-muted)]">
-                    Décidée par <strong>{detail.decided_by || "—"}</strong> le{" "}
-                    {detail.decided_at ? detail.decided_at.slice(0, 19).replace("T", " ") : "—"} UTC · Motif :{" "}
-                    <em>{detail.decision_reason || "—"}</em>
-                  </p>
-                )}
-              </div>
-
-              {/* Ordered Append-Only Audit Timeline */}
-              <div className="rounded-2xl border border-[var(--stokora-border)] bg-white p-5">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--stokora-navy)]">
-                    <FileCheck2 className="h-4 w-4 text-[var(--stokora-violet)]" aria-hidden="true" />
-                    Journal d&apos;audit ordonné ({audit.length} entrées)
-                  </h3>
-                  <span className="text-[11px] text-[var(--stokora-text-muted)]">
-                    Table PostgreSQL en ajout seul (droits RBAC + trigger ; non attesté WORM cryptographique)
-                  </span>
-                </div>
-                <ol className="space-y-3">
-                  {audit.map((a) => (
-                    <li
-                      key={a.audit_id}
-                      className="flex items-start gap-3 rounded-xl border border-[var(--stokora-border)] bg-[var(--stokora-surface)] p-3 text-xs"
-                    >
-                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--stokora-violet)]" aria-hidden="true" />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-[var(--stokora-navy)]">
-                          {a.previous_status ? `${a.previous_status} → ${a.new_status}` : a.new_status}
-                        </p>
-                        <p className="mt-0.5 text-[var(--stokora-text-muted)]">
-                          Acteur : <strong>{a.actor_sub}</strong> ({a.actor_roles.join(", ")}) · Motif : {a.reason || "—"}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[10px] text-[var(--stokora-text-muted)]">
-                          #{a.audit_id} · {a.created_at.slice(0, 19).replace("T", " ")} UTC · corr={a.correlation_id}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </>
-          )}
-        </MotionSection>
-      </div>
-
-      {/* Explicit Human Confirmation Modal */}
-      {modalAction && detail ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirmation de décision humaine"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B153B]/50 p-4"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-[var(--stokora-border)] bg-white p-6 shadow-xl">
-            <h3 className="text-base font-semibold text-[var(--stokora-navy)]">
-              {modalAction === "approve" ? "Confirmer l'approbation interne" : "Confirmer le rejet"}
-            </h3>
-            <p className="mt-2 text-xs text-[var(--stokora-text-muted)] leading-relaxed">
-              Décision <code>{detail.decision_id}</code> · Dépense :{" "}
-              <strong>{minorToMad(detail.total_expenditure_minor)}</strong> ({detail.total_recommended_units} u) · Digest :{" "}
-              <code>{detail.recommendation_digest.slice(0, 12)}</code>.
-              {modalAction === "approve"
-                ? " Cette action valide la recommandation synthétique en interne et n'envoie aucune commande fournisseur."
-                : ""}
-            </p>
-            <form onSubmit={handleTransition} className="mt-4 space-y-4">
-              <label className="block text-xs text-[var(--stokora-text-muted)]">
-                <span className="mb-1 block font-medium">Motif de la décision (journalisé dans l&apos;audit)</span>
-                <textarea
-                  rows={3}
-                  required
-                  minLength={3}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Ex: Budget vérifié et couverture prioritaire validée"
-                  className="w-full rounded-xl border border-[var(--stokora-border)] p-2.5 text-xs text-[var(--stokora-text)]"
-                />
-              </label>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModalAction(null)}
-                  className="rounded-xl border border-[var(--stokora-border)] px-4 py-2 text-xs font-medium text-[var(--stokora-text)]"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className={`rounded-xl px-4 py-2 text-xs font-semibold text-white ${
-                    modalAction === "approve" ? "bg-emerald-700 hover:bg-emerald-800" : "bg-rose-700 hover:bg-rose-800"
-                  }`}
-                >
-                  {submitting ? "Traitement..." : modalAction === "approve" ? "Confirmer l'approbation" : "Confirmer le rejet"}
-                </button>
-              </div>
-            </form>
+    <Dialog
+      open
+      onClose={submitting ? () => {} : onCancel}
+      role="alertdialog"
+      title={approve ? "Approuver cette recommandation ?" : "Rejeter cette recommandation ?"}
+      description={
+        approve
+          ? "L'approbation est enregistrée dans le journal d'audit. Elle ne déclenche aucune commande fournisseur."
+          : "Le rejet est définitif pour cette décision et enregistré dans le journal d'audit."
+      }
+    >
+      <form onSubmit={submit} className="space-y-4">
+        <dl className="grid grid-cols-2 gap-3 rounded-[12px] border border-line bg-surface-2 p-4 text-[13px]">
+          <div>
+            <dt className="text-[11.5px] font-semibold text-ink-3">Décision</dt>
+            <dd className="font-mono text-[12px] font-semibold text-ink">{d.decision_id}</dd>
           </div>
+          <div>
+            <dt className="text-[11.5px] font-semibold text-ink-3">Site</dt>
+            <dd className="font-semibold text-ink">{siteLabel(d.site_id)}</dd>
+          </div>
+          <div>
+            <dt className="text-[11.5px] font-semibold text-ink-3">Dépense</dt>
+            <dd className="num font-semibold text-ink">{formatMinor(d.total_expenditure_minor)}</dd>
+          </div>
+          <div>
+            <dt className="text-[11.5px] font-semibold text-ink-3">Empreinte</dt>
+            <dd className="font-mono text-[12px] text-ink">{shortHash(d.recommendation_digest, 12)}</dd>
+          </div>
+        </dl>
+        <div>
+          <label htmlFor="transition-reason" className="mb-1.5 block text-[13px] font-semibold text-ink-2">
+            Motif <span className="font-normal text-ink-3">(3 caractères minimum)</span>
+          </label>
+          <textarea
+            id="transition-reason"
+            data-autofocus
+            rows={3}
+            className="field min-h-[88px] resize-y py-2.5"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            onBlur={() => setTouched(true)}
+            aria-invalid={touched && !valid ? true : undefined}
+            aria-describedby={touched && !valid ? errId : undefined}
+            maxLength={500}
+          />
+          {touched && !valid && (
+            <p id={errId} role="alert" className="mt-1.5 text-[12px] font-semibold text-critical-ink">
+              Indiquez un motif explicite d&apos;au moins 3 caractères.
+            </p>
+          )}
         </div>
-      ) : null}
-    </div>
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
+            Annuler
+          </Button>
+          <Button type="submit" variant={approve ? "success" : "danger"} disabled={submitting}>
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : approve ? <CheckCircle2 className="h-4 w-4" aria-hidden /> : <XCircle className="h-4 w-4" aria-hidden />}
+            {submitting ? "Enregistrement…" : approve ? "Confirmer l'approbation" : "Confirmer le rejet"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function AuditTimeline({ items }: { items: DecisionAuditItem[] }) {
+  const ref = useRef<HTMLOListElement>(null);
+  const sorted = items.slice().sort((a, b) => a.created_at.localeCompare(b.created_at) || a.audit_id - b.audit_id);
+  useEffect(() => {
+    if (!ref.current || prefersReducedMotion()) return;
+    const tween = gsap.fromTo(
+      ref.current.querySelectorAll("[data-tl-item]"),
+      { opacity: 0, x: -8 },
+      { opacity: 1, x: 0, duration: DUR.component, ease: EASE.out, stagger: 0.06, clearProps: "transform,opacity" }
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [items]);
+  return (
+    <Panel title="Journal d'audit" subtitle="Ordre chronologique ; chaque transition est horodatée et signée par son auteur.">
+      {sorted.length === 0 ? (
+        <p className="text-sm text-ink-3">Aucun événement d&apos;audit.</p>
+      ) : (
+        <ol ref={ref} className="relative space-y-5 border-l-2 border-line pl-6">
+          {sorted.map((a) => {
+            const st = approvalStatus(a.new_status);
+            return (
+              <li key={a.audit_id} data-tl-item className="relative">
+                <span
+                  aria-hidden
+                  className={cx(
+                    "absolute -left-[31px] top-1 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-surface",
+                    st.tone === "healthy" ? "bg-healthy" : st.tone === "brand" ? "bg-indigo" : "bg-ink-4"
+                  )}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusPill tone={st.tone}>{a.previous_status ? `${approvalStatus(a.previous_status).label} → ${st.label}` : `Création · ${st.label}`}</StatusPill>
+                  <time dateTime={a.created_at} className="text-xs text-ink-3">
+                    {formatIsoDateTimeFr(a.created_at)}
+                  </time>
+                </div>
+                <p className="mt-1.5 text-[13px] text-ink-2">
+                  <strong className="font-semibold text-ink">{a.actor_sub}</strong>
+                  {a.actor_roles.length > 0 && <span className="text-ink-3"> ({a.actor_roles.map(roleLabel).join(", ")})</span>}
+                  {a.reason ? <span> — « {a.reason} »</span> : null}
+                </p>
+                <p className="mt-1 flex flex-wrap gap-x-4 font-mono text-[11px] text-ink-4">
+                  <span>empreinte {shortHash(a.recommendation_digest, 12)}</span>
+                  <span>corrélation {shortHash(a.correlation_id, 12)}</span>
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <p className="mt-5 flex items-center gap-1.5 text-xs text-ink-3">
+        <Eye className="h-3.5 w-3.5" aria-hidden /> Journal en lecture seule.
+      </p>
+    </Panel>
   );
 }

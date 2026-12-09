@@ -1,61 +1,286 @@
 @import "tailwindcss";
 
-/* STOKORA — Official Brand Design Tokens (from 07_REFERENCES/branding/stokora-design-tokens.css) */
+/*
+ * STOKORA — Design tokens (UI redesign v2).
+ * Anchors: approved brand token file (07_REFERENCES/branding/stokora-design-tokens.css):
+ *   navy #0B153B · violet #6B39D3 · blue #267CF6 · sky #24C5F6 · surface #F7F8FC · text #121A36.
+ * Refinement: the logo's box face was sampled at ≈ #4030B0–#5040E0, giving the primary interactive
+ * indigo #4B3BD0 (white text 7.0:1). Bars sampled at ≈ #1080F0–#2080F0 confirm the approved blue.
+ * Text pairings below were chosen for WCAG 2.2 AA contrast on their intended surfaces.
+ */
 :root {
-  --stokora-navy: #0B153B;
-  --stokora-violet: #6B39D3;
-  --stokora-blue: #267CF6;
-  --stokora-sky: #24C5F6;
-  --stokora-surface: #F7F8FC;
-  --stokora-surface-card: #FFFFFF;
-  --stokora-surface-subtle: #EEF1F8;
-  --stokora-border: #E2E7F2;
-  --stokora-border-strong: #CBD3E6;
-  --stokora-text: #121A36;
-  --stokora-text-muted: #525E7A;
-  --stokora-success: #159875;
-  --stokora-success-soft: #E8F7F2;
-  --stokora-warning: #E99824;
-  --stokora-warning-soft: #FEF5E7;
-  --stokora-danger: #D93848;
-  --stokora-danger-soft: #FDECEE;
-  --stokora-font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Brand */
+  --stk-midnight: #0b153b;          /* approved navy */
+  --stk-midnight-2: #16214f;
+  --stk-indigo: #4b3bd0;            /* logo box face (sampled) — primary action */
+  --stk-indigo-strong: #3a2bb5;
+  --stk-violet: #6b39d3;            /* approved violet — accent */
+  --stk-blue: #267cf6;              /* approved blue — data accent */
+  --stk-blue-ink: #1a5fc7;          /* blue usable for text on white (5.3:1) */
+  --stk-sky: #24c5f6;               /* approved sky — highlight on dark only */
+  --stk-lavender: #eae7fc;
+  --stk-lavender-2: #f4f2fe;
+
+  /* Surfaces */
+  --stk-canvas: #f5f6fa;
+  --stk-surface: #ffffff;
+  --stk-surface-2: #f9fafc;
+  --stk-sunken: #eef0f6;
+
+  /* Ink */
+  --stk-ink: #121a36;               /* approved text */
+  --stk-ink-2: #39415f;
+  --stk-ink-3: #5a6280;             /* 5.8:1 on white */
+  --stk-ink-4: #8a90a8;             /* decorative / disabled only */
+
+  /* Lines */
+  --stk-line: #e6e8f0;
+  --stk-line-2: #d5d9e6;
+
+  /* Semantic */
+  --stk-healthy: #16866d;
+  --stk-healthy-ink: #0f6652;
+  --stk-healthy-soft: #e6f4ef;
+  --stk-warning: #c58a26;
+  --stk-warning-ink: #85560a;
+  --stk-warning-soft: #fbf2e1;
+  --stk-critical: #cb4457;
+  --stk-critical-ink: #a32a3d;
+  --stk-critical-soft: #fbe9ec;
+
+  /* Charts — ordered categorical */
+  --stk-chart-1: #4b3bd0;
+  --stk-chart-2: #267cf6;
+  --stk-chart-3: #16866d;
+  --stk-chart-4: #c58a26;
+  --stk-chart-5: #cb4457;
+  --stk-chart-6: #8a90a8;
+  --stk-chart-grid: #eceef5;
+
+  /* Radii */
+  --stk-radius-xs: 6px;
+  --stk-radius-sm: 10px;
+  --stk-radius-md: 14px;
+  --stk-radius-lg: 20px;
+  --stk-radius-xl: 28px;
+
+  /* Elevation */
+  --stk-shadow-1: 0 1px 2px rgba(11, 21, 59, 0.05);
+  --stk-shadow-2: 0 1px 2px rgba(11, 21, 59, 0.04), 0 10px 28px -14px rgba(11, 21, 59, 0.16);
+  --stk-shadow-3: 0 28px 70px -28px rgba(11, 21, 59, 0.45);
+
+  /* Focus */
+  --stk-focus: #267cf6;
+
+  /* Motion (mirrored in src/lib/motion.ts) */
+  --stk-dur-micro: 150ms;
+  --stk-dur-component: 240ms;
+  --stk-dur-route: 380ms;
+  --stk-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout */
+  --stk-sidebar: 264px;
+  --stk-sidebar-collapsed: 80px;
+  --stk-topbar: 64px;
+}
+
+@theme inline {
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --color-midnight: var(--stk-midnight);
+  --color-indigo: var(--stk-indigo);
+  --color-indigo-strong: var(--stk-indigo-strong);
+  --color-violet: var(--stk-violet);
+  --color-blue: var(--stk-blue);
+  --color-blue-ink: var(--stk-blue-ink);
+  --color-sky: var(--stk-sky);
+  --color-lavender: var(--stk-lavender);
+  --color-lavender-2: var(--stk-lavender-2);
+  --color-canvas: var(--stk-canvas);
+  --color-surface: var(--stk-surface);
+  --color-surface-2: var(--stk-surface-2);
+  --color-sunken: var(--stk-sunken);
+  --color-ink: var(--stk-ink);
+  --color-ink-2: var(--stk-ink-2);
+  --color-ink-3: var(--stk-ink-3);
+  --color-ink-4: var(--stk-ink-4);
+  --color-line: var(--stk-line);
+  --color-line-2: var(--stk-line-2);
+  --color-healthy: var(--stk-healthy);
+  --color-healthy-ink: var(--stk-healthy-ink);
+  --color-healthy-soft: var(--stk-healthy-soft);
+  --color-warning: var(--stk-warning);
+  --color-warning-ink: var(--stk-warning-ink);
+  --color-warning-soft: var(--stk-warning-soft);
+  --color-critical: var(--stk-critical);
+  --color-critical-ink: var(--stk-critical-ink);
+  --color-critical-soft: var(--stk-critical-soft);
+  --breakpoint-xs: 25rem;
+  --breakpoint-3xl: 112rem;
 }
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   html,
   body {
-    background-color: var(--stokora-surface);
-    color: var(--stokora-text);
-    font-family: var(--stokora-font);
+    background-color: var(--stk-canvas);
+    color: var(--stk-ink);
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
   }
-
-  *:focus-visible {
-    outline: 2px solid var(--stokora-blue);
+  ::selection {
+    background: var(--stk-lavender);
+    color: var(--stk-midnight);
+  }
+  :focus-visible {
+    outline: 2px solid var(--stk-focus);
     outline-offset: 2px;
+  }
+  button,
+  [role="button"],
+  select,
+  a {
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
-.tabular-nums {
+/* Component classes live in the components layer so Tailwind utilities (w-*, pl-*, …) can override them. */
+@layer components {
+/* Numerals: tabular figures for every analytical / financial value */
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* Surfaces */
+.panel {
+  background: var(--stk-surface);
+  border: 1px solid var(--stk-line);
+  border-radius: var(--stk-radius-lg);
+  box-shadow: var(--stk-shadow-1);
+}
+.panel-quiet {
+  background: var(--stk-surface-2);
+  border: 1px solid var(--stk-line);
+  border-radius: var(--stk-radius-md);
+}
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Inputs */
+.field {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  border-radius: var(--stk-radius-sm);
+  border: 1px solid var(--stk-line-2);
+  background-color: var(--stk-surface);
+  padding: 0 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--stk-ink);
+  transition: border-color var(--stk-dur-micro) var(--stk-ease-out), box-shadow var(--stk-dur-micro) var(--stk-ease-out);
+}
+.field:hover {
+  border-color: #b9bfd3;
+}
+.field:focus,
+.field:focus-visible {
+  outline: none;
+  border-color: var(--stk-indigo);
+  box-shadow: 0 0 0 3px rgba(75, 59, 208, 0.18);
+}
+.field[aria-invalid="true"] {
+  border-color: var(--stk-critical);
+}
+.field-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6280' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+/* Data tables */
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+}
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--stk-surface-2);
+  color: var(--stk-ink-3);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--stk-line);
+}
+.data-table tbody td {
+  white-space: nowrap;
+  border-bottom: 1px solid var(--stk-line);
+  color: var(--stk-ink-2);
+  vertical-align: middle;
+}
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.data-table tbody tr {
+  transition: background-color var(--stk-dur-micro) var(--stk-ease-out);
+}
+.data-table tbody tr:hover {
+  background: #fafaff;
+}
+.data-table th,
+.data-table td {
+  padding: 12px 16px;
+}
+.data-table[data-density="compact"] th,
+.data-table[data-density="compact"] td {
+  padding: 7px 14px;
+}
+
+.scroll-area {
+  scrollbar-width: thin;
+  scrollbar-color: #cfd4e3 transparent;
+}
+
+/* Recharts typography alignment */
+.recharts-text,
+.recharts-cartesian-axis-tick-value {
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
-
-.stokora-card {
-  background-color: var(--stokora-surface-card);
-  border: 1px solid var(--stokora-border);
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(11, 21, 59, 0.04);
+.recharts-wrapper,
+.recharts-surface,
+.recharts-tooltip-wrapper {
+  outline: none;
 }
 
-.stokora-card-elevated {
-  background-color: var(--stokora-surface-card);
-  border: 1px solid var(--stokora-border);
-  border-radius: 16px;
-  box-shadow: 0 4px 16px -4px rgba(11, 21, 59, 0.07);
+/* Login brand stage grid texture (decorative, aria-hidden) */
+.brand-grid {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
 }
+
+} /* end @layer components */
 
 @media (prefers-reduced-motion: reduce) {
   *,

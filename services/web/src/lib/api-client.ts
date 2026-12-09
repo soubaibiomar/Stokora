@@ -22,6 +22,9 @@ import type {
   ForecastWeeklyResponse,
   HealthResponse,
   InventoryMetricsResponse,
+  InventorySortKey,
+  InventoryTrendResponse,
+  SalesSummaryResponse,
   OptimizeDecisionResponse,
   ProductRankingsResponse,
   ScenarioResponse,
@@ -234,11 +237,33 @@ export const apiClient = {
       month_to?: string;
       limit?: number;
       offset?: number;
+      sort_by?: InventorySortKey;
+      sort_dir?: "asc" | "desc";
     },
     signal?: AbortSignal
   ): Promise<InventoryMetricsResponse> {
     return fetchJson<InventoryMetricsResponse>(
       `/api/proxy/api/v1/inventory/metrics${buildQuery(params)}`,
+      { signal }
+    );
+  },
+
+  getInventoryTrend(
+    params: { dataset?: string; site_id?: string; category_id?: string; month_from?: string; month_to?: string },
+    signal?: AbortSignal
+  ): Promise<InventoryTrendResponse> {
+    return fetchJson<InventoryTrendResponse>(
+      `/api/proxy/api/v1/inventory/trend${buildQuery(params)}`,
+      { signal }
+    );
+  },
+
+  getSalesSummary(
+    params: { dataset?: string; site_id?: string; category_id?: string; season_label?: string },
+    signal?: AbortSignal
+  ): Promise<SalesSummaryResponse> {
+    return fetchJson<SalesSummaryResponse>(
+      `/api/proxy/api/v1/sales/summary${buildQuery(params)}`,
       { signal }
     );
   },

@@ -1,393 +1,310 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Info, TrendingUp } from "lucide-react";
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { apiClient, ApiClientError } from "@/lib/api-client";
-import type {
-  ForecastDailyItem,
-  ForecastMetadataResponse,
-  ForecastModelMetricItem,
-  ForecastWeeklyItem,
-} from "@/lib/types";
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useSession } from "@/components/SessionContext";
-import { KpiCard } from "@/components/KpiCard";
-import { MotionSection } from "@/components/MotionSection";
-import { EmptyState, ErrorBanner, SkeletonGrid, SkeletonPanel } from "@/components/StatusStates";
+import { useWorkspace } from "@/components/WorkspaceContext";
+import { DataContext, scopeLabel } from "@/components/ui/DataContext";
+import { CHART, ChartFrame, axisProps, gridProps, tooltipContent } from "@/components/ui/charts";
+import {
+  EmptyState,
+  ErrorState,
+  FilterSelect,
+  KeyValue,
+  LoadingBlock,
+  Metric,
+  Notice,
+  PageHeader,
+  Panel,
+  StatusPill,
+  cx,
+} from "@/components/ui/primitives";
+import { apiClient } from "@/lib/api-client";
+import { formatBusinessDate, formatDecimal, formatInt, formatWeekday, shortHash } from "@/lib/format";
+import { useApi, usePageReveal } from "@/lib/hooks";
+import { categoryLabel, eligibilityLabel, horizonLabel, modelLabel, siteLabel } from "@/lib/labels";
 
-export default function PrevisionsP01Page() {
+/**
+ * Documented evaluation facts (locked 2025 synthetic test, P01 evaluation report). They are not served by the API,
+ * so they are shown verbatim with their source rather than recomputed.
+ */
+const P01_BASELINE_MAE = 3.6606;
+const CENSORED = { maeStockout: 10.5988, maeNoStockout: 2.9181, wapeStockout: "119,73 %" };
+
+export default function ForecastPage() {
   const { session, selectedDataset } = useSession();
-  const [meta, setMeta] = useState<ForecastMetadataResponse | null>(null);
-  const [models, setModels] = useState<ForecastModelMetricItem[]>([]);
+  const { forecastMeta } = useWorkspace();
+  const ds = selectedDataset || undefined;
+  const sites = useMemo(
+    () => (forecastMeta?.available_sites ?? []).filter((s) => !session || session.sites.length === 0 || session.sites.includes(s)),
+    [forecastMeta, session]
+  );
+  const origins = forecastMeta?.latest_complete_origins ?? [];
   const [siteId, setSiteId] = useState("");
   const [origin, setOrigin] = useState("");
-  const [selectedProduct, setSelectedProduct] = useState("");
-  const [weekly, setWeekly] = useState<ForecastWeeklyItem[]>([]);
-  const [daily, setDaily] = useState<ForecastDailyItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<{ status?: number; code?: string; message: string } | null>(null);
+  const [product, setProduct] = useState("");
+  const site = siteId || sites[0] || "";
+  const org = origin || origins[0] || "";
 
-  useEffect(() => {
-    if (!session) return;
-    const ctrl = new AbortController();
-    Promise.all([
-      apiClient.getForecastMetadata(selectedDataset || undefined, ctrl.signal),
-      apiClient.getForecastModels(selectedDataset || undefined, ctrl.signal),
-    ])
-      .then(([m, mod]) => {
-        setMeta(m);
-        setModels(mod.items);
-        setSiteId((prev) => prev || m.available_sites[0] || "");
-        setOrigin((prev) => prev || m.latest_complete_origins[0] || "");
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setError({
-          status: err instanceof ApiClientError ? err.status : undefined,
-          code: err instanceof ApiClientError ? err.code : undefined,
-          message: err instanceof Error ? err.message : "Erreur de chargement des métadonnées de prévision.",
-        });
-        setLoading(false);
-      });
-    return () => ctrl.abort();
-  }, [session, selectedDataset]);
+  const models = useApi((s) => apiClient.getForecastModels(ds, s), [ds], !!session);
+  const weekly = useApi(
+    (s) => apiClient.getForecastsWeekly({ dataset: ds, site_id: site || undefined, forecast_origin: org, limit: 50 }, s),
+    [ds, site, org],
+    !!session && !!org
+  );
+  const weeklyItems = useMemo(
+    () => (weekly.data?.items ?? []).slice().sort((a, b) => b.predicted_7d_quantity - a.predicted_7d_quantity),
+    [weekly.data]
+  );
+  const activeProduct = product && weeklyItems.some((w) => w.product_id === product) ? product : weeklyItems[0]?.product_id ?? "";
+  const daily = useApi(
+    (s) => apiClient.getForecastsDaily({ dataset: ds, site_id: site || undefined, product_id: activeProduct, forecast_origin: org, limit: 14 }, s),
+    [ds, site, org, activeProduct],
+    !!session && !!org && !!activeProduct
+  );
+  const scope = usePageReveal(!!weekly.data);
 
-  const loadWeekly = useCallback(() => {
-    if (!session || !origin) return;
-    const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
-    apiClient
-      .getForecastsWeekly(
-        {
-          dataset: selectedDataset || undefined,
-          site_id: siteId || undefined,
-          forecast_origin: origin,
-          limit: 50,
-        },
-        ctrl.signal
-      )
-      .then((res) => {
-        setWeekly(res.items);
-        setSelectedProduct((prev) =>
-          prev && res.items.some((i) => i.product_id === prev) ? prev : res.items[0]?.product_id || ""
-        );
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setError({
-          status: err instanceof ApiClientError ? err.status : undefined,
-          code: err instanceof ApiClientError ? err.code : undefined,
-          message: err instanceof Error ? err.message : "Erreur de chargement des prévisions.",
-        });
-        setLoading(false);
-      });
-    return () => ctrl.abort();
-  }, [session, selectedDataset, siteId, origin]);
+  useEffect(() => setProduct(""), [site, org]);
 
-  useEffect(() => {
-    return loadWeekly();
-  }, [loadWeekly]);
-
-  useEffect(() => {
-    if (!session || !origin || !selectedProduct) {
-      setDaily([]);
-      return;
-    }
-    const ctrl = new AbortController();
-    apiClient
-      .getForecastsDaily(
-        {
-          dataset: selectedDataset || undefined,
-          site_id: siteId || undefined,
-          product_id: selectedProduct,
-          forecast_origin: origin,
-          limit: 14,
-        },
-        ctrl.signal
-      )
-      .then((dRes) => {
-        setDaily(dRes.items.slice().sort((a, b) => a.horizon_day - b.horizon_day));
-      })
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [session, selectedDataset, siteId, origin, selectedProduct]);
-
-  const p01Model = models.find((m) => m.business_requirement === "P01");
-  const activeWeekly = weekly.find((w) => w.product_id === selectedProduct) || weekly[0] || null;
-  const total7dAll = weekly.reduce((acc, r) => acc + r.predicted_7d_quantity, 0);
-
-  const chartData = daily.map((d) => ({
-    jour: `J+${d.horizon_day} (${d.target_date.slice(5)})`,
-    demande_predite: Number(d.predicted_quantity.toFixed(2)),
-  }));
+  const p01 = models.data?.items.find((m) => m.model_role === "selected_7d_forecaster") ?? models.data?.items.find((m) => m.model_name === "mllib_gbt_regressor");
+  const improvement = p01?.mae != null ? (P01_BASELINE_MAE - p01.mae) / P01_BASELINE_MAE : null;
+  const activeWeekly = weeklyItems.find((w) => w.product_id === activeProduct) ?? null;
+  const dailyRows = (daily.data?.items ?? [])
+    .slice()
+    .sort((a, b) => a.horizon_day - b.horizon_day)
+    .map((d) => ({ day: `J+${d.horizon_day}`, date: d.target_date, qty: d.predicted_quantity }));
+  const complete = weeklyItems.filter((w) => w.horizon_completeness === "complete_7d");
+  const total7d = complete.reduce((a, w) => a + w.predicted_7d_quantity, 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--stokora-violet)]">
-            Intelligence prédictive · P01
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--stokora-navy)]">
-            Prévisions de la demande à 7 jours
-          </h1>
-          <p className="mt-1 text-sm text-[var(--stokora-text-muted)]">
-            Quelle sera la demande de chaque produit au cours des sept prochains jours afin d&apos;anticiper les risques de rupture et de surstock ?
-          </p>
-        </div>
+    <div ref={scope} className="space-y-6">
+      <PageHeader
+        eyebrow="Intelligence prédictive"
+        code="P01"
+        title="Prévisions 7 jours"
+        description="Ventes observables prévues jour par jour, par produit et par site, à partir d'une date d'origine."
+        actions={
+          <div className="flex flex-wrap items-end gap-2">
+            <FilterSelect label="Site" value={site} onChange={setSiteId} options={sites.map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect
+              label="Origine de prévision"
+              value={org}
+              onChange={setOrigin}
+              options={origins.map((o) => ({ value: o, label: formatBusinessDate(o) }))}
+            />
+          </div>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex flex-col text-xs text-[var(--stokora-text-muted)]">
-            <span className="mb-1 font-medium">Site</span>
-            <select
-              aria-label="Filtrer par site"
-              value={siteId}
-              onChange={(e) => setSiteId(e.target.value)}
-              className="rounded-xl border border-[var(--stokora-border)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-            >
-              {(meta?.available_sites ?? []).map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col text-xs text-[var(--stokora-text-muted)]">
-            <span className="mb-1 font-medium">Origine (date métier simulée)</span>
-            <select
-              aria-label="Sélectionner la date origine simulée"
-              value={origin}
-              onChange={(e) => setOrigin(e.target.value)}
-              className="rounded-xl border border-[var(--stokora-border)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-            >
-              {(meta?.latest_complete_origins ?? []).slice(0, 15).map((o) => (
-                <option key={o} value={o}>{o}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col text-xs text-[var(--stokora-text-muted)]">
-            <span className="mb-1 font-medium">Produit (courbe J+1..J+7)</span>
-            <select
-              aria-label="Sélectionner un produit"
-              value={selectedProduct}
-              onChange={(e) => setSelectedProduct(e.target.value)}
-              className="rounded-xl border border-[var(--stokora-border)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-            >
-              {weekly.map((w) => (
-                <option key={w.product_id} value={w.product_id}>
-                  {w.product_id} ({w.category_id})
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
+      <DataContext
+        provenance={
+          weekly.data
+            ? { dataset: weekly.data.dataset, snapshot_id: weekly.data.snapshot_id, is_simulated: weekly.data.is_simulated, tenant_id: session?.tenant_id }
+            : null
+        }
+        scope={scopeLabel(session?.tenant_id, site)}
+        businessDate={org ? formatBusinessDate(org) : undefined}
+        extra={[
+          { k: "Modèle", v: activeWeekly?.model_name ?? p01?.model_name ?? "—" },
+          { k: "Exécution MLflow", v: activeWeekly?.mlflow_run_id ?? forecastMeta?.p01_mlflow_run_id ?? "—" },
+          { k: "Contrat de variables", v: forecastMeta?.feature_contract_version ?? "—" },
+        ]}
+      />
 
-      {/* Explicit simulated business date & target semantics banner */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--stokora-border)] bg-white px-4 py-3 text-xs text-[var(--stokora-text-muted)]">
-        <span className="inline-flex items-center gap-2">
-          <Info className="h-4 w-4 text-[var(--stokora-violet)]" aria-hidden="true" />
-          <span>
-            <strong>Date métier simulée :</strong> {origin || "—"} (jeu synthétique 2023–2025, non assimilable à décembre 2026) ·{" "}
-            <strong>Cible :</strong> ventes observables satisfaites (<code>observed_fulfilled_sales</code>) ·{" "}
-            <strong>Snapshot :</strong> <code>{meta?.snapshot_id?.slice(0, 12) || "—"}</code>
-          </span>
-        </span>
-        <span className="rounded-full bg-[var(--stokora-surface-subtle)] px-2.5 py-0.5 font-medium text-[var(--stokora-navy)]">
-          Modèle : {p01Model?.model_name || "mllib_gbt_regressor"}
-        </span>
-      </div>
+      <Notice tone="warning" title="Cible prévue : ventes observées, pas la demande réelle">
+        Les jours de rupture censurent la demande : sur ces jours, l&apos;erreur atteint{" "}
+        <strong>{formatDecimal(CENSORED.maeStockout, 4)} unités de MAE</strong> (WAPE {CENSORED.wapeStockout}) contre{" "}
+        <strong>{formatDecimal(CENSORED.maeNoStockout, 4)}</strong> hors rupture. Utilisez ces prévisions avec prudence pour les produits
+        souvent en rupture.
+      </Notice>
 
-      {error ? (
-        <ErrorBanner
-          status={error.status}
-          message={
-            error.code === "incomplete_forecast_horizon"
-              ? `Horizon incomplet détecté : ${error.message}`
-              : error.message
-          }
-          onRetry={() => loadWeekly()}
-        />
-      ) : null}
-
-      {loading ? (
-        <>
-          <SkeletonGrid count={4} />
-          <SkeletonPanel />
-        </>
-      ) : weekly.length === 0 ? (
-        <EmptyState
-          title="Aucune prévision complète disponible"
-          description="Aucun horizon complet de 7 jours n'est disponible pour les filtres sélectionnés. Les horizons incomplets ne sont jamais sommés."
-        />
+      {weekly.error ? (
+        <ErrorState status={weekly.error.status} message={weekly.error.message} onRetry={weekly.reload} />
+      ) : !org && forecastMeta ? (
+        <EmptyState title="Aucune origine de prévision complète" description="Aucun horizon complet de 7 jours n'est publié pour cet espace." />
+      ) : !weekly.data ? (
+        <LoadingBlock className="h-[460px]" />
+      ) : weeklyItems.length === 0 ? (
+        <EmptyState title="Aucune prévision pour ce site" description="Les horizons incomplets ne sont jamais additionnés ; choisissez une autre origine." />
       ) : (
-        <>
-          <MotionSection className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard
-              label="Demande 7j (site sélectionné)"
-              value={`${Math.round(total7dAll).toLocaleString("fr-FR")} u`}
-              sublabel={`${weekly.length} produits à horizon complet (7/7 jours)`}
-              tone="brand"
-            />
-            <KpiCard
-              label="Produit suivi (7 jours)"
-              value={activeWeekly ? `${activeWeekly.predicted_7d_quantity.toFixed(1)} u` : "—"}
-              sublabel={activeWeekly ? `${activeWeekly.product_id} · Complétude : 7/7 (${activeWeekly.eligibility_status})` : ""}
-              tone="brand"
-            />
-            <KpiCard
-              label="MAE / WAPE test 2025 (synthétique)"
-              value={p01Model?.mae != null && p01Model?.wape != null ? `${p01Model.mae.toFixed(4)} / ${(p01Model.wape * 100).toFixed(2)} %` : "3,0578 / 23,17 %"}
-              sublabel="Gain -16,47 % MAE vs meilleure référence (3,6606) · WAPE ≠ précision %"
-              tone="success"
-            />
-            <KpiCard
-              label="Limite censure rupture (test 2025)"
-              value="10,5988 MAE"
-              sublabel="Contre 2,9181 sans rupture (WAPE censurée : 119,73 %)"
-              tone="warning"
-            />
-          </MotionSection>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            {/* Daily 7-day forecast line chart (NO invented confidence bands!) */}
-            <MotionSection className="rounded-2xl border border-[var(--stokora-border)] bg-white p-5 lg:col-span-2">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-semibold text-[var(--stokora-navy)]">
-                    Trajectoire journalière J+1 à J+7 — {selectedProduct}
-                  </h2>
-                  <p className="text-xs text-[var(--stokora-text-muted)]">
-                    Prévisions ponctuelles issues de <code>{p01Model?.model_name || "mllib_gbt_regressor"}</code> · Aucun intervalle de confiance non calibré affiché.
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Horizon complet 7/7
+        <div aria-busy={weekly.loading} className={cx("space-y-6", weekly.loading && "opacity-60")}>
+          <div className="grid gap-5 xl:grid-cols-12">
+            <Panel
+              className="xl:col-span-8"
+              title={
+                <span className="flex flex-wrap items-center gap-2">
+                  Prévision journalière · {activeProduct}
+                  {activeWeekly && <span className="text-[13px] font-medium text-ink-3">{categoryLabel(activeWeekly.category_id)}</span>}
                 </span>
-              </div>
-              <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                    <XAxis dataKey="jour" tick={{ fontSize: 11, fill: "#475569" }} />
-                    <YAxis tick={{ fontSize: 11, fill: "#475569" }} />
-                    <Tooltip />
-                    <Legend />
-                    <Line
-                      type="monotone"
-                      dataKey="demande_predite"
-                      name="Demande prédite (ventes observables)"
-                      stroke="#4F46E5"
-                      strokeWidth={2.5}
-                      dot={{ r: 4, fill: "#0B153B" }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </MotionSection>
+              }
+              subtitle={`Origine ${formatBusinessDate(org)} · ${siteLabel(site)} · valeurs ponctuelles du modèle, sans lissage ni intervalle.`}
+            >
+              {daily.error ? (
+                <ErrorState status={daily.error.status} message={daily.error.message} onRetry={daily.reload} />
+              ) : !daily.data ? (
+                <LoadingBlock className="h-[300px] border-0 shadow-none" />
+              ) : (
+                <ChartFrame
+                  caption={`Prévision journalière de ${activeProduct} sur 7 jours`}
+                  height={320}
+                  table={{
+                    columns: ["Jour", "Date", "Quantité prévue (unités)"],
+                    rows: dailyRows.map((r) => [r.day, `${formatWeekday(r.date)} ${formatBusinessDate(r.date)}`, formatDecimal(r.qty, 2)]),
+                  }}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={dailyRows} margin={{ top: 12, right: 12, left: -10, bottom: 0 }}>
+                      <CartesianGrid {...gridProps} />
+                      <XAxis dataKey="day" {...axisProps} tickFormatter={(d: string, i: number) => `${d} · ${formatWeekday(dailyRows[i]?.date ?? "")}`} />
+                      <YAxis {...axisProps} width={48} tickFormatter={(v: number) => v.toLocaleString("fr-FR")} />
+                      <Tooltip
+                        cursor={{ stroke: CHART.muted, strokeDasharray: "3 3" }}
+                        content={tooltipContent(
+                          (p) => [{ label: "Quantité prévue", value: `${formatDecimal(Number(p[0]?.value ?? 0), 2)} unités`, color: CHART.indigo }],
+                          (l, p) => {
+                            const date = (p[0]?.payload as { date?: string } | undefined)?.date ?? "";
+                            return `${l} · ${formatWeekday(date)} ${formatBusinessDate(date)}`;
+                          }
+                        )}
+                      />
+                      <Line
+                        type="linear"
+                        dataKey="qty"
+                        stroke={CHART.indigo}
+                        strokeWidth={2.5}
+                        dot={{ r: 4, fill: "#fff", stroke: CHART.indigo, strokeWidth: 2 }}
+                        activeDot={{ r: 6 }}
+                        isAnimationActive={false}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </ChartFrame>
+              )}
+            </Panel>
 
-            {/* Model evaluation & stockout censoring transparency card */}
-            <MotionSection className="space-y-4 rounded-2xl border border-[var(--stokora-border)] bg-white p-5">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-[var(--stokora-violet)]" aria-hidden="true" />
-                <h2 className="text-base font-semibold text-[var(--stokora-navy)]">
-                  Évaluation historique (verrouillée 2025)
-                </h2>
-              </div>
-              <dl className="grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl bg-[var(--stokora-surface)] p-3">
-                  <dt className="text-[var(--stokora-text-muted)]">MAE</dt>
-                  <dd className="mt-1 font-semibold text-[var(--stokora-navy)]">{p01Model?.mae?.toFixed(4) ?? "3.0578"}</dd>
-                </div>
-                <div className="rounded-xl bg-[var(--stokora-surface)] p-3">
-                  <dt className="text-[var(--stokora-text-muted)]">RMSE</dt>
-                  <dd className="mt-1 font-semibold text-[var(--stokora-navy)]">{p01Model?.rmse?.toFixed(4) ?? "4.3756"}</dd>
-                </div>
-                <div className="rounded-xl bg-[var(--stokora-surface)] p-3">
-                  <dt className="text-[var(--stokora-text-muted)]">WAPE</dt>
-                  <dd className="mt-1 font-semibold text-[var(--stokora-navy)]">
-                    {p01Model?.wape != null ? `${(p01Model.wape * 100).toFixed(2)} %` : "23.17 %"}
-                  </dd>
-                </div>
-                <div className="rounded-xl bg-[var(--stokora-surface)] p-3">
-                  <dt className="text-[var(--stokora-text-muted)]">MASE</dt>
-                  <dd className="mt-1 font-semibold text-[var(--stokora-navy)]">{p01Model?.mase?.toFixed(4) ?? "0.6306"}</dd>
-                </div>
-              </dl>
-              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
-                <p className="flex items-center gap-1.5 font-semibold">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  Avertissement censure par rupture de stock
-                </p>
-                <p className="mt-1 leading-relaxed">
-                  Le modèle prédit les ventes observables sous hypothèses synthétiques, et non la demande client non contrainte.
-                  Sur les jours en rupture, l&apos;erreur atteint <strong>10,5988 MAE (119,73 % WAPE)</strong> contre{" "}
-                  <strong>2,9181 MAE</strong> hors rupture.
-                </p>
-              </div>
-            </MotionSection>
+            <div className="flex flex-col gap-5 xl:col-span-4">
+              <Panel title="Synthèse du produit">
+                {activeWeekly ? (
+                  <div className="space-y-5">
+                    <Metric size="lg" label="Total prévu sur 7 jours" value={formatDecimal(activeWeekly.predicted_7d_quantity, 1)} unit="unités" />
+                    <div className="flex flex-wrap gap-2">
+                      <StatusPill tone={activeWeekly.horizon_completeness === "complete_7d" ? "healthy" : "warning"}>
+                        {horizonLabel(activeWeekly.horizon_completeness)} · {activeWeekly.horizon_days_present}/{activeWeekly.horizon_days} j
+                      </StatusPill>
+                      <StatusPill tone={activeWeekly.eligibility_status === "eligible" ? "brand" : "neutral"}>{eligibilityLabel(activeWeekly.eligibility_status)}</StatusPill>
+                    </div>
+                    <KeyValue
+                      columns={1}
+                      items={[
+                        { k: "Modèle", v: modelLabel(activeWeekly.model_name) },
+                        { k: "Cible", v: "Ventes observées servies" },
+                        { k: "Exécution", v: shortHash(activeWeekly.mlflow_run_id), mono: true },
+                      ]}
+                    />
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-3">Sélectionnez un produit.</p>
+                )}
+              </Panel>
+              <Panel title="Site sélectionné">
+                <Metric size="md" label="Somme des horizons complets" value={formatDecimal(total7d, 1)} unit="unités" caption={`${formatInt(complete.length)} produits à horizon complet (7/7 jours) ; les horizons incomplets ne sont pas additionnés.`} />
+              </Panel>
+            </div>
           </div>
 
-          {/* Complete 7-day forecast comparison table */}
-          <MotionSection className="rounded-2xl border border-[var(--stokora-border)] bg-white p-5">
-            <h2 className="mb-3 text-base font-semibold text-[var(--stokora-navy)]">
-              Synthèse 7 jours par produit ({weekly.length} horizons complets)
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--stokora-border)] text-[var(--stokora-text-muted)]">
-                    <th className="py-2.5 pr-3 font-medium">Produit</th>
-                    <th className="py-2.5 pr-3 font-medium">Catégorie</th>
-                    <th className="py-2.5 pr-3 font-medium">Site</th>
-                    <th className="py-2.5 pr-3 font-medium">Origine</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Demande 7j (u)</th>
-                    <th className="py-2.5 pr-3 font-medium">Complétude</th>
-                    <th className="py-2.5 font-medium">Éligibilité</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--stokora-border)]">
-                  {weekly.map((row) => (
-                    <tr
-                      key={`${row.site_id}-${row.product_id}`}
-                      onClick={() => setSelectedProduct(row.product_id)}
-                      className={`cursor-pointer transition-colors hover:bg-[var(--stokora-surface-subtle)] ${
-                        row.product_id === selectedProduct ? "bg-[var(--stokora-surface-subtle)]/70" : ""
-                      }`}
-                    >
-                      <td className="py-2.5 pr-3 font-semibold text-[var(--stokora-navy)]">{row.product_id}</td>
-                      <td className="py-2.5 pr-3 text-[var(--stokora-text-muted)]">{row.category_id}</td>
-                      <td className="py-2.5 pr-3">{row.site_id}</td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px]">{row.forecast_origin}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold">{row.predicted_7d_quantity.toFixed(2)}</td>
-                      <td className="py-2.5 pr-3">
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                          {row.horizon_days_present}/7 ({row.horizon_completeness})
-                        </span>
-                      </td>
-                      <td className="py-2.5">
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                          {row.eligibility_status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <Panel title="Prévision 7 jours par produit" subtitle="Cliquez sur une barre ou un produit pour afficher sa courbe journalière.">
+            <ChartFrame
+              caption="Total prévu sur 7 jours par produit"
+              height={Math.max(260, weeklyItems.length * 26)}
+              table={{
+                columns: ["Produit", "Total 7 jours (unités)", "Horizon"],
+                rows: weeklyItems.map((w) => [w.product_id, formatDecimal(w.predicted_7d_quantity, 1), horizonLabel(w.horizon_completeness)]),
+              }}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={weeklyItems} layout="vertical" margin={{ top: 0, right: 16, left: 4, bottom: 0 }}>
+                  <CartesianGrid {...gridProps} horizontal={false} vertical />
+                  <XAxis type="number" {...axisProps} tickFormatter={(v: number) => v.toLocaleString("fr-FR")} />
+                  <YAxis type="category" dataKey="product_id" {...axisProps} width={72} />
+                  <Tooltip
+                    cursor={{ fill: "rgba(75,59,208,0.06)" }}
+                    content={tooltipContent(
+                      (p) => [{ label: "Total 7 jours", value: `${formatDecimal(Number(p[0]?.value ?? 0), 1)} unités` }],
+                      (l) => String(l)
+                    )}
+                  />
+                  <Bar
+                    dataKey="predicted_7d_quantity"
+                    radius={[0, 4, 4, 0]}
+                    isAnimationActive={false}
+                    maxBarSize={18}
+                    cursor="pointer"
+                    onClick={(d: unknown) => {
+                      const id = (d as { product_id?: string; payload?: { product_id?: string } })?.payload?.product_id ?? (d as { product_id?: string })?.product_id;
+                      if (id) setProduct(id);
+                    }}
+                  >
+                    {weeklyItems.map((w) => (
+                      <Cell key={w.product_id} fill={w.product_id === activeProduct ? CHART.indigo : "#c4bff2"} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartFrame>
+            <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Choisir un produit">
+              {weeklyItems.map((w) => (
+                <button
+                  key={w.product_id}
+                  type="button"
+                  onClick={() => setProduct(w.product_id)}
+                  aria-pressed={w.product_id === activeProduct}
+                  className={cx(
+                    "rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors",
+                    w.product_id === activeProduct ? "border-indigo bg-indigo text-white" : "border-line-2 text-ink-2 hover:border-indigo hover:text-indigo"
+                  )}
+                >
+                  {w.product_id}
+                </button>
+              ))}
             </div>
-          </MotionSection>
-        </>
+          </Panel>
+        </div>
       )}
+
+      <Panel
+        title="Qualité du modèle sur le test figé 2025"
+        subtitle="Évaluation historique sur données synthétiques ; ce n'est pas une garantie de production."
+      >
+        {models.error ? (
+          <ErrorState status={models.error.status} message={models.error.message} onRetry={models.reload} />
+        ) : !p01 ? (
+          <LoadingBlock className="h-[140px] border-0 shadow-none" />
+        ) : (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-5 md:grid-cols-5">
+              <Metric size="md" label="MAE" value={formatDecimal(p01.mae, 4)} unit="unités" caption="Erreur absolue moyenne par jour" />
+              <Metric size="md" label="WAPE" value={p01.wape == null ? "—" : `${formatDecimal(p01.wape * 100, 2)} %`} caption="Erreur relative pondérée — ce n'est pas un taux de précision" />
+              <Metric size="md" label="RMSE" value={formatDecimal(p01.rmse, 4)} unit="unités" caption="Pénalise davantage les grosses erreurs" />
+              <Metric size="md" label="MASE" value={formatDecimal(p01.mase, 4)} caption="< 1 : meilleur que la référence naïve" />
+              <Metric
+                size="md"
+                label="Gain de MAE"
+                value={improvement == null ? "—" : `${formatDecimal(improvement * 100, 2)} %`}
+                tone="healthy"
+                caption={`Par rapport à la meilleure référence (MAE ${formatDecimal(P01_BASELINE_MAE, 4)})`}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
+              <StatusPill tone="brand">{modelLabel(p01.model_name)}</StatusPill>
+              <span>Jeu : {p01.split === "test_2025_locked" ? "test 2025 verrouillé, non utilisé pour le réglage" : p01.split}</span>
+              <span className="inline-flex items-center gap-1">
+                <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden /> Données simulées
+              </span>
+            </div>
+          </div>
+        )}
+      </Panel>
     </div>
   );
 }

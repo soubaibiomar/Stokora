@@ -1,261 +1,261 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Info, Sparkles } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { apiClient, ApiClientError } from "@/lib/api-client";
-import type { ForecastMetadataResponse, ForecastSeasonalItem } from "@/lib/types";
+import React, { useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useSession } from "@/components/SessionContext";
-import { KpiCard } from "@/components/KpiCard";
-import { MotionSection } from "@/components/MotionSection";
-import { EmptyState, ErrorBanner, SkeletonGrid, SkeletonPanel } from "@/components/StatusStates";
+import { useWorkspace } from "@/components/WorkspaceContext";
+import { DataContext, scopeLabel } from "@/components/ui/DataContext";
+import { CHART, ChartFrame, Legend, axisProps, gridProps, tooltipContent } from "@/components/ui/charts";
+import {
+  EmptyState,
+  ErrorState,
+  FilterSelect,
+  LoadingBlock,
+  Metric,
+  Notice,
+  PageHeader,
+  Panel,
+  SegmentedControl,
+  StatusPill,
+  cx,
+} from "@/components/ui/primitives";
+import { apiClient } from "@/lib/api-client";
+import { formatDecimal, formatInt, formatSignedRatio } from "@/lib/format";
+import { useApi, usePageReveal } from "@/lib/hooks";
+import { SEASON_ORDER, categoryLabel, modelLabel, seasonLabel, siteLabel } from "@/lib/labels";
+import type { ForecastModelMetricItem, ForecastSeasonalItem } from "@/lib/types";
 
-const SEASON_FR: Record<string, string> = {
-  winter: "Hiver",
-  spring: "Printemps",
-  summer: "Été",
-  autumn: "Automne",
-};
+type Filter = "all" | "disagree" | "both";
 
-export default function PrevisionsSaisonnieresP02Page() {
+const COLOR = { both: CHART.indigo, regOnly: CHART.sky, clsOnly: CHART.violet, none: "#c9cddc" };
+
+function agreementKey(r: ForecastSeasonalItem): keyof typeof COLOR {
+  const reg = r.regression_derived_increase_flag;
+  const cls = r.classification_increase_flag === true;
+  if (reg && cls) return "both";
+  if (reg) return "regOnly";
+  if (cls) return "clsOnly";
+  return "none";
+}
+
+export default function SeasonalForecastPage() {
   const { session, selectedDataset } = useSession();
-  const [meta, setMeta] = useState<ForecastMetadataResponse | null>(null);
+  const { forecastMeta } = useWorkspace();
+  const ds = selectedDataset || undefined;
   const [siteId, setSiteId] = useState("");
   const [season, setSeason] = useState("");
-  const [onlyDisagree, setOnlyDisagree] = useState(false);
-  const [items, setItems] = useState<ForecastSeasonalItem[]>([]);
-  const [limitation, setLimitation] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
 
-  useEffect(() => {
-    if (!session) return;
-    const ctrl = new AbortController();
-    apiClient
-      .getForecastMetadata(selectedDataset || undefined, ctrl.signal)
-      .then((m) => setMeta(m))
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [session, selectedDataset]);
+  // 160 series for the demo tenant (20 products × 2 sites × 4 seasons): one request at the API maximum (200).
+  const seasonal = useApi(
+    (s) => apiClient.getForecastsSeasonal({ dataset: ds, site_id: siteId || undefined, target_season: season || undefined, limit: 200, offset: 0 }, s),
+    [ds, siteId, season],
+    !!session
+  );
+  const models = useApi((s) => apiClient.getForecastModels(ds, s), [ds], !!session);
+  const scope = usePageReveal(!!seasonal.data);
 
-  const loadSeasonal = useCallback(() => {
-    if (!session) return;
-    const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
-    apiClient
-      .getForecastsSeasonal(
-        {
-          dataset: selectedDataset || undefined,
-          site_id: siteId || undefined,
-          target_season: season || undefined,
-          limit: 100,
-        },
-        ctrl.signal
-      )
-      .then((res) => {
-        setItems(res.items);
-        setLimitation(res.annual_cycles_limitation);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setError({
-          status: err instanceof ApiClientError ? err.status : undefined,
-          message: err instanceof Error ? err.message : "Erreur de chargement des prévisions saisonnières.",
-        });
-        setLoading(false);
-      });
-    return () => ctrl.abort();
-  }, [session, selectedDataset, siteId, season]);
+  const items = useMemo(() => seasonal.data?.items ?? [], [seasonal.data]);
+  const total = seasonal.data?.total_count ?? 0;
+  const threshold = seasonal.data?.experimental_threshold_pct ?? 0.2;
 
-  useEffect(() => {
-    return loadSeasonal();
-  }, [loadSeasonal]);
+  const counts = useMemo(() => {
+    const c = { both: 0, regOnly: 0, clsOnly: 0, none: 0, unknown: 0 };
+    for (const r of items) {
+      if (r.classification_increase_flag === null) c.unknown++;
+      c[agreementKey(r)]++;
+    }
+    return c;
+  }, [items]);
 
-  const visible = onlyDisagree ? items.filter((r) => r.models_agree === false) : items;
-  const regPos = items.filter((r) => r.regression_derived_increase_flag).length;
-  const clsPos = items.filter((r) => r.classification_increase_flag).length;
-  const disagreeCount = items.filter((r) => r.models_agree === false).length;
+  const visible = useMemo(() => {
+    const base = filter === "disagree" ? items.filter((r) => r.models_agree === false) : filter === "both" ? items.filter((r) => agreementKey(r) === "both") : items;
+    return base.slice().sort((a, b) => (b.predicted_seasonal_uplift_pct ?? -Infinity) - (a.predicted_seasonal_uplift_pct ?? -Infinity));
+  }, [items, filter]);
 
-  const chartData = visible.slice(0, 10).map((r) => ({
-    label: `${r.product_id} (${SEASON_FR[r.target_season] || r.target_season})`,
-    reference: Number((r.reference_demand_daily ?? 0).toFixed(2)),
-    predite: Number((r.predicted_seasonal_demand_daily ?? 0).toFixed(2)),
+  const chartRows = visible.slice(0, 20).map((r) => ({
+    key: `${r.product_id} · ${siteLabel(r.site_id).replace("Site simulé ", "S")} · ${seasonLabel(r.target_season)}`,
+    uplift: r.predicted_seasonal_uplift_pct === null ? 0 : r.predicted_seasonal_uplift_pct * 100,
+    agree: agreementKey(r),
+    raw: r,
   }));
 
+  const byName = (n: string) => models.data?.items.find((m) => m.model_name === n);
+  const reg = byName("p02_rf_regressor");
+  const cls = byName("p02_logistic_classifier");
+  const rfCls = byName("p02_rf_classifier");
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--stokora-violet)]">
-            Intelligence prédictive · P02
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--stokora-navy)]">
-            Prévisions saisonnières (double modèle)
-          </h1>
-          <p className="mt-1 text-sm text-[var(--stokora-text-muted)]">
-            Quels produits connaîtront une augmentation significative de la demande pendant les périodes saisonnières ?
-          </p>
-        </div>
+    <div ref={scope} className="space-y-6">
+      <PageHeader
+        eyebrow="Intelligence prédictive"
+        code="P02"
+        title="Prévisions saisonnières"
+        description="Quels produits devraient connaître une hausse marquée de la demande à la prochaine saison ? Deux modèles indépendants, comparés."
+        actions={
+          <div className="flex flex-wrap items-end gap-2">
+            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={(forecastMeta?.available_sites ?? session?.sites ?? []).map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect label="Saison" value={season} onChange={setSeason} allLabel="Toutes" options={SEASON_ORDER.map((s) => ({ value: s, label: seasonLabel(s) }))} />
+          </div>
+        }
+      />
 
-        <div className="flex flex-wrap items-end gap-2.5">
-          <label className="flex flex-col text-xs text-[var(--stokora-text-muted)]">
-            <span className="mb-1 font-medium">Site</span>
-            <select
-              aria-label="Filtrer par site"
-              value={siteId}
-              onChange={(e) => setSiteId(e.target.value)}
-              className="rounded-xl border border-[var(--stokora-border)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-            >
-              <option value="">Tous les sites autorisés</option>
-              {(meta?.available_sites ?? []).map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col text-xs text-[var(--stokora-text-muted)]">
-            <span className="mb-1 font-medium">Saison</span>
-            <select
-              aria-label="Filtrer par saison"
-              value={season}
-              onChange={(e) => setSeason(e.target.value)}
-              className="rounded-xl border border-[var(--stokora-border)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-            >
-              <option value="">Toutes les saisons</option>
-              {Object.entries(SEASON_FR).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
-            </select>
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--stokora-border)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]">
-            <input
-              type="checkbox"
-              checked={onlyDisagree}
-              onChange={(e) => setOnlyDisagree(e.target.checked)}
-              className="rounded border-slate-300"
-            />
-            Désaccords uniquement ({disagreeCount})
-          </label>
-        </div>
-      </div>
+      <DataContext
+        provenance={seasonal.data ? { dataset: seasonal.data.dataset, snapshot_id: seasonal.data.snapshot_id, is_simulated: seasonal.data.is_simulated, tenant_id: session?.tenant_id } : null}
+        scope={scopeLabel(session?.tenant_id, siteId, season ? seasonLabel(season) : undefined)}
+        extra={[{ k: "Exécution MLflow P02", v: forecastMeta?.p02_mlflow_run_id ?? "—" }]}
+      />
 
-      {/* Explicit dual-model & experimental threshold disclaimer */}
-      <div className="rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
-        <p className="flex items-center gap-2 font-semibold">
-          <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Seuil expérimental (+20 %) & séparation stricte des deux modèles
-        </p>
-        <p className="mt-1 leading-relaxed">
-          {limitation || "Entraîné sur 3 cycles annuels synthétiques (2023–2025) — non suffisant pour des prévisions commerciales annuelles robustes."} ·{" "}
-          Régression continue : <code>p02_rf_regressor</code> (MAE 1,3356) · Classification directe :{" "}
-          <code>p02_logistic_classifier</code> (F1 0,8312, <strong>probabilités non calibrées</strong>).
-        </p>
-      </div>
+      <Notice tone="warning" title="Seuil expérimental et historique court">
+        Une hausse est signalée à partir de <strong>+{formatDecimal(threshold * 100, 1)} %</strong> de demande journalière par rapport à la saison de référence.
+        Ce seuil est expérimental et l&apos;historique ne couvre que trois cycles annuels synthétiques (2023-2025). Le score du classifieur est un{" "}
+        <strong>score brut non calibré</strong> : ce n&apos;est pas une probabilité.
+      </Notice>
 
-      {error ? <ErrorBanner status={error.status} message={error.message} onRetry={() => loadSeasonal()} /> : null}
-
-      {loading ? (
-        <>
-          <SkeletonGrid count={4} />
-          <SkeletonPanel />
-        </>
-      ) : visible.length === 0 ? (
-        <EmptyState
-          title="Aucune prévision saisonnière correspondante"
-          description="Ajustez vos filtres de site, saison ou désaccord pour afficher les prédictions."
-        />
+      {seasonal.error ? (
+        <ErrorState status={seasonal.error.status} message={seasonal.error.message} onRetry={seasonal.reload} />
+      ) : !seasonal.data ? (
+        <LoadingBlock className="h-[460px]" />
+      ) : items.length === 0 ? (
+        <EmptyState title="Aucune série pour ces filtres" description="Retirez un filtre pour élargir l'analyse." />
       ) : (
-        <>
-          <MotionSection className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard label="Séries évaluées" value={String(items.length)} sublabel="Année test verrouillée 2025 · Synthétique" tone="brand" />
-            <KpiCard label="Hausses ≥ +20 % (Régresseur RF)" value={String(regPos)} sublabel="p02_rf_regressor (seuil expérimental)" tone="brand" />
-            <KpiCard label="Hausses (Classifieur Logistique)" value={String(clsPos)} sublabel="p02_logistic_classifier (non calibré)" tone="success" />
-            <KpiCard label="Désaccords entre modèles" value={String(disagreeCount)} sublabel="Affichés explicitement ci-dessous" tone="warning" />
-          </MotionSection>
+        <div aria-busy={seasonal.loading} className={cx("space-y-6", seasonal.loading && "opacity-60")}>
+          {items.length < total && (
+            <Notice tone="warning">
+              Affichage partiel : {formatInt(items.length)} séries chargées sur {formatInt(total)}. Les comptes ci-dessous portent uniquement sur les séries chargées.
+            </Notice>
+          )}
 
-          <MotionSection className="rounded-2xl border border-[var(--stokora-border)] bg-white p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[var(--stokora-violet)]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[var(--stokora-navy)]">
-                Demande de référence vs demande saisonnière prédite (Top 10)
-              </h2>
-            </div>
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 24 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#475569" }} angle={-15} textAnchor="end" interval={0} />
-                  <YAxis tick={{ fontSize: 11, fill: "#475569" }} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="reference" name="Référence (u/j)" fill="#94A3B8" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="predite" name="Prédite RF (u/j)" fill="#4F46E5" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </MotionSection>
+          <div className="grid gap-5 xl:grid-cols-12">
+            <Panel className="xl:col-span-5" title="Accord entre les deux modèles" subtitle={`${formatInt(items.length)} séries évaluées sur ${formatInt(total)} publiées pour ce périmètre.`}>
+              <AgreementMatrix counts={counts} />
+            </Panel>
+            <Panel
+              className="xl:col-span-7"
+              title="Hausse prévue par la régression"
+              subtitle={`20 premières séries ${filter === "disagree" ? "en désaccord" : filter === "both" ? "signalées par les deux modèles" : ""} par hausse prévue ; la ligne marque le seuil expérimental.`}
+            >
+              {chartRows.length === 0 ? (
+                <p className="text-sm text-ink-3">Aucune série pour cette vue.</p>
+              ) : (
+                <ChartFrame
+                  caption="Hausse saisonnière prévue par série, avec le seuil expérimental"
+                  height={Math.max(280, chartRows.length * 26)}
+                  legend={
+                    <Legend
+                      items={[
+                        { label: "Les deux modèles", color: COLOR.both },
+                        { label: "Régression seule", color: COLOR.regOnly },
+                        { label: "Classifieur seul", color: COLOR.clsOnly },
+                        { label: "Aucun", color: COLOR.none },
+                      ]}
+                    />
+                  }
+                  table={{
+                    columns: ["Série", "Hausse prévue", "Signal"],
+                    rows: chartRows.map((r) => [r.key, formatSignedRatio(r.raw.predicted_seasonal_uplift_pct), agreementText(r.agree)]),
+                  }}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartRows} layout="vertical" margin={{ top: 0, right: 16, left: 4, bottom: 0 }}>
+                      <CartesianGrid {...gridProps} horizontal={false} vertical />
+                      <XAxis type="number" {...axisProps} tickFormatter={(v: number) => `${v > 0 ? "+" : ""}${v.toLocaleString("fr-FR")} %`} />
+                      <YAxis type="category" dataKey="key" {...axisProps} width={170} interval={0} />
+                      <ReferenceLine x={threshold * 100} stroke={CHART.midnight} strokeDasharray="4 3" label={{ value: "Seuil", position: "top", fill: CHART.axis, fontSize: 11 }} />
+                      <ReferenceLine x={0} stroke={CHART.axis} />
+                      <Tooltip
+                        cursor={{ fill: "rgba(75,59,208,0.05)" }}
+                        content={tooltipContent((p) => {
+                          const r = (p[0]?.payload as { raw?: ForecastSeasonalItem } | undefined)?.raw;
+                          if (!r) return [];
+                          return [
+                            { label: "Hausse prévue", value: formatSignedRatio(r.predicted_seasonal_uplift_pct) },
+                            { label: "Score brut classifieur", value: r.classification_raw_score === null ? "—" : formatDecimal(r.classification_raw_score, 4) },
+                            { label: "Signal", value: agreementText(agreementKey(r)) },
+                          ];
+                        })}
+                      />
+                      <Bar dataKey="uplift" radius={[0, 4, 4, 0]} isAnimationActive={false} maxBarSize={14}>
+                        {chartRows.map((r) => (
+                          <Cell key={r.key} fill={COLOR[r.agree]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </ChartFrame>
+              )}
+            </Panel>
+          </div>
 
-          <MotionSection className="rounded-2xl border border-[var(--stokora-border)] bg-white p-5">
-            <h2 className="mb-3 text-base font-semibold text-[var(--stokora-navy)]">
-              Classement saisonnier détaillé ({visible.length} lignes)
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+          <Panel
+            title="Toutes les séries"
+            subtitle="Triées par hausse prévue. Les deux signaux sont présentés côte à côte, sans être fusionnés."
+            actions={
+              <SegmentedControl<Filter>
+                ariaLabel="Filtrer les séries"
+                size="sm"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: "all", label: `Toutes (${formatInt(items.length)})` },
+                  { value: "both", label: `Hausse confirmée (${formatInt(counts.both)})` },
+                  { value: "disagree", label: `Désaccords (${formatInt(items.filter((r) => r.models_agree === false).length)})` },
+                ]}
+              />
+            }
+            bodyClassName="p-0"
+          >
+            <div className="scroll-area max-h-[620px] overflow-auto">
+              <table className="data-table">
+                <caption className="sr-only">Prévisions saisonnières par produit, site et saison</caption>
                 <thead>
-                  <tr className="border-b border-[var(--stokora-border)] text-[var(--stokora-text-muted)]">
-                    <th className="py-2.5 pr-3 font-medium">Produit</th>
-                    <th className="py-2.5 pr-3 font-medium">Site</th>
-                    <th className="py-2.5 pr-3 font-medium">Saison</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Réf. (u/j)</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Prédite RF</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Hausse RF</th>
-                    <th className="py-2.5 pr-3 font-medium">Drapeau RF (≥20 %)</th>
-                    <th className="py-2.5 pr-3 font-medium">Classif. Logistique</th>
-                    <th className="py-2.5 font-medium">Accord</th>
+                  <tr>
+                    <th scope="col">Produit</th>
+                    <th scope="col">Site</th>
+                    <th scope="col">Saison cible</th>
+                    <th scope="col" className="text-right">Référence (u/j)</th>
+                    <th scope="col" className="text-right">Prévue (u/j)</th>
+                    <th scope="col" className="text-right">Hausse prévue</th>
+                    <th scope="col">Régression</th>
+                    <th scope="col">Classifieur</th>
+                    <th scope="col" className="text-right" title="Score brut non calibré, ce n'est pas une probabilité">Score brut</th>
+                    <th scope="col">Accord</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--stokora-border)]">
-                  {visible.slice(0, 40).map((r) => (
+                <tbody>
+                  {visible.map((r) => (
                     <tr key={`${r.site_id}-${r.product_id}-${r.target_year}-${r.target_season}`}>
-                      <td className="py-2.5 pr-3 font-semibold text-[var(--stokora-navy)]">
-                        {r.product_id} <span className="font-normal text-[var(--stokora-text-muted)]">({r.category_id})</span>
+                      <td>
+                        <span className="font-semibold text-ink">{r.product_id}</span>
+                        <span className="block text-[11.5px] text-ink-3">{categoryLabel(r.category_id)}</span>
                       </td>
-                      <td className="py-2.5 pr-3">{r.site_id}</td>
-                      <td className="py-2.5 pr-3">{SEASON_FR[r.target_season] || r.target_season} {r.target_year}</td>
-                      <td className="py-2.5 pr-3 text-right">{r.reference_demand_daily?.toFixed(2) ?? "—"}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold">{r.predicted_seasonal_demand_daily?.toFixed(2) ?? "—"}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold">
-                        {r.predicted_seasonal_uplift_pct != null ? `${(r.predicted_seasonal_uplift_pct * 100).toFixed(1)} %` : "—"}
+                      <td className="whitespace-nowrap">{siteLabel(r.site_id)}</td>
+                      <td className="whitespace-nowrap">
+                        {seasonLabel(r.target_season)} {r.target_year}
                       </td>
-                      <td className="py-2.5 pr-3">
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${r.regression_derived_increase_flag ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-600"}`}>
-                          {r.regression_derived_increase_flag ? "Hausse ≥ 20 %" : "Stable"}
-                        </span>
+                      <td className="num text-right">{r.reference_demand_daily === null ? "—" : formatDecimal(r.reference_demand_daily, 2)}</td>
+                      <td className="num text-right">{r.predicted_seasonal_demand_daily === null ? "—" : formatDecimal(r.predicted_seasonal_demand_daily, 2)}</td>
+                      <td className="num text-right font-semibold">{formatSignedRatio(r.predicted_seasonal_uplift_pct)}</td>
+                      <td>
+                        <StatusPill tone={r.regression_derived_increase_flag ? "brand" : "neutral"}>{r.regression_derived_increase_flag ? "Hausse" : "Pas de hausse"}</StatusPill>
                       </td>
-                      <td className="py-2.5 pr-3">
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${r.classification_increase_flag ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                          {r.classification_increase_flag ? "Hausse" : "Stable"}
-                          {r.classification_raw_score != null ? ` (${r.classification_raw_score.toFixed(2)} brut)` : ""}
-                        </span>
+                      <td>
+                        {r.classification_increase_flag === null ? (
+                          <StatusPill tone="neutral">Indisponible</StatusPill>
+                        ) : (
+                          <StatusPill tone={r.classification_increase_flag ? "brand" : "neutral"}>{r.classification_increase_flag ? "Hausse" : "Pas de hausse"}</StatusPill>
+                        )}
                       </td>
-                      <td className="py-2.5">
-                        {r.models_agree === false ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                      <td className="num text-right text-ink-2">{r.classification_raw_score === null ? "—" : formatDecimal(r.classification_raw_score, 4)}</td>
+                      <td>
+                        {r.models_agree === null ? (
+                          <span className="text-ink-3">—</span>
+                        ) : r.models_agree ? (
+                          <span className="text-[12.5px] font-semibold text-healthy-ink">Accord</span>
+                        ) : (
+                          <span className="text-[12.5px] font-semibold text-blue-ink" title={r.disagreement_note ?? undefined}>
                             Désaccord
                           </span>
-                        ) : (
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700">Accord</span>
                         )}
                       </td>
                     </tr>
@@ -263,9 +263,136 @@ export default function PrevisionsSaisonnieresP02Page() {
                 </tbody>
               </table>
             </div>
-          </MotionSection>
-        </>
+          </Panel>
+        </div>
       )}
+
+      <Panel title="Modèles évalués sur le test figé 2025" subtitle="Chaque métrique est rattachée au modèle qui l'a produite ; évaluation historique sur données synthétiques.">
+        {models.error ? (
+          <ErrorState status={models.error.status} message={models.error.message} onRetry={models.reload} />
+        ) : !models.data ? (
+          <LoadingBlock className="h-[160px] border-0 shadow-none" />
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-3">
+            <ModelCard
+              m={reg}
+              role="Régression retenue"
+              tone="brand"
+              metrics={[
+                { label: "MAE", value: formatDecimal(reg?.mae, 4), unit: "u/j" },
+                { label: "RMSE", value: formatDecimal(reg?.rmse, 4), unit: "u/j" },
+                { label: "F1 du signal dérivé", value: formatDecimal(reg?.f1, 4) },
+              ]}
+              note="Prévoit la demande journalière de la saison ; la hausse est signalée au-delà du seuil expérimental."
+            />
+            <ModelCard
+              m={cls}
+              role="Classifieur retenu"
+              tone="brand"
+              metrics={[
+                { label: "F1", value: formatDecimal(cls?.f1, 4) },
+                { label: "PR-AUC", value: formatDecimal(cls?.pr_auc, 4) },
+              ]}
+              note="Produit un score brut non calibré et un signal de hausse ; le score n'est pas une probabilité."
+            />
+            <ModelCard
+              m={rfCls}
+              role="Classifieur évalué, non retenu"
+              tone="neutral"
+              metrics={[
+                { label: "F1", value: formatDecimal(rfCls?.f1, 4) },
+                { label: "PR-AUC", value: formatDecimal(rfCls?.pr_auc, 4) },
+              ]}
+              note="Présenté pour transparence ; ses métriques ne s'appliquent pas au classifieur retenu."
+            />
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function agreementText(k: keyof typeof COLOR): string {
+  return k === "both" ? "Les deux modèles signalent une hausse" : k === "regOnly" ? "Régression seule" : k === "clsOnly" ? "Classifieur seul" : "Aucun signal de hausse";
+}
+
+function AgreementMatrix({ counts }: { counts: { both: number; regOnly: number; clsOnly: number; none: number; unknown: number } }) {
+  const cell = (n: number, label: string, color: string, strong?: boolean) => (
+    <div className={cx("rounded-[12px] border p-4", strong ? "border-[#cfc8f7] bg-lavender-2" : "border-line bg-surface")}>
+      <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-3">
+        <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: color }} />
+        {label}
+      </p>
+      <p className="num mt-2 text-[28px] font-extrabold leading-none text-midnight">{formatInt(n)}</p>
+    </div>
+  );
+  return (
+    <div>
+      <table className="sr-only">
+        <caption>Tableau croisé des signaux de hausse</caption>
+        <thead>
+          <tr>
+            <th scope="col">Régression</th>
+            <th scope="col">Classifieur : hausse</th>
+            <th scope="col">Classifieur : pas de hausse</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Hausse</th>
+            <td>{counts.both}</td>
+            <td>{counts.regOnly}</td>
+          </tr>
+          <tr>
+            <th scope="row">Pas de hausse</th>
+            <td>{counts.clsOnly}</td>
+            <td>{counts.none}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div aria-hidden className="grid grid-cols-[auto_1fr_1fr] gap-2.5">
+        <span />
+        <p className="text-center text-[11px] font-bold uppercase tracking-[0.08em] text-ink-3">Classifieur : hausse</p>
+        <p className="text-center text-[11px] font-bold uppercase tracking-[0.08em] text-ink-3">Classifieur : non</p>
+        <p className="self-center text-[11px] font-bold uppercase tracking-[0.08em] text-ink-3 [writing-mode:vertical-rl] rotate-180">Régr. : hausse</p>
+        {cell(counts.both, "Hausse confirmée", COLOR.both, true)}
+        {cell(counts.regOnly, "Régression seule", COLOR.regOnly)}
+        <p className="self-center text-[11px] font-bold uppercase tracking-[0.08em] text-ink-3 [writing-mode:vertical-rl] rotate-180">Régr. : non</p>
+        {cell(counts.clsOnly, "Classifieur seul", COLOR.clsOnly)}
+        {cell(counts.none, "Aucun signal", COLOR.none)}
+      </div>
+      {counts.unknown > 0 && <p className="mt-3 text-xs text-ink-3">{formatInt(counts.unknown)} séries sans signal du classifieur.</p>}
+      <p className="mt-4 text-xs leading-relaxed text-ink-3">
+        Les cases « seule » sont les désaccords : à examiner avant toute décision, aucun modèle ne fait foi à lui seul.
+      </p>
+    </div>
+  );
+}
+
+function ModelCard({
+  m,
+  role,
+  tone,
+  metrics,
+  note,
+}: {
+  m: ForecastModelMetricItem | undefined;
+  role: string;
+  tone: "brand" | "neutral";
+  metrics: Array<{ label: string; value: string; unit?: string }>;
+  note: string;
+}) {
+  return (
+    <div className={cx("rounded-[14px] border p-5", tone === "brand" ? "border-line bg-surface" : "border-dashed border-line-2 bg-surface-2")}>
+      <StatusPill tone={tone}>{role}</StatusPill>
+      <p className="mt-3 text-[15px] font-bold text-midnight">{m ? modelLabel(m.model_name) : "Modèle indisponible"}</p>
+      <p className="font-mono text-[11px] text-ink-3">{m?.model_name ?? "—"}</p>
+      <div className="mt-4 grid grid-cols-2 gap-4">
+        {metrics.map((x) => (
+          <Metric key={x.label} size="sm" label={x.label} value={m ? x.value : "—"} unit={x.unit} />
+        ))}
+      </div>
+      <p className="mt-4 text-xs leading-relaxed text-ink-3">{note}</p>
     </div>
   );
 }

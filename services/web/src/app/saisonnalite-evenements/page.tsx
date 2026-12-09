@@ -1,319 +1,267 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Info } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { apiClient, ApiClientError } from "@/lib/api-client";
-import {
-  formatCurrency,
-  formatDecimal,
-  formatEventTypeFr,
-  formatInt,
-  formatSignedUpliftRatio,
-} from "@/lib/format";
-import type { EventSalesResponse, FilterMetadataResponse } from "@/lib/types";
+import React, { useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useSession } from "@/components/SessionContext";
-import { MotionSection } from "@/components/MotionSection";
-import { EmptyState, ErrorBanner, ProvenanceBar, SkeletonPanel } from "@/components/StatusStates";
+import { DataContext, scopeLabel } from "@/components/ui/DataContext";
+import { CHART, ChartFrame, Legend, axisProps, gridProps, tooltipContent } from "@/components/ui/charts";
+import {
+  ActiveFilters,
+  EmptyState,
+  ErrorState,
+  FilterSelect,
+  LoadingBlock,
+  Notice,
+  PageHeader,
+  Panel,
+  SegmentedControl,
+  StatusPill,
+  cx,
+} from "@/components/ui/primitives";
+import { apiClient } from "@/lib/api-client";
+import { formatCurrency, formatDecimal, formatInt, formatSignedRatio } from "@/lib/format";
+import { useApi, usePageReveal } from "@/lib/hooks";
+import { SEASON_ORDER, authorizedSites, categoryLabel, eventNameLabel, eventTypeLabel, seasonLabel, siteLabel } from "@/lib/labels";
+import type { EventSalesRow } from "@/lib/types";
 
-const PAGE_SIZE = 30;
-const SITE_COLORS = ["#6B39D3", "#267CF6", "#159875", "#E99824"];
+const SITE_COLORS = [CHART.indigo, CHART.sky, CHART.violet, CHART.blue];
 
-export default function SaisonnaliteEvenementsPage() {
+export default function EventsPage() {
   const { session, selectedDataset } = useSession();
+  const ds = selectedDataset || undefined;
   const [siteId, setSiteId] = useState("");
-  const [categoryId, setCategoryId] = useState("");
   const [eventType, setEventType] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [filters, setFilters] = useState<FilterMetadataResponse | null>(null);
-  const [data, setData] = useState<EventSalesResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
-  const [reloadTick, setReloadTick] = useState(0);
+  const [chartCategory, setChartCategory] = useState("");
 
-  useEffect(() => {
-    if (!session) return;
-    const ctrl = new AbortController();
-    apiClient.getFilters(selectedDataset || undefined, ctrl.signal).then(setFilters).catch(() => {});
-    return () => ctrl.abort();
-  }, [session, selectedDataset]);
+  const filters = useApi((s) => apiClient.getFilters(ds, s), [ds], !!session);
+  // 64 rows for the demo tenant (sites × categories × events): fetch the full authorised population in one request.
+  const events = useApi(
+    (s) => apiClient.getEvents({ dataset: ds, site_id: siteId || undefined, event_type: eventType || undefined, limit: 200, offset: 0 }, s),
+    [ds, siteId, eventType],
+    !!session
+  );
+  const rankings = useApi((s) => apiClient.getProductRankings({ dataset: ds, limit: 200, offset: 0 }, s), [ds], !!session);
+  const scope = usePageReveal(!!events.data);
 
-  const loadData = useCallback(() => {
-    if (!session) return;
-    const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
-    apiClient
-      .getEvents(
-        {
-          dataset: selectedDataset || undefined,
-          site_id: siteId || undefined,
-          category_id: categoryId || undefined,
-          event_type: eventType || undefined,
-          limit: PAGE_SIZE,
-          offset,
-        },
-        ctrl.signal
-      )
-      .then((res) => {
-        setData(res);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setError({
-          status: err instanceof ApiClientError ? err.status : undefined,
-          message: err instanceof Error ? err.message : "Erreur de chargement des événements commerciaux.",
-        });
-        setLoading(false);
-      });
-    return () => ctrl.abort();
-  }, [session, selectedDataset, siteId, categoryId, eventType, offset]);
+  const items = events.data?.items ?? [];
+  const categories = useMemo(() => Array.from(new Set(items.map((i) => i.category_id))).sort(), [items]);
+  const sites = useMemo(() => Array.from(new Set(items.map((i) => i.site_id))).sort(), [items]);
+  const activeCat = chartCategory && categories.includes(chartCategory) ? chartCategory : categories[0] ?? "";
+  const comparable = items.filter((i) => i.event_type !== "regular");
 
-  useEffect(() => {
-    return loadData();
-  }, [loadData, reloadTick]);
-
-  // Grouped comparison by event_name across sites (clearly distinguishing SIM_SITE_1 vs SIM_SITE_2!)
-  const { groupedData, siteKeys } = useMemo(() => {
-    const sitesSet = new Set<string>();
-    const byEvent = new Map<string, Record<string, string | number>>();
-    for (const r of data?.items ?? []) {
-      if (r.event_type === "regular" || r.comparable_uplift_pct === null) continue;
-      sitesSet.add(r.site_id);
-      const evKey = `${r.event_name || formatEventTypeFr(r.event_type)} (${r.category_id})`;
-      const row = byEvent.get(evKey) ?? { event: evKey };
-      row[r.site_id] = Number((r.comparable_uplift_pct * 100).toFixed(2));
-      byEvent.set(evKey, row);
+  const chartRows = useMemo(() => {
+    const byEvent = new Map<string, Record<string, number | string | null>>();
+    for (const r of comparable) {
+      if (r.category_id !== activeCat) continue;
+      const row = byEvent.get(r.event_name) ?? { event: r.event_name };
+      row[r.site_id] = r.comparable_uplift_pct === null ? null : r.comparable_uplift_pct * 100;
+      byEvent.set(r.event_name, row);
     }
-    return {
-      groupedData: Array.from(byEvent.values()).slice(0, 10),
-      siteKeys: Array.from(sitesSet).sort(),
-    };
-  }, [data]);
+    return Array.from(byEvent.values());
+  }, [comparable, activeCat]);
 
-  const totalCount = data?.pagination.total_count ?? 0;
+  const calendarSimulated = items.some((i) => i.calendar_source_type === "simulated");
+  const truncated = events.data && events.data.items.length < events.data.pagination.total_count;
+  const chips = [
+    ...(siteId ? [{ key: "site", label: siteLabel(siteId), onClear: () => setSiteId("") }] : []),
+    ...(eventType ? [{ key: "type", label: eventTypeLabel(eventType), onClear: () => setEventType("") }] : []),
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--stokora-violet)]">
-            A02 · Jours fériés et événements commerciaux
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--stokora-navy)]">
-            Saisonnalité et événements
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--stokora-text-muted)]">
-            Comment évoluent les ventes en fonction des saisons, des jours fériés et des événements commerciaux ?
-          </p>
-        </div>
+    <div ref={scope} className="space-y-6">
+      <PageHeader
+        eyebrow="Analytique"
+        code="A02"
+        title="Saisonnalité et événements"
+        description="Ventes observées pendant les jours fériés et événements commerciaux, comparées aux jours réguliers de même catégorie et de même site."
+        actions={
+          <div className="flex flex-wrap items-end gap-2">
+            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect
+              label="Type de jour"
+              value={eventType}
+              onChange={setEventType}
+              allLabel="Tous"
+              options={(filters.data?.event_types ?? []).map((t) => ({ value: t, label: eventTypeLabel(t) }))}
+            />
+          </div>
+        }
+      />
+      <ActiveFilters items={chips} onClearAll={() => { setSiteId(""); setEventType(""); }} />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            aria-label="Filtrer par site"
-            value={siteId}
-            onChange={(e) => {
-              setSiteId(e.target.value);
-              setOffset(0);
-            }}
-            className="rounded-xl border border-[var(--stokora-border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-          >
-            <option value="">Tous les sites</option>
-            {(filters?.sites ?? []).map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filtrer par catégorie"
-            value={categoryId}
-            onChange={(e) => {
-              setCategoryId(e.target.value);
-              setOffset(0);
-            }}
-            className="rounded-xl border border-[var(--stokora-border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-          >
-            <option value="">Toutes les catégories</option>
-            {(filters?.categories ?? []).map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filtrer par type d'événement"
-            value={eventType}
-            onChange={(e) => {
-              setEventType(e.target.value);
-              setOffset(0);
-            }}
-            className="rounded-xl border border-[var(--stokora-border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-          >
-            <option value="">Tous les types</option>
-            {(filters?.event_types ?? ["regular", "holiday", "commercial_event", "holiday_and_promo"]).map((et) => (
-              <option key={et} value={et}>{formatEventTypeFr(et)}</option>
-            ))}
-          </select>
-        </div>
+      <div data-reveal className="flex flex-wrap items-center gap-2">
+        <StatusPill tone="info">Association observée</StatusPill>
+        {calendarSimulated && <StatusPill tone="neutral">Calendrier simulé</StatusPill>}
+        <span className="text-[12.5px] text-ink-3">
+          Les écarts décrivent une coïncidence entre un type de jour et le niveau des ventes ; ils ne prouvent pas un effet causal.
+        </span>
       </div>
 
-      {/* Mandatory Non-Causal Caveat Banner */}
-      <div
-        role="note"
-        className="flex items-start gap-3 rounded-xl border border-[#D8CEFA] bg-[#F5F2FF] px-4 py-3 text-xs text-[#3C1E8A]"
-      >
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--stokora-violet)]" aria-hidden="true" />
-        <p>
-          <strong>Association observée uniquement · Calendrier simulé :</strong> les écarts comparatifs sont mesurés
-          site par site par rapport à la moyenne journalière des jours réguliers de la même catégorie. Ils ne prouvent
-          pas un effet causal commercial.
-        </p>
-      </div>
+      <DataContext provenance={events.data} scope={scopeLabel(session?.tenant_id, siteId, eventType ? eventTypeLabel(eventType) : undefined)} />
 
-      <ProvenanceBar provenance={data} />
+      {events.error ? (
+        <ErrorState status={events.error.status} message={events.error.message} onRetry={events.reload} />
+      ) : !events.data ? (
+        <LoadingBlock className="h-[460px]" />
+      ) : items.length === 0 ? (
+        <EmptyState title="Aucun événement pour ces filtres" description="Retirez un filtre pour élargir l'analyse." />
+      ) : (
+        <div aria-busy={events.loading} className={cx("space-y-6", events.loading && "opacity-60")}>
+          {truncated && <Notice tone="warning">Affichage partiel : {formatInt(items.length)} lignes sur {formatInt(events.data.pagination.total_count)}.</Notice>}
 
-      {error ? (
-        <ErrorBanner status={error.status} message={error.message} onRetry={() => setReloadTick((t) => t + 1)} />
-      ) : null}
-
-      {loading && !data ? (
-        <SkeletonPanel heightClass="h-80" />
-      ) : data && data.items.length === 0 ? (
-        <EmptyState title="Aucun événement disponible" description="Aucun résultat pour ces critères." />
-      ) : data ? (
-        <MotionSection triggerKey={`${data.snapshot_id}-${offset}-${siteId}-${categoryId}-${eventType}`} className="space-y-6">
-          {groupedData.length > 0 ? (
-            <section data-animate="item" className="stokora-card p-5">
-              <h2 className="text-sm font-semibold text-[var(--stokora-navy)]">
-                Comparaison par site de l&apos;écart observé vs jours réguliers (%)
-              </h2>
-              <p className="mt-0.5 text-xs text-[var(--stokora-text-muted)]">
-                Chaque barre représente un site distinct (ex. SIM_SITE_1 vs SIM_SITE_2) avec sa propre base régulière.
-              </p>
-              <div className="mt-4 h-72 w-full">
+          <Panel
+            title="Écart de ventes par événement et par site"
+            subtitle="Ventes moyennes journalières pendant l'événement, comparées aux jours réguliers de la même catégorie et du même site."
+            actions={
+              categories.length > 1 ? (
+                <SegmentedControl
+                  ariaLabel="Catégorie du graphique"
+                  size="sm"
+                  value={activeCat}
+                  onChange={setChartCategory}
+                  options={categories.map((c) => ({ value: c, label: categoryLabel(c) }))}
+                />
+              ) : null
+            }
+          >
+            {chartRows.length === 0 ? (
+              <p className="text-sm text-ink-3">Aucun événement comparable pour cette catégorie.</p>
+            ) : (
+              <ChartFrame
+                caption={`Écart de ventes par événement, catégorie ${categoryLabel(activeCat)}, par site`}
+                height={Math.max(260, chartRows.length * 54)}
+                legend={<Legend items={sites.map((s, i) => ({ label: siteLabel(s), color: SITE_COLORS[i % SITE_COLORS.length] }))} />}
+                table={{
+                  columns: ["Événement", ...sites.map(siteLabel)],
+                  rows: chartRows.map((r) => [
+                    eventNameLabel(String(r.event)),
+                    ...sites.map((s) => (r[s] === null || r[s] === undefined ? "Indisponible" : formatSignedRatio(Number(r[s]) / 100))),
+                  ]),
+                }}
+              >
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={groupedData} margin={{ top: 8, right: 16, left: 0, bottom: 32 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E7F2" vertical={false} />
-                    <XAxis
-                      dataKey="event"
-                      tick={{ fontSize: 10, fill: "#525E7A" }}
-                      interval={0}
-                      angle={-18}
-                      textAnchor="end"
+                  <BarChart data={chartRows} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }} barGap={3}>
+                    <CartesianGrid {...gridProps} horizontal={false} vertical />
+                    <XAxis type="number" {...axisProps} tickFormatter={(v: number) => `${v > 0 ? "+" : ""}${v.toLocaleString("fr-FR")} %`} />
+                    <YAxis type="category" dataKey="event" {...axisProps} width={150} tickFormatter={(e: string) => eventNameLabel(e)} />
+                    <ReferenceLine x={0} stroke={CHART.axis} />
+                    <Tooltip
+                      cursor={{ fill: "rgba(75,59,208,0.05)" }}
+                      content={tooltipContent(
+                        (p) =>
+                          p.map((e) => ({
+                            label: siteLabel(String(e.dataKey)),
+                            value: e.value == null ? "Indisponible" : formatSignedRatio(Number(e.value) / 100),
+                            color: e.color,
+                          })),
+                        (l) => eventNameLabel(String(l))
+                      )}
                     />
-                    <YAxis unit="%" tick={{ fontSize: 11, fill: "#525E7A" }} />
-                    <Tooltip formatter={(v) => [`${Number(v) > 0 ? "+" : ""}${v} %`, "Écart observé"]} />
-                    <Legend />
-                    {siteKeys.map((sk, idx) => (
-                      <Bar
-                        key={sk}
-                        dataKey={sk}
-                        name={sk}
-                        fill={SITE_COLORS[idx % SITE_COLORS.length]}
-                        radius={[6, 6, 0, 0]}
-                        isAnimationActive={false}
-                      />
+                    {sites.map((s, i) => (
+                      <Bar key={s} dataKey={s} fill={SITE_COLORS[i % SITE_COLORS.length]} radius={[0, 4, 4, 0]} isAnimationActive={false} maxBarSize={16} />
                     ))}
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
-            </section>
-          ) : null}
+              </ChartFrame>
+            )}
+          </Panel>
 
-          <section data-animate="item" className="stokora-card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--stokora-border)] px-5 py-3.5 text-xs">
-              <span className="font-semibold text-[var(--stokora-navy)]">
-                {formatInt(totalCount)} agrégats (site × catégorie × événement)
-              </span>
-              <span className="text-[var(--stokora-text-muted)]">
-                Mention : Association observée · Calendrier simulé
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[920px] text-left text-xs">
-                <thead className="bg-[var(--stokora-surface)] text-[11px] uppercase tracking-wider text-[var(--stokora-text-muted)]">
+          <Panel title="Toutes les associations" subtitle={`${formatInt(items.length)} combinaisons site × catégorie × type de jour.`} bodyClassName="p-0">
+            <div className="scroll-area max-h-[560px] overflow-auto">
+              <table className="data-table">
+                <caption className="sr-only">Ventes par événement, catégorie et site</caption>
+                <thead>
                   <tr>
-                    <th className="px-4 py-3">Événement</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Site</th>
-                    <th className="px-4 py-3">Catégorie</th>
-                    <th className="px-4 py-3 text-right">Jours</th>
-                    <th className="px-4 py-3 text-right">Moy. événement</th>
-                    <th className="px-4 py-3 text-right">Base régulière</th>
-                    <th className="px-4 py-3 text-right">Écart observé</th>
-                    <th className="px-4 py-3 text-right">CA brut</th>
-                    <th className="px-4 py-3">Qualification</th>
+                    <th scope="col">Événement</th>
+                    <th scope="col">Catégorie</th>
+                    <th scope="col">Site</th>
+                    <th scope="col" className="text-right">Jours</th>
+                    <th scope="col" className="text-right">Moy. journalière</th>
+                    <th scope="col" className="text-right">Réf. jours réguliers</th>
+                    <th scope="col" className="text-right">Écart observé</th>
+                    <th scope="col" className="text-right">Chiffre d&apos;affaires</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--stokora-border)]">
-                  {data.items.map((r) => (
-                    <tr
-                      key={`${r.site_id}-${r.category_id}-${r.event_type}-${r.event_name}`}
-                      className="hover:bg-[var(--stokora-surface)]/60"
-                    >
-                      <td className="px-4 py-3 font-medium text-[var(--stokora-navy)]">
-                        {r.event_name || "Base régulière"}
-                      </td>
-                      <td className="px-4 py-3 text-[var(--stokora-text-muted)]">
-                        {formatEventTypeFr(r.event_type)}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-[var(--stokora-text)]">{r.site_id}</td>
-                      <td className="px-4 py-3 text-[var(--stokora-text-muted)]">{r.category_id}</td>
-                      <td className="tabular-nums px-4 py-3 text-right">{r.event_days}</td>
-                      <td className="tabular-nums px-4 py-3 text-right">{formatDecimal(r.avg_daily_units)} u/j</td>
-                      <td className="tabular-nums px-4 py-3 text-right text-[var(--stokora-text-muted)]">
-                        {r.regular_avg_daily_units !== null ? `${formatDecimal(r.regular_avg_daily_units)} u/j` : "Indisponible"}
-                      </td>
-                      <td className="tabular-nums px-4 py-3 text-right font-semibold text-[var(--stokora-violet)]">
-                        {formatSignedUpliftRatio(r.comparable_uplift_pct)}
-                      </td>
-                      <td className="tabular-nums px-4 py-3 text-right">
-                        {formatCurrency(r.raw_revenue_total, r.currency)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex rounded-full bg-[#F5F2FF] px-2.5 py-0.5 text-[11px] font-medium text-[#3C1E8A]">
-                          {r.association_label}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                <tbody>
+                  {items
+                    .slice()
+                    .sort(sortEvents)
+                    .map((r) => (
+                      <tr key={`${r.site_id}-${r.category_id}-${r.event_type}-${r.event_name}`}>
+                        <td>
+                          <span className="font-semibold text-ink">{eventNameLabel(r.event_name)}</span>
+                          <span className="block text-[11.5px] text-ink-3">{eventTypeLabel(r.event_type)}</span>
+                        </td>
+                        <td>{categoryLabel(r.category_id)}</td>
+                        <td className="whitespace-nowrap">{siteLabel(r.site_id)}</td>
+                        <td className="num text-right">{formatInt(r.event_days)}</td>
+                        <td className="num text-right">{formatDecimal(r.avg_daily_units, 2)}</td>
+                        <td className="num text-right">{r.regular_avg_daily_units === null ? "—" : formatDecimal(r.regular_avg_daily_units, 2)}</td>
+                        <td className="num text-right font-semibold">
+                          {r.event_type === "regular" ? (
+                            <span className="font-normal text-ink-3">Référence</span>
+                          ) : r.comparable_uplift_pct === null ? (
+                            "Indisponible"
+                          ) : (
+                            <span className={r.comparable_uplift_pct >= 0 ? "text-indigo-strong" : "text-ink-2"}>{formatSignedRatio(r.comparable_uplift_pct)}</span>
+                          )}
+                        </td>
+                        <td className="num whitespace-nowrap text-right">{formatCurrency(r.raw_revenue_total, r.currency)}</td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>
+          </Panel>
+        </div>
+      )}
 
-            <div className="flex items-center justify-between border-t border-[var(--stokora-border)] px-5 py-3">
-              <button
-                type="button"
-                disabled={offset === 0}
-                onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--stokora-border)] bg-white px-3 py-1.5 text-xs font-medium disabled:opacity-40"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" /> Précédent
-              </button>
-              <span className="text-xs text-[var(--stokora-text-muted)]">
-                {offset + 1}–{Math.min(offset + PAGE_SIZE, totalCount)} sur {formatInt(totalCount)}
-              </span>
-              <button
-                type="button"
-                disabled={offset + PAGE_SIZE >= totalCount}
-                onClick={() => setOffset((o) => o + PAGE_SIZE)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--stokora-border)] bg-white px-3 py-1.5 text-xs font-medium disabled:opacity-40"
-              >
-                Suivant <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </section>
-        </MotionSection>
-      ) : null}
+      <Panel
+        title="Produits leaders par saison"
+        subtitle="Classement de l'espace par moyenne journalière de ventes, calculé séparément pour chaque saison (tous sites)."
+      >
+        {rankings.error ? (
+          <ErrorState status={rankings.error.status} message={rankings.error.message} onRetry={rankings.reload} />
+        ) : !rankings.data ? (
+          <LoadingBlock className="h-[240px] border-0 shadow-none" />
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {SEASON_ORDER.map((season) => {
+              const list = rankings.data!.items.filter((r) => r.season_label === season).sort((a, b) => a.seasonal_rank - b.seasonal_rank).slice(0, 5);
+              return (
+                <div key={season} className="rounded-[14px] border border-line p-4">
+                  <p className="text-[13px] font-bold text-midnight">{seasonLabel(season)}</p>
+                  <ol className="mt-3 space-y-2">
+                    {list.map((r) => (
+                      <li key={r.product_id} className="flex items-center gap-2.5 text-[13px]">
+                        <span className="num w-5 text-xs font-bold text-ink-4">{r.seasonal_rank}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold text-ink">{r.product_id}</span>
+                          <span className="block truncate text-[11px] text-ink-3">{categoryLabel(r.category_id)}</span>
+                        </span>
+                        <span className="num text-right text-xs text-ink-2" title="Moyenne journalière et indice saisonnier">
+                          {formatDecimal(r.avg_daily_units, 1)} u/j
+                          {r.seasonal_demand_index !== null && <span className="block font-semibold text-indigo-strong">{formatDecimal(r.seasonal_demand_index, 2)}×</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
     </div>
+  );
+}
+
+const TYPE_ORDER: Record<string, number> = { commercial_event: 0, holiday: 1, regular: 2 };
+function sortEvents(a: EventSalesRow, b: EventSalesRow) {
+  return (
+    (TYPE_ORDER[a.event_type] ?? 9) - (TYPE_ORDER[b.event_type] ?? 9) ||
+    a.event_name.localeCompare(b.event_name) ||
+    a.category_id.localeCompare(b.category_id) ||
+    a.site_id.localeCompare(b.site_id)
   );
 }

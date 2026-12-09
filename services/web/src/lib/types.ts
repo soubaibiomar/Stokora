@@ -551,3 +551,65 @@ export interface DecisionAuditResponse {
   count: number;
   items: DecisionAuditItem[];
 }
+
+/* ---------------- UI-REDESIGN: narrow aggregate endpoints (full authorized filtered population) ---------------- */
+
+export interface SalesAggregateRow {
+  year?: number;
+  season_label?: string;
+  category_id?: string;
+  site_id?: string;
+  product_id?: string;
+  units_sold_total: number;
+  revenue_total: string;
+  observed_sku_days: number;
+  avg_daily_units: number | null;
+}
+
+export interface SalesSummaryResponse extends ProvenanceEnvelope {
+  currency: string;
+  calendar_source_type: string;
+  source_row_count: number;
+  totals: {
+    units_sold_total: number;
+    revenue_total: string;
+    observed_sku_days: number;
+    avg_daily_units: number | null;
+  };
+  by_period: SalesAggregateRow[];
+  by_year: SalesAggregateRow[];
+  by_category: SalesAggregateRow[];
+  by_site: SalesAggregateRow[];
+  top_products_by_revenue: SalesAggregateRow[];
+}
+
+export interface InventoryTrendItem {
+  period_month: string;
+  total_sku_days: number;
+  observed_sku_days: number;
+  stockout_days: number;
+  overstock_days: number;
+  stockout_rate: number | null;
+  overstock_rate: number | null;
+  availability_rate: number | null;
+  units_sold_total: number;
+  total_immobilized_value_overstock: string;
+  total_avg_inventory_value_at_cost: string;
+}
+
+export interface InventoryTrendResponse extends ProvenanceEnvelope {
+  currency: string;
+  items: InventoryTrendItem[];
+}
+
+export type InventorySortKey =
+  | "period_month"
+  | "product_id"
+  | "site_id"
+  | "stockout_rate"
+  | "overstock_rate"
+  | "availability_rate"
+  | "inventory_turnover"
+  | "avg_inventory_value_at_cost"
+  | "units_sold_total"
+  | "completeness_rate";

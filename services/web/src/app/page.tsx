@@ -1,472 +1,459 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarRange, AlertTriangle } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { apiClient, ApiClientError } from "@/lib/api-client";
-import {
-  formatCurrency,
-  formatEventTypeFr,
-  formatInt,
-  formatRatePct,
-  formatSignedUpliftRatio,
-} from "@/lib/format";
-import type {
-  DashboardOverviewResponse,
-  FilterMetadataResponse,
-  ForecastMetadataResponse,
-} from "@/lib/types";
+import { ArrowUpRight, CalendarDays, ClipboardCheck, PackageX, TrendingUp, Warehouse } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useSession } from "@/components/SessionContext";
-import { KpiCard } from "@/components/KpiCard";
-import { MotionSection } from "@/components/MotionSection";
+import { useWorkspace } from "@/components/WorkspaceContext";
+import { DataContext, scopeLabel } from "@/components/ui/DataContext";
+import { CHART, ChartFrame, Legend, axisProps, gridProps, tooltipContent } from "@/components/ui/charts";
 import {
-  EmptyState,
-  ErrorBanner,
-  ProvenanceBar,
-  SkeletonGrid,
-  SkeletonPanel,
-} from "@/components/StatusStates";
+  ActiveFilters,
+  ErrorState,
+  FilterSelect,
+  LoadingBlock,
+  Metric,
+  Notice,
+  PageHeader,
+  Panel,
+  RatioBar,
+  StatusPill,
+  cx,
+} from "@/components/ui/primitives";
+import { apiClient } from "@/lib/api-client";
+import {
+  formatBusinessDate,
+  formatCurrency,
+  formatInt,
+  formatMonth,
+  formatRatePct,
+  formatSignedRatio,
+} from "@/lib/format";
+import { useApi, usePageReveal } from "@/lib/hooks";
+import { authorizedSites, categoryLabel, eventNameLabel, eventTypeLabel, seasonLabel, siteLabel } from "@/lib/labels";
+import type { StockRiskRow } from "@/lib/types";
 
-export default function DashboardOverviewPage() {
+export default function DashboardPage() {
   const { session, selectedDataset } = useSession();
+  const { businessDate } = useWorkspace();
   const [siteId, setSiteId] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [filters, setFilters] = useState<FilterMetadataResponse | null>(null);
-  const [data, setData] = useState<DashboardOverviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
-  const [reloadTick, setReloadTick] = useState(0);
-  const [fcMeta, setFcMeta] = useState<ForecastMetadataResponse | null>(null);
-  const [pendingDecisionsCount, setPendingDecisionsCount] = useState<number | null>(null);
+  const ds = selectedDataset || undefined;
+  const params = { dataset: ds, site_id: siteId || undefined, category_id: categoryId || undefined };
 
-  useEffect(() => {
-    if (!session) return;
-    const ctrl = new AbortController();
-    apiClient.getForecastMetadata(selectedDataset || undefined, ctrl.signal).then(setFcMeta).catch(() => {});
-    apiClient.listDecisions({ status: "pending_human_approval", limit: 1 }, ctrl.signal).then((r) => setPendingDecisionsCount(r.total_count)).catch(() => {});
-    return () => ctrl.abort();
-  }, [session, selectedDataset]);
+  const filters = useApi((s) => apiClient.getFilters(ds, s), [ds], !!session);
+  const overview = useApi((s) => apiClient.getDashboardOverview(params, s), [ds, siteId, categoryId], !!session);
+  const trend = useApi((s) => apiClient.getInventoryTrend(params, s), [ds, siteId, categoryId], !!session);
+  const sales = useApi((s) => apiClient.getSalesSummary(params, s), [ds, siteId, categoryId], !!session);
+  const pending = useApi(
+    (s) => apiClient.listDecisions({ status: "pending_human_approval", limit: 1 }, s),
+    [],
+    !!session
+  );
+  const scope = usePageReveal(!!overview.data);
 
-  useEffect(() => {
-    if (!session || !data) return;
-    const ctrl = new AbortController();
-    apiClient
-      .getFilters(selectedDataset || undefined, ctrl.signal)
-      .then((res) => setFilters(res))
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [session, selectedDataset, data?.snapshot_id]);
+  const o = overview.data;
+  const trendRows = useMemo(
+    () =>
+      (trend.data?.items ?? []).map((r) => ({
+        month: r.period_month,
+        stockout: r.stockout_rate === null ? null : r.stockout_rate * 100,
+        overstock: r.overstock_rate === null ? null : r.overstock_rate * 100,
+      })),
+    [trend.data]
+  );
 
-  const loadOverview = useCallback(() => {
-    if (!session) return;
-    const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
-    apiClient
-      .getDashboardOverview(
-        {
-          dataset: selectedDataset || undefined,
-          site_id: siteId || undefined,
-          category_id: categoryId || undefined,
-        },
-        ctrl.signal
-      )
-      .then((res) => {
-        setData(res);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setError({
-          status: err instanceof ApiClientError ? err.status : undefined,
-          message: err instanceof Error ? err.message : "Erreur de chargement.",
-        });
-        setLoading(false);
-      });
-    return () => ctrl.abort();
-  }, [session, selectedDataset, siteId, categoryId]);
+  const siteOptions = authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }));
+  const catOptions = (filters.data?.categories ?? []).map((c) => ({ value: c, label: categoryLabel(c) }));
+  const chips = [
+    ...(siteId ? [{ key: "site", label: siteLabel(siteId), onClear: () => setSiteId("") }] : []),
+    ...(categoryId ? [{ key: "cat", label: categoryLabel(categoryId), onClear: () => setCategoryId("") }] : []),
+  ];
 
-  useEffect(() => {
-    return loadOverview();
-  }, [loadOverview, reloadTick]);
-
-  const stockoutChart = (data?.top_stockout_products ?? []).slice(0, 6).map((r) => ({
-    label: `${r.product_id} (${r.site_id})`,
-    taux: Number((r.stockout_rate * 100).toFixed(2)),
-    jours: r.stockout_days,
-  }));
-
-  const eventChart = (data?.event_associations ?? [])
+  // Full event population for the active filters (the overview payload only carries a 10-row extract).
+  const eventsAll = useApi(
+    (s) => apiClient.getEvents({ dataset: ds, site_id: siteId || undefined, category_id: categoryId || undefined, limit: 200, offset: 0 }, s),
+    [ds, siteId, categoryId],
+    !!session
+  );
+  const events = (eventsAll.data?.items ?? [])
     .filter((e) => e.event_type !== "regular" && e.comparable_uplift_pct !== null)
-    .slice(0, 8)
-    .map((e) => ({
-      label: `${e.event_name || formatEventTypeFr(e.event_type)} · ${e.site_id}`,
-      uplift: Number(((e.comparable_uplift_pct ?? 0) * 100).toFixed(2)),
-    }));
+    .sort((a, b) => (b.comparable_uplift_pct ?? 0) - (a.comparable_uplift_pct ?? 0));
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--stokora-violet)]">
-            Pilotage analytique
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--stokora-navy)]">
-            Vue d&apos;ensemble
-          </h1>
-          <p className="mt-1 text-sm text-[var(--stokora-text-muted)]">
-            Synthèse intégrée : stocks (A01), événements (A02), prévisions (P01/P02) et validations (D01).
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex flex-col text-xs text-[var(--stokora-text-muted)]">
-            <span className="mb-1 font-medium">Site</span>
-            <select
-              aria-label="Filtrer par site"
-              value={siteId}
-              onChange={(e) => setSiteId(e.target.value)}
-              className="rounded-xl border border-[var(--stokora-border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-            >
-              <option value="">Tous les sites autorisés</option>
-              {(filters?.sites ?? []).map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col text-xs text-[var(--stokora-text-muted)]">
-            <span className="mb-1 font-medium">Catégorie</span>
-            <select
-              aria-label="Filtrer par catégorie"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="rounded-xl border border-[var(--stokora-border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--stokora-text)]"
-            >
-              <option value="">Toutes les catégories</option>
-              {(filters?.categories ?? []).map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-
-      <ProvenanceBar provenance={data} />
-
-      {error ? (
-        <ErrorBanner
-          status={error.status}
-          message={error.message}
-          onRetry={() => setReloadTick((t) => t + 1)}
-        />
-      ) : null}
-
-      {loading && !data ? (
-        <>
-          <SkeletonGrid count={4} />
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <SkeletonPanel />
-            <SkeletonPanel />
+    <div ref={scope} className="space-y-6">
+      <PageHeader
+        eyebrow="Pilotage"
+        title="Vue d'ensemble"
+        description="Disponibilité, immobilisation, ventes et décisions en attente, sur le périmètre de votre espace."
+        actions={
+          <div className="flex flex-wrap items-end gap-2">
+            <FilterSelect label="Site" value={siteId} onChange={setSiteId} options={siteOptions} allLabel="Tous les sites" />
+            <FilterSelect label="Catégorie" value={categoryId} onChange={setCategoryId} options={catOptions} allLabel="Toutes les catégories" />
           </div>
-        </>
-      ) : data ? (
-        <MotionSection triggerKey={`${data.snapshot_id}-${siteId}-${categoryId}`} className="space-y-6">
-          {/* Primary KPI Row */}
-          <section aria-label="Indicateurs principaux">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard
-                label="Taux de rupture agrégé"
-                value={formatRatePct(data.aggregate_stockout_rate)}
-                sublabel="Ratio agrégé sur les jours-SKU observés"
-                tone="danger"
-                prominence="primary"
-              />
-              <KpiCard
-                label="Taux de surstock agrégé"
-                value={formatRatePct(data.aggregate_overstock_rate)}
-                sublabel="Part des jours au-dessus du seuil de surstock"
-                tone="warning"
-                prominence="primary"
-              />
-              <KpiCard
-                label="Disponibilité"
-                value={formatRatePct(data.aggregate_availability_rate)}
-                sublabel="Complément du taux de rupture"
-                tone="success"
-                prominence="primary"
-              />
-              <KpiCard
-                label="Stock immobilisé (surstock)"
-                value={formatCurrency(data.total_immobilized_value_overstock, data.currency)}
-                sublabel="Valorisé strictement au coût d'acquisition"
-                tone="brand"
-                prominence="primary"
-              />
-            </div>
-          </section>
+        }
+      />
+      <ActiveFilters
+        items={chips}
+        onClearAll={() => {
+          setSiteId("");
+          setCategoryId("");
+        }}
+      />
 
-          {/* Secondary KPI Row */}
-          <section aria-label="Indicateurs de volume et complétude">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <KpiCard
-                label="Quantités vendues"
-                value={`${formatInt(data.total_units_sold)} unités`}
-                sublabel={`${formatInt(data.observed_sku_days)} jours-SKU observés`}
-                prominence="secondary"
-              />
-              <KpiCard
-                label="Valeur moyenne du stock (coût)"
-                value={formatCurrency(data.total_avg_inventory_value_at_cost, data.currency)}
-                sublabel="Hors prix de vente"
-                prominence="secondary"
-              />
-              <KpiCard
-                label="Complétude des observations"
-                value={formatRatePct(data.completeness_rate)}
-                sublabel={`${formatInt(data.observed_sku_days)} / ${formatInt(data.total_sku_days)} jours-SKU`}
-                prominence="secondary"
-              />
-            </div>
-          </section>
+      <DataContext
+        provenance={o}
+        scope={scopeLabel(session?.tenant_id, siteId, categoryId ? categoryLabel(categoryId) : undefined)}
+        businessDate={businessDate ? formatBusinessDate(businessDate) : undefined}
+      />
 
-          {/* Two Analytical Previews */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* A01 Preview */}
-            <section data-animate="item" className="stokora-card p-5">
-              <div className="flex items-start justify-between gap-3">
+      {overview.error ? (
+        <ErrorState status={overview.error.status} message={overview.error.message} onRetry={overview.reload} />
+      ) : !o ? (
+        <LoadingBlock className="h-[420px]" label="Chargement de la vue d'ensemble" />
+      ) : (
+        <div aria-busy={overview.loading} className={cx("space-y-6 transition-opacity", overview.loading && "opacity-60")}>
+          {/* Row 1 — availability hero + immobilised value */}
+          <div className="grid gap-5 xl:grid-cols-12">
+            <Panel className="xl:col-span-7" bodyClassName="p-6 sm:p-7">
+              <div className="grid gap-7 sm:grid-cols-[1.25fr_1fr]">
                 <div>
-                  <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--stokora-navy)]">
-                    <AlertTriangle className="h-4 w-4 text-[var(--stokora-danger)]" aria-hidden="true" />
-                    Produits les plus exposés aux ruptures (A01)
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[var(--stokora-text-muted)]">
-                    Classement par taux de rupture observé (top 6)
-                  </p>
+                  <Metric
+                    size="xl"
+                    label="Disponibilité agrégée"
+                    value={formatRatePct(o.aggregate_availability_rate, 1)}
+                    caption={`Jours-SKU sans rupture sur ${formatInt(o.observed_sku_days)} jours-SKU observés.`}
+                    tone="healthy"
+                  />
+                  <div className="mt-5">
+                    <RatioBar value={o.aggregate_availability_rate ?? 0} max={1} tone="healthy" label="Disponibilité agrégée" height={8} />
+                  </div>
                 </div>
-                <Link
-                  href="/ruptures-surstocks"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--stokora-blue)] hover:underline"
-                >
-                  Détails A01 <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                <div className="grid grid-cols-2 gap-x-5 gap-y-6 border-line sm:grid-cols-1 sm:border-l sm:pl-7">
+                  <Metric size="md" label="Taux de rupture" value={formatRatePct(o.aggregate_stockout_rate)} tone="critical" caption="Jours en rupture / jours observés" />
+                  <Metric size="md" label="Taux de surstock" value={formatRatePct(o.aggregate_overstock_rate)} tone="warning" caption="Jours en surstock / jours observés" />
+                  <Metric
+                    size="sm"
+                    label="Complétude des données"
+                    value={formatRatePct(o.completeness_rate, 1)}
+                    caption={`${formatInt(o.total_sku_days - o.observed_sku_days)} jours-SKU manquants`}
+                    className="col-span-2 sm:col-span-1"
+                  />
+                </div>
               </div>
+            </Panel>
 
-              {stockoutChart.length === 0 ? (
-                <div className="mt-4">
-                  <EmptyState title="Aucune rupture classée" description="Aucun produit ne correspond aux filtres sélectionnés." />
-                </div>
-              ) : (
-                <div className="mt-4 h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={stockoutChart} layout="vertical" margin={{ top: 4, right: 20, left: 10, bottom: 4 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E7F2" horizontal={false} />
-                      <XAxis type="number" unit="%" tick={{ fontSize: 11, fill: "#525E7A" }} />
-                      <YAxis type="category" dataKey="label" width={130} tick={{ fontSize: 11, fill: "#121A36" }} />
-                      <Tooltip formatter={(v) => [`${v} %`, "Taux de rupture"]} />
-                      <Bar dataKey="taux" fill="#D93848" radius={[0, 6, 6, 0]} isAnimationActive={false} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </section>
-
-            {/* A02 Preview */}
-            <section data-animate="item" className="stokora-card p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--stokora-navy)]">
-                    <CalendarRange className="h-4 w-4 text-[var(--stokora-violet)]" aria-hidden="true" />
-                    Associations événementielles observées (A02)
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[var(--stokora-text-muted)]">
-                    Écart vs jours réguliers · <strong>{data.association_label}</strong> · calendrier{" "}
-                    {data.calendar_source_type === "simulated" ? "simulé" : data.calendar_source_type}
-                  </p>
-                </div>
-                <Link
-                  href="/saisonnalite-evenements"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--stokora-blue)] hover:underline"
-                >
-                  Détails A02 <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-
-              {eventChart.length === 0 ? (
-                <div className="mt-4">
-                  <EmptyState title="Aucun événement observé" description="Aucune association événementielle disponible pour ce périmètre." />
-                </div>
-              ) : (
-                <div className="mt-4 h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={eventChart} margin={{ top: 8, right: 16, left: 0, bottom: 28 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E7F2" vertical={false} />
-                      <XAxis
-                        dataKey="label"
-                        tick={{ fontSize: 10, fill: "#525E7A" }}
-                        interval={0}
-                        angle={-20}
-                        textAnchor="end"
-                      />
-                      <YAxis unit="%" tick={{ fontSize: 11, fill: "#525E7A" }} />
-                      <Tooltip formatter={(v) => [`${Number(v) > 0 ? "+" : ""}${v} %`, "Écart observé"]} />
-                      <Bar dataKey="uplift" fill="#6B39D3" radius={[6, 6, 0, 0]} isAnimationActive={false} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* Attention Table: Top Overstock */}
-          <section data-animate="item" className="stokora-card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--stokora-border)] px-5 py-4">
+            <Panel tone="dark" className="xl:col-span-5" bodyClassName="flex h-full flex-col justify-between gap-6 p-6 sm:p-7">
               <div>
-                <h2 className="text-base font-semibold text-[var(--stokora-navy)]">
-                  Principaux surstocks immobilisés
-                </h2>
-                <p className="text-xs text-[var(--stokora-text-muted)]">
-                  Classement par taux de surstock et valeur immobilisée au coût d&apos;acquisition
+                <p className="flex items-center gap-2 text-[12.5px] font-semibold text-white/60">
+                  <Warehouse className="h-4 w-4 text-sky" aria-hidden /> Valeur immobilisée en surstock
                 </p>
+                <p className="num mt-3 text-[40px] font-extrabold leading-none tracking-[-0.03em] text-white sm:text-[46px]">
+                  {formatCurrency(o.total_immobilized_value_overstock, o.currency)}
+                </p>
+                <p className="mt-2 text-[12.5px] text-white/55">Valeur au coût des unités au-delà du seuil de surstock.</p>
               </div>
-              <div className="flex gap-3 text-xs font-semibold">
-                <Link href="/stocks" className="text-[var(--stokora-blue)] hover:underline">
-                  Gestion des stocks →
-                </Link>
-                <Link href="/ventes" className="text-[var(--stokora-violet)] hover:underline">
-                  Analyse des ventes →
-                </Link>
+              <div className="grid grid-cols-2 gap-4 border-t border-white/10 pt-5">
+                <div>
+                  <p className="text-[12px] font-semibold text-white/55">Stock moyen au coût</p>
+                  <p className="num mt-1.5 text-lg font-bold text-white">{formatCurrency(o.total_avg_inventory_value_at_cost, o.currency)}</p>
+                </div>
+                <div>
+                  <p className="text-[12px] font-semibold text-white/55">Unités vendues</p>
+                  <p className="num mt-1.5 text-lg font-bold text-white">{formatInt(o.total_units_sold)}</p>
+                </div>
               </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-xs">
-                <thead className="bg-[var(--stokora-surface)] text-[11px] uppercase tracking-wider text-[var(--stokora-text-muted)]">
-                  <tr>
-                    <th className="px-5 py-3">Rang</th>
-                    <th className="px-4 py-3">Produit</th>
-                    <th className="px-4 py-3">Site</th>
-                    <th className="px-4 py-3">Catégorie</th>
-                    <th className="px-4 py-3 text-right">Taux surstock</th>
-                    <th className="px-4 py-3 text-right">Valeur immobilisée (coût)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--stokora-border)]">
-                  {data.top_overstock_products.slice(0, 6).map((row) => (
-                    <tr key={`${row.site_id}-${row.product_id}`} className="hover:bg-[var(--stokora-surface)]/60">
-                      <td className="px-5 py-3 font-semibold text-[var(--stokora-navy)]">#{row.overstock_rank}</td>
-                      <td className="px-4 py-3 font-medium text-[var(--stokora-text)]">{row.product_id}</td>
-                      <td className="px-4 py-3 text-[var(--stokora-text-muted)]">{row.site_id}</td>
-                      <td className="px-4 py-3 text-[var(--stokora-text-muted)]">{row.category_id}</td>
-                      <td className="tabular-nums px-4 py-3 text-right font-semibold text-[#B87009]">
-                        {formatRatePct(row.overstock_rate)}
-                      </td>
-                      <td className="tabular-nums px-4 py-3 text-right font-medium text-[var(--stokora-text)]">
-                        {formatCurrency(row.immobilized_value_overstock, row.currency)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+            </Panel>
+          </div>
 
-          {/* Compact Event Association Summary */}
-          {data.event_associations.length > 0 ? (
-            <section data-animate="item" className="stokora-card p-5">
-              <h2 className="text-sm font-semibold text-[var(--stokora-navy)]">
-                Synthèse rapide des événements ({data.association_label})
-              </h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {data.event_associations
-                  .filter((e) => e.event_type !== "regular")
-                  .slice(0, 4)
-                  .map((ev) => (
-                    <div
-                      key={`${ev.site_id}-${ev.category_id}-${ev.event_type}-${ev.event_name}`}
-                      className="rounded-xl border border-[var(--stokora-border)] bg-[var(--stokora-surface)] p-3.5"
-                    >
-                      <p className="text-xs font-semibold text-[var(--stokora-navy)]">
-                        {ev.event_name || formatEventTypeFr(ev.event_type)}
-                      </p>
-                      <p className="text-[11px] text-[var(--stokora-text-muted)]">
-                        {ev.site_id} · {ev.category_id}
-                      </p>
-                      <p className="tabular-nums mt-2 text-lg font-semibold text-[var(--stokora-violet)]">
-                        {formatSignedUpliftRatio(ev.comparable_uplift_pct)}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[var(--stokora-text-muted)]">
-                        {ev.association_label} · {ev.event_days} j
-                      </p>
-                    </div>
-                  ))}
-              </div>
-            </section>
-          ) : null}
+          {/* Row 2 — monthly trend + work queue */}
+          <div className="grid gap-5 xl:grid-cols-12">
+            <Panel
+              className="xl:col-span-8"
+              title="Évolution mensuelle des ruptures et surstocks"
+              subtitle="Taux calculés sur la population complète filtrée (somme des jours / somme des jours observés)."
+            >
+              {trend.error ? (
+                <ErrorState status={trend.error.status} message={trend.error.message} onRetry={trend.reload} />
+              ) : !trend.data ? (
+                <LoadingBlock className="h-[280px]" />
+              ) : (
+                <ChartFrame
+                  caption="Taux mensuels de rupture et de surstock"
+                  legend={
+                    <Legend
+                      items={[
+                        { label: "Taux de rupture", color: CHART.stockout },
+                        { label: "Taux de surstock", color: CHART.overstock },
+                      ]}
+                    />
+                  }
+                  table={{
+                    columns: ["Mois", "Rupture", "Surstock"],
+                    rows: (trend.data.items ?? []).map((r) => [formatMonth(r.period_month), formatRatePct(r.stockout_rate), formatRatePct(r.overstock_rate)]),
+                  }}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={trendRows} margin={{ top: 6, right: 8, left: -14, bottom: 0 }}>
+                      <CartesianGrid {...gridProps} />
+                      <XAxis dataKey="month" {...axisProps} tickFormatter={(m: string) => formatMonth(m, "short")} minTickGap={24} />
+                      <YAxis {...axisProps} tickFormatter={(v: number) => `${v.toLocaleString("fr-FR")} %`} width={56} />
+                      <Tooltip
+                        cursor={{ stroke: CHART.muted, strokeDasharray: "3 3" }}
+                        content={tooltipContent(
+                          (p) =>
+                            p.map((e) => ({
+                              label: e.dataKey === "stockout" ? "Rupture" : "Surstock",
+                              value: e.value == null ? "Indisponible" : `${Number(e.value).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`,
+                              color: e.color,
+                            })),
+                          (l) => formatMonth(String(l))
+                        )}
+                      />
+                      <Line type="linear" dataKey="stockout" stroke={CHART.stockout} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls={false} />
+                      <Line type="linear" dataKey="overstock" stroke={CHART.overstock} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </ChartFrame>
+              )}
+            </Panel>
 
-          {/* Integrated Predictive & Decision Summary (P01, P02, D01) */}
-          <section data-animate="item" className="stokora-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[var(--stokora-navy)]">
-                Intelligence prédictive &amp; décisions (P01 · P02 · D01)
-              </h2>
-              <span className="text-[11px] text-[var(--stokora-text-muted)]">
-                Origine simulée : {fcMeta?.latest_complete_origins?.[0] || "—"} · Snapshot : {fcMeta?.snapshot_id?.slice(0, 12) || "—"}
-              </span>
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Link
-                href="/previsions"
-                className="rounded-xl border border-[var(--stokora-border)] bg-[var(--stokora-surface)] p-4 transition-colors hover:bg-[var(--stokora-surface-subtle)]"
-              >
-                <p className="text-xs font-semibold text-[var(--stokora-violet)]">P01 · Prévisions 7 jours</p>
-                <p className="mt-1 text-lg font-semibold text-[var(--stokora-navy)]">
-                  {fcMeta?.mart_counts?.demand_forecasts_7d?.toLocaleString("fr-FR") ?? "—"} horizons
-                </p>
-                <p className="mt-0.5 text-[11px] text-[var(--stokora-text-muted)]">
-                  Modèle mllib_gbt_regressor · Consulter les courbes →
-                </p>
-              </Link>
-              <Link
-                href="/previsions-saisonnieres"
-                className="rounded-xl border border-[var(--stokora-border)] bg-[var(--stokora-surface)] p-4 transition-colors hover:bg-[var(--stokora-surface-subtle)]"
-              >
-                <p className="text-xs font-semibold text-[var(--stokora-violet)]">P02 · Prévisions saisonnières</p>
-                <p className="mt-1 text-lg font-semibold text-[var(--stokora-navy)]">
-                  {fcMeta?.mart_counts?.seasonal_demand_predictions?.toLocaleString("fr-FR") ?? "—"} séries
-                </p>
-                <p className="mt-0.5 text-[11px] text-[var(--stokora-text-muted)]">
-                  Double modèle RF + Logistique (seuil +20 % exp.) →
-                </p>
-              </Link>
+            <div className="flex flex-col gap-5 xl:col-span-4">
               <Link
                 href="/decisions"
-                className="rounded-xl border border-[var(--stokora-border)] bg-[var(--stokora-surface)] p-4 transition-colors hover:bg-[var(--stokora-surface-subtle)]"
+                data-reveal
+                className="group panel flex items-start justify-between gap-4 p-5 transition-colors hover:border-[#c9c3f5]"
               >
-                <p className="text-xs font-semibold text-[var(--stokora-violet)]">D01 · Validations humaines</p>
-                <p className="mt-1 text-lg font-semibold text-[var(--stokora-navy)]">
-                  {pendingDecisionsCount !== null ? `${pendingDecisionsCount} en attente` : "—"}
-                </p>
-                <p className="mt-0.5 text-[11px] text-[var(--stokora-text-muted)]">
-                  Optimisation HiGHS &amp; approbation PostgreSQL →
-                </p>
+                <div>
+                  <p className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-3">
+                    <ClipboardCheck className="h-4 w-4 text-indigo" aria-hidden /> Décisions en attente de validation
+                  </p>
+                  <p className="num mt-3 text-[36px] font-extrabold leading-none tracking-[-0.03em] text-midnight">
+                    {pending.data ? formatInt(pending.data.total_count) : pending.error ? "—" : "…"}
+                  </p>
+                  <p className="mt-2 text-[12.5px] text-ink-3">Recommandations de réapprovisionnement à approuver ou rejeter.</p>
+                </div>
+                <ArrowUpRight className="h-5 w-5 shrink-0 text-ink-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-indigo" aria-hidden />
+              </Link>
+              <Link
+                href="/previsions"
+                data-reveal
+                className="group panel flex items-start justify-between gap-4 p-5 transition-colors hover:border-[#c9c3f5]"
+              >
+                <div>
+                  <p className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-3">
+                    <CalendarDays className="h-4 w-4 text-blue" aria-hidden /> Dernière origine de prévision
+                  </p>
+                  <p className="mt-3 text-xl font-bold text-midnight">{businessDate ? formatBusinessDate(businessDate) : "—"}</p>
+                  <p className="mt-2 text-[12.5px] text-ink-3">Prévisions 7 jours des ventes observables, par produit et site.</p>
+                </div>
+                <ArrowUpRight className="h-5 w-5 shrink-0 text-ink-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-indigo" aria-hidden />
               </Link>
             </div>
-          </section>
-        </MotionSection>
-      ) : null}
+          </div>
+
+          {/* Row 3 — risk leaders per site */}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <RiskLeaders
+              title="Produits les plus exposés aux ruptures"
+              icon={<PackageX className="h-4 w-4 text-critical" aria-hidden />}
+              rows={o.top_stockout_products}
+              kind="stockout"
+            />
+            <RiskLeaders
+              title="Produits les plus exposés aux surstocks"
+              icon={<Warehouse className="h-4 w-4 text-warning" aria-hidden />}
+              rows={o.top_overstock_products}
+              kind="overstock"
+            />
+          </div>
+
+          {/* Row 4 — sales by season + event associations */}
+          <div className="grid gap-5 xl:grid-cols-12">
+            <Panel
+              className="xl:col-span-7"
+              title="Chiffre d'affaires par saison"
+              subtitle="Somme sur toutes les années observées, population complète filtrée."
+              actions={
+                <Link href="/ventes" className="text-xs font-semibold text-indigo hover:underline">
+                  Analyse des ventes
+                </Link>
+              }
+            >
+              {sales.error ? (
+                <ErrorState status={sales.error.status} message={sales.error.message} onRetry={sales.reload} />
+              ) : !sales.data ? (
+                <LoadingBlock className="h-[240px]" />
+              ) : (
+                <SeasonRevenue data={sales.data} />
+              )}
+            </Panel>
+
+            <Panel
+              className="xl:col-span-5"
+              title="Événements et ventes"
+              subtitle={
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <StatusPill tone="info">Association observée</StatusPill>
+                  {o.calendar_source_type === "simulated" && <StatusPill tone="neutral">Calendrier simulé</StatusPill>}
+                  <span className="text-ink-3">6 écarts les plus élevés</span>
+                </span>
+              }
+              actions={
+                <Link href="/saisonnalite-evenements" className="text-xs font-semibold text-indigo hover:underline">
+                  Détail
+                </Link>
+              }
+            >
+              {events.length === 0 ? (
+                <p className="text-sm text-ink-3">Aucune association événementielle comparable pour ce périmètre.</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {events.slice(0, 6).map((e, i) => (
+                    <li key={`${e.site_id}-${e.category_id}-${e.event_name}-${i}`} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">{eventNameLabel(e.event_name)}</p>
+                        <p className="truncate text-xs text-ink-3">
+                          {eventTypeLabel(e.event_type)} · {categoryLabel(e.category_id)} · {siteLabel(e.site_id)}
+                        </p>
+                      </div>
+                      <span className="num shrink-0 text-sm font-bold text-indigo-strong">{formatSignedRatio(e.comparable_uplift_pct)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-3 text-xs leading-relaxed text-ink-3">
+                Écart des ventes moyennes journalières par rapport aux jours réguliers comparables. Une association n&apos;établit pas
+                de causalité.
+              </p>
+            </Panel>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RiskLeaders({
+  title,
+  icon,
+  rows,
+  kind,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  rows: StockRiskRow[];
+  kind: "stockout" | "overstock";
+}) {
+  // Ranks are computed per site by the gold mart: group by site so "#1" is never shown twice in one list.
+  const bySite = new Map<string, StockRiskRow[]>();
+  for (const r of rows) {
+    const list = bySite.get(r.site_id) ?? [];
+    list.push(r);
+    bySite.set(r.site_id, list);
+  }
+  const rank = (r: StockRiskRow) => (kind === "stockout" ? r.stockout_rank : r.overstock_rank);
+  const rate = (r: StockRiskRow) => (kind === "stockout" ? r.stockout_rate : r.overstock_rate);
+  const max = Math.max(0.0001, ...rows.map(rate));
+  return (
+    <Panel
+      title={
+        <span className="flex items-center gap-2">
+          {icon}
+          {title}
+        </span>
+      }
+      subtitle="Classement par site (rang calculé séparément pour chaque site)."
+      actions={
+        <Link href={`/ruptures-surstocks${kind === "overstock" ? "?vue=surstocks" : ""}`} className="text-xs font-semibold text-indigo hover:underline">
+          Tout voir
+        </Link>
+      }
+    >
+      {rows.length === 0 ? (
+        <p className="text-sm text-ink-3">Aucun produit concerné sur ce périmètre.</p>
+      ) : (
+        <div className="space-y-4">
+          {Array.from(bySite.entries())
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([site, list]) => (
+              <div key={site}>
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-ink-3">{siteLabel(site)}</p>
+                <ul className="space-y-2">
+                  {list
+                    .slice()
+                    .sort((a, b) => rank(a) - rank(b))
+                    .map((r) => (
+                      <li key={`${r.site_id}-${r.product_id}`} className="grid grid-cols-[2.25rem_minmax(0,1fr)_5.5rem] items-center gap-3">
+                        <span className="num text-xs font-bold text-ink-3" title="Rang au sein du site">
+                          #{rank(r)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink">
+                            {r.product_id} <span className="font-normal text-ink-3">· {categoryLabel(r.category_id)}</span>
+                          </p>
+                          <div className="mt-1">
+                            <RatioBar value={rate(r)} max={max} tone={kind === "stockout" ? "critical" : "warning"} label={`${r.product_id} ${siteLabel(r.site_id)}`} height={5} />
+                          </div>
+                        </div>
+                        <span className="num text-right text-sm font-bold text-ink">{formatRatePct(rate(r))}</span>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function SeasonRevenue({ data }: { data: import("@/lib/types").SalesSummaryResponse }) {
+  const order = ["winter", "spring", "summer", "autumn"];
+  const agg = new Map<string, { revenue: number; units: number }>();
+  for (const r of data.by_period) {
+    const k = r.season_label ?? "";
+    const cur = agg.get(k) ?? { revenue: 0, units: 0 };
+    cur.revenue += Number(r.revenue_total);
+    cur.units += r.units_sold_total;
+    agg.set(k, cur);
+  }
+  const rows = order.filter((s) => agg.has(s)).map((s) => ({ season: s, revenue: agg.get(s)!.revenue, units: agg.get(s)!.units }));
+  const best = rows.reduce((m, r) => (r.revenue > m ? r.revenue : m), 0);
+  return (
+    <div className="grid gap-6 md:grid-cols-[1fr_1.5fr]">
+      <div className="space-y-5">
+        <Metric size="lg" label="Chiffre d'affaires total" value={formatCurrency(data.totals.revenue_total, data.currency)} icon={<TrendingUp className="h-4 w-4 text-indigo" aria-hidden />} />
+        <Metric size="sm" label="Unités vendues" value={formatInt(data.totals.units_sold_total)} />
+        <p className="text-xs text-ink-3">{formatInt(data.source_row_count)} lignes agrégées côté serveur.</p>
+      </div>
+      <ChartFrame
+        caption="Chiffre d'affaires par saison"
+        height={220}
+        table={{ columns: ["Saison", "Chiffre d'affaires", "Unités"], rows: rows.map((r) => [seasonLabel(r.season), formatCurrency(r.revenue, data.currency), formatInt(r.units)]) }}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} margin={{ top: 6, right: 4, left: -6, bottom: 0 }}>
+            <CartesianGrid {...gridProps} />
+            <XAxis dataKey="season" {...axisProps} tickFormatter={(s: string) => seasonLabel(s)} />
+            <YAxis {...axisProps} width={64} tickFormatter={(v: number) => new Intl.NumberFormat("fr-FR", { notation: "compact" }).format(v)} />
+            <Tooltip
+              cursor={{ fill: "rgba(75,59,208,0.06)" }}
+              content={tooltipContent(
+                (p) => [{ label: "Chiffre d'affaires", value: formatCurrency(Number(p[0]?.value ?? 0), data.currency) }],
+                (l) => seasonLabel(String(l))
+              )}
+            />
+            <Bar dataKey="revenue" radius={[6, 6, 0, 0]} isAnimationActive={false} maxBarSize={56}>
+              {rows.map((r) => (
+                <Cell key={r.season} fill={r.revenue === best ? CHART.indigo : "#b9b2f0"} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </ChartFrame>
+      {rows.length === 0 && <Notice tone="info">Aucune vente sur ce périmètre.</Notice>}
     </div>
   );
 }

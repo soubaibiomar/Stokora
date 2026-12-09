@@ -14,6 +14,8 @@ const ALLOWED_GET_STATIC = new Set([
   "api/v1/sales/seasonality",
   "api/v1/sales/events",
   "api/v1/products/rankings",
+  "api/v1/sales/summary",
+  "api/v1/inventory/trend",
   "api/v1/forecasts/metadata",
   "api/v1/forecasts/daily",
   "api/v1/forecasts/weekly",
