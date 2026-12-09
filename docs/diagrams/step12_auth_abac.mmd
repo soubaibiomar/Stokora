@@ -1,0 +1,7 @@
+flowchart LR
+    U["Navigateur Utilisateur"] -->|"Cookie HttpOnly + CSRF"| BFF["Next.js BFF (stokora-web)"]
+    BFF -->|"JWT HS256 (secret serveur uniquement)"| API["FastAPI Auth Middleware"]
+    API -->|"tenant_id, roles, allowed_sites dérivés serveur"| ABAC["Contrôle ABAC / RBAC"]
+    ABAC -->|"Isolation SIM_A vs SIM_B"| GOLD["Delta Gold & Forecasts"]
+    ABAC -->|"stokora_api_user (audit INSERT-only)"| PG1["PostgreSQL stokora_step09"]
+    BI["Lecteur BI (superset_sim_a_ro)"] -->|"PostgreSQL RLS pol_sim_a (SELECT-only)"| PG2["PostgreSQL stokora_reporting"]

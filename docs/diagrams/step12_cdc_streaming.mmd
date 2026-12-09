@@ -1,0 +1,6 @@
+flowchart LR
+    PG["PostgreSQL WAL\n(logical replication slot)"] -->|"TLS 1.3"| DEB["Debezium Connect\n(mTLS client cert)"]
+    DEB -->|"TLS 1.3 + ACL"| KAF["Apache Kafka\n(topics CDC)"]
+    KAF -->|"Spark Structured Streaming"| SSS["Consommateur CDC\n(pipelines/streaming/consume_cdc.py)"]
+    SSS --> CHK["Checkpoint Delta\n(fail-closed sur lag/stale)"]
+    SSS --> MRG["Merge Idempotent Bronze Stream"]

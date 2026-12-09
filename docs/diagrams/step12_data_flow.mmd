@@ -1,0 +1,14 @@
+flowchart LR
+    GEN["Générateur Déterministe DATA-01\n(seed=42, is_simulated=true)"] --> BRZ["Bronze Delta\n(Brut immuable + checksums)"]
+    BRZ --> SLV["Silver Delta\n(Typé, dédupliqué, GX validé)"]
+    SLV --> GLD["Gold Delta\n(A01 Stock, A02 Ventes)"]
+    SLV --> FEAT["Features Temporelles\n(32 features, 0 leakage)"]
+    FEAT --> ML["Spark MLlib\n(P01 GBT, P02 RF+LogReg)"]
+    ML --> FC["Forecasts Delta\n(Horizons 7j complets)"]
+    FC --> OPT["Solveur HiGHS D01\n(Quantités entières, budget exact)"]
+    GLD --> API["FastAPI Backend"]
+    FC --> API
+    OPT --> API
+    API --> UI["Application Next.js + GSAP"]
+    GLD --> REP["Projection Atomique PostgreSQL RLS"]
+    FC --> REP

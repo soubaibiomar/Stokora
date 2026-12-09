@@ -1,0 +1,6 @@
+flowchart LR
+    FC["Prévisions 7j P01\n(Horizons complets uniquement)"] --> EL["Contrôle Éligibilité\n(Censure rupture, âge, couverture)"]
+    EL -->|"Éligible / Avertissement"| AD["Adaptateur Scénario D01\n(Coûts en centimes exacts MAD)"]
+    EL -->|"Inéligible / Incomplet"| UN["Statut UNAVAILABLE / Exclusion"]
+    AD --> MILP["Solveur MILP HiGHS\n(Quantités entières, MOQ, multiples, lead time, budget)"]
+    MILP --> REC["Recommandation\nstatus = pending_human_approval\n(0 commande automatique)"]

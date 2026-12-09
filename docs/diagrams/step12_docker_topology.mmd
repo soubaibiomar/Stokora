@@ -1,0 +1,17 @@
+flowchart LR
+    subgraph ELIG["Stack Isolée Éligible (stokora-step12-demo)"]
+        PG["demo-postgres\nstokora-postgres:sec01-cycle05-f1\n(0C / 0H, 143 MiB)"]
+        API["demo-api\nstokora-api:step11-s1\n(0C / 24H Spark JVM, 655 MiB)"]
+        WEB["demo-web\nstokora-web:step10-s1\n(0C / 0H, 80 MiB, 127.0.0.1:3012)"]
+        WEB -->|"HTTP interne"| API
+        API -->|"scram-sha-256"| PG
+    end
+    subgraph BLOCKED["Profils Optionnels BLOQUÉS Sécurité (Zero-HIGH Policy)"]
+        PROM["Prometheus v3.16.0 (0C / 2H)"]
+        GRAF["Grafana 13.4.0 (0C / 9H)"]
+        AF["Airflow 3.4.0 (6C / 460H)"]
+        SUP["Superset 6.1.0 (21C / 876H)"]
+    end
+    subgraph CANON["Environnement Canonique Préservé"]
+        LOC["stokora-local\n(4 conteneurs, 10 volumes, 74/74 hashes)\nINTACT"]
+    end

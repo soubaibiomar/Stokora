@@ -1,12 +1,27 @@
 {
   "slug": "stokora-d01-decisions-summary",
   "dashboard_title": "STOKORA — D01 Synthèse Décisions Réapprovisionnement",
-  "description": "Suivi des décisions d'optimisation sous contrainte budgétaire HiGHS (validation humaine obligatoire, aucune commande automatique).",
+  "business_question": "Quels produits doivent être réapprovisionnés en priorité avec un budget limité ?",
   "published": true,
   "datasource_schema": "reporting",
   "source_table": "decisions_summary_d01",
   "read_only_rls_enforced": true,
   "allow_dml": false,
+  "human_approval_required": true,
   "is_simulated": true,
-  "credentials_included": false
+  "credentials_included": false,
+  "charts": [
+    {
+      "chart_id": "d01_status_breakdown",
+      "title": "Répartition des décisions par statut de validation humaine",
+      "viz_type": "dist_bar",
+      "sql": "SELECT status, COUNT(*) AS nb_decisions, SUM(recommended_spend) AS total_spend_mad FROM reporting.decisions_summary_d01 GROUP BY status ORDER BY nb_decisions DESC"
+    },
+    {
+      "chart_id": "d01_budget_utilization_table",
+      "title": "Suivi des budgets alloués vs consommés (MAD exact)",
+      "viz_type": "table",
+      "sql": "SELECT decision_id, site_id, status, budget_limit, recommended_spend, solver_status, created_at FROM reporting.decisions_summary_d01 ORDER BY created_at DESC LIMIT 25"
+    }
+  ]
 }

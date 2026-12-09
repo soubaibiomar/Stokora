@@ -1,12 +1,32 @@
 {
   "slug": "stokora-a01-stock-performance",
   "dashboard_title": "STOKORA — A01 Performance & Risque Stock",
-  "description": "Vue BI lecture seule (RLS SIM_A) de la performance et du risque de rupture stock (données synthétiques DATA-01).",
+  "business_question": "Quels sont les produits les plus touchés par les ruptures de stock et les surstocks, en fonction des sites et des périodes ?",
   "published": true,
   "datasource_schema": "reporting",
   "source_table": "stock_performance_a01",
   "read_only_rls_enforced": true,
   "allow_dml": false,
   "is_simulated": true,
-  "credentials_included": false
+  "credentials_included": false,
+  "charts": [
+    {
+      "chart_id": "a01_kpi_stockout_rate",
+      "title": "Taux de rupture moyen (%)",
+      "viz_type": "big_number_total",
+      "sql": "SELECT ROUND(AVG(stockout_rate) * 100.0, 2) AS stockout_pct FROM reporting.stock_performance_a01"
+    },
+    {
+      "chart_id": "a01_top_stockout_skus",
+      "title": "Top 10 SKU les plus touchés par les ruptures",
+      "viz_type": "dist_bar",
+      "sql": "SELECT product_id, site_id, stockout_rate, overstock_rate, immobilized_value FROM reporting.stock_performance_a01 ORDER BY stockout_rate DESC LIMIT 10"
+    },
+    {
+      "chart_id": "a01_top_overstock_skus",
+      "title": "Top 10 SKU en surstock (valeur immobilisée MAD)",
+      "viz_type": "table",
+      "sql": "SELECT product_id, site_id, overstock_rate, immobilized_value, currency FROM reporting.stock_performance_a01 ORDER BY immobilized_value DESC LIMIT 10"
+    }
+  ]
 }

@@ -202,3 +202,15 @@ The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It
 | `STEP11-SEC-03` | `apache/airflow:slim-2.10.5-python3.12` / `stokora-airflow:step11-s1` | `30 / 19` | `445 / 213` | `0` added by `psycopg2-binary==2.9.10` | **OPEN — BLOCKS CANONICAL/PROD** |
 | `STEP11-SEC-04` | `apache/superset:4.1.1` / `stokora-superset:step11-s1` | `32 / 22` | `1896 / 1482` | `0` added by `psycopg2-binary==2.9.10` | **OPEN — BLOCKS CANONICAL/PROD** |
 | `STEP11-SEC-05` | `stokora-api:step11-s1` | `0 / 0` | `24 / 16` | `0` new CVEs (same 16 Spark JVM CVEs) | **OPEN (EXISTING) — BLOCKS CANONICAL/PROD** |
+
+---
+
+## STEP 12A Remediation Update (`2026-12-09`, Trivy `0.77.0` Offline, Same `2026-12-07` DB)
+
+| Issue ID | Updated Candidate (Dec 2026) | Before (STEP 11) | After (STEP 12A) | Verdict |
+|---|---|---|---|---|
+| `STEP11-SEC-01` | `prom/prometheus:v3.16.0` (`sha256:e0498764…`) | `4C / 108H` | `0C / 2H` (`1` distinct: `CVE-2026-78661`) | **OPEN — STILL BLOCKED (zero-HIGH)** |
+| `STEP11-SEC-02` | `grafana/grafana:13.4.0` (`sha256:0dcf4655…`) | `9C / 143H` | `0C / 9H` (`5` distinct) | **OPEN — STILL BLOCKED (zero-HIGH)** |
+| `STEP11-SEC-03` | `apache/airflow:slim-3.4.0-python3.12` (`sha256:2d3e42b9…`) | `30C / 445H` | `6C / 460H` (`6C / 297H` distinct) | **OPEN — STILL BLOCKED** |
+| `STEP11-SEC-04` | `apache/superset:6.1.0` (`sha256:16b50bbe…`) | `32C / 1896H` | `21C / 876H` (`20C / 648H` distinct) | **OPEN — STILL BLOCKED** |
+| `STEP11-SEC-05` | `stokora-api:step11-s1` | `0C / 24H` | `0C / 24H` (`16` distinct Spark JVM) | **OPEN (EXISTING) — BLOCKS CANONICAL/PROD** |

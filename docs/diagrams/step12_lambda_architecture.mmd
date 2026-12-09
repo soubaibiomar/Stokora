@@ -1,0 +1,24 @@
+flowchart TB
+    SRC["Sources Synthétiques (DATA-01 & Flux Opérationnels)"]
+    subgraph BATCH["Couche Batch (Exactitude & Historique)"]
+        B1["Ingestion Batch Parquet -> Bronze Delta"]
+        B2["Transformation Silver + Great Expectations"]
+        B3["Marts Gold Incrémentaux (A01, A02)"]
+        B1 --> B2 --> B3
+    end
+    subgraph SPEED["Couche Speed / CDC (Temps Réel)"]
+        S1["PostgreSQL WAL -> Debezium Connect (mTLS)"]
+        S2["Apache Kafka (TLS 1.3 + ACL)"]
+        S3["Spark Structured Streaming -> Bronze Stream"]
+        S1 --> S2 --> S3
+    end
+    subgraph SERVING["Couche Serving, ML & Décision"]
+        V1["Delta Gold + Prévisions MLlib (P01/P02)"]
+        V2["FastAPI + HiGHS D01 + PostgreSQL Décisions"]
+        V3["Next.js + GSAP / Reporting RLS"]
+        V1 --> V2 --> V3
+    end
+    SRC --> B1
+    SRC --> S1
+    B3 --> V1
+    S3 --> V1

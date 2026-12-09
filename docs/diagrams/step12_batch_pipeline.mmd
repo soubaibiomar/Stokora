@@ -1,0 +1,6 @@
+flowchart TD
+    P1["Datasets Parquet DATA-01\n(seasonal_ml_s42, 7 tables observables)"] --> P2["Vérification Manifeste SHA-256"]
+    P2 --> P3["Ingestion Bronze Spark\n(pipelines/batch/import_business_sim.py)"]
+    P3 --> P4["Validation Qualité & Contrats\n(schéma, quantités >= 0, tenant_id)"]
+    P4 -->|"PASS"| P5["Commit Delta Bronze & Journalisation"]
+    P4 -->|"FAIL"| P6["Quarantaine & Blocage Aval"]

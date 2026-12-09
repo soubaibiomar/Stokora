@@ -1,0 +1,17 @@
+sequenceDiagram
+    autonumber
+    actor Analyst as Analyste (SIM_A)
+    actor Approver as Approbateur (SIM_A)
+    participant API as FastAPI (ABAC/RBAC)
+    participant PG as PostgreSQL (stokora_step09)
+
+    Analyst->>API: POST /api/v1/decisions/scenarios + /optimize
+    API->>PG: INSERT scenario & decision (pending_human_approval)
+    API-->>Analyst: 201 Created (decision_id)
+    Analyst->>API: POST /decisions/{id}/approve
+    API-->>Analyst: 403 Forbidden (rôle analyste insuffisant)
+    Approver->>API: POST /decisions/{id}/approve (reason)
+    API->>PG: BEGIN; SELECT FOR UPDATE (budget lock); UPDATE approved; INSERT audit_log; COMMIT
+    API-->>Approver: 200 OK (approved)
+    Approver->>API: POST /decisions/{id}/approve (doublon)
+    API-->>Approver: 409 Conflict (transition invalide)

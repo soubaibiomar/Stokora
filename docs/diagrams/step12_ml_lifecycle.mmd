@@ -1,0 +1,6 @@
+flowchart TD
+    D["Dataset seasonal_ml (2023-2025)\nSplit chronologique strict (2025 test figé)"] --> F["Feature Engineering Distribué\n(32 features, 0 fuite future)"]
+    F --> P1["P01: mllib_gbt_regressor\n(Test MAE 3.0578, WAPE 23.17%, MASE 0.6306)"]
+    F --> P2["P02: p02_rf_regressor (MAE 1.3356)\n+ p02_logistic_classifier (F1 0.8312, PR-AUC 0.8725)\nalt: p02_rf_classifier (F1 0.8101, PR-AUC 0.9139)"]
+    P1 & P2 --> MLF["MLflow Tracking & Registre Artefacts\n(Rechargement bit-à-bit vérifié)"]
+    MLF --> PUB["Publication Atomique Delta Forecasts\n(Alerte censure rupture stock)"]

@@ -1,12 +1,27 @@
 {
   "slug": "stokora-p01-p02-forecasts",
   "dashboard_title": "STOKORA — P01/P02 Prévisions 7 Jours & Saisonnières",
-  "description": "Suivi des prévisions Spark MLlib GBT (P01 7 jours et P02 saisonnier, sans réentraînement automatique).",
+  "business_question": "Quelle sera la demande de chaque produit au cours des sept prochains jours afin d'anticiper les risques de rupture et de surstock ? / Quels produits connaîtront une augmentation significative de la demande pendant les périodes saisonnières ?",
   "published": true,
   "datasource_schema": "reporting",
   "source_table": "forecasts_7d_p01",
+  "secondary_table": "seasonal_predictions_p02",
   "read_only_rls_enforced": true,
   "allow_dml": false,
   "is_simulated": true,
-  "credentials_included": false
+  "credentials_included": false,
+  "charts": [
+    {
+      "chart_id": "p01_weekly_demand_top",
+      "title": "P01 — Demande prévue 7 jours (mllib_gbt_regressor, horizons complets)",
+      "viz_type": "dist_bar",
+      "sql": "SELECT product_id, site_id, predicted_7d_qty, eligibility_status FROM reporting.forecasts_7d_p01 WHERE horizon_complete = TRUE ORDER BY predicted_7d_qty DESC LIMIT 15"
+    },
+    {
+      "chart_id": "p02_seasonal_increase_flags",
+      "title": "P02 — Produits à forte hausse saisonnière (>= 20% seuil expérimental)",
+      "viz_type": "table",
+      "sql": "SELECT product_id, site_id, season, predicted_uplift_pct, significant_increase_flag, regression_model, classification_model FROM reporting.seasonal_predictions_p02 WHERE significant_increase_flag = TRUE ORDER BY predicted_uplift_pct DESC LIMIT 20"
+    }
+  ]
 }

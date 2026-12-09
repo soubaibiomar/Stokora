@@ -1,0 +1,11 @@
+erDiagram
+    TENANT ||--o{ SITE : owns
+    TENANT ||--o{ PRODUCT : defines
+    SITE ||--o{ INVENTORY_DAILY : tracks
+    PRODUCT ||--o{ INVENTORY_DAILY : measured_in
+    SITE ||--o{ SALES_DAILY : records
+    PRODUCT ||--o{ SALES_DAILY : sold_in
+    PRODUCT ||--o{ FORECAST_7D : predicted_for
+    SITE ||--o{ DECISION_SCENARIO : scoped_to
+    DECISION_SCENARIO ||--o{ DECISION : produces
+    DECISION ||--o{ DECISION_AUDIT_LOG : audited_by

@@ -1,12 +1,26 @@
 {
   "slug": "stokora-a02-commercial-events",
   "dashboard_title": "STOKORA — A02 Événements Commerciaux",
-  "description": "Analyse comparative des ventes en période promotionnelle/événementielle vs baseline (RLS SIM_A).",
+  "business_question": "Comment évoluent les ventes en fonction des saisons, des jours fériés et des événements commerciaux ?",
   "published": true,
   "datasource_schema": "reporting",
   "source_table": "commercial_events_a02",
   "read_only_rls_enforced": true,
   "allow_dml": false,
   "is_simulated": true,
-  "credentials_included": false
+  "credentials_included": false,
+  "charts": [
+    {
+      "chart_id": "a02_uplift_by_event",
+      "title": "Uplift comparable par événement commercial (%)",
+      "viz_type": "dist_bar",
+      "sql": "SELECT event_type, site_id, ROUND(AVG(comparable_uplift_pct) * 100.0, 2) AS uplift_pct FROM reporting.commercial_events_a02 GROUP BY event_type, site_id ORDER BY uplift_pct DESC"
+    },
+    {
+      "chart_id": "a02_revenue_by_event_site",
+      "title": "Chiffre d'affaires & quantités par événement et site",
+      "viz_type": "table",
+      "sql": "SELECT event_type, site_id, SUM(total_units_sold) AS units_sold, SUM(total_revenue) AS revenue_mad FROM reporting.commercial_events_a02 GROUP BY event_type, site_id ORDER BY revenue_mad DESC"
+    }
+  ]
 }

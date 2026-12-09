@@ -1,0 +1,13 @@
+flowchart LR
+    subgraph B["Bronze (Brut & Traçable)"]
+        B1["sales_daily, inventory_daily,\ncatalog, sites, calendar,\nsuppliers, budgets"]
+    end
+    subgraph S["Silver (Nettoyé & Validé GX)"]
+        S1["Conservation stock\nCoût != Prix\nIsolation tenant\nQuarantaine explicite"]
+    end
+    subgraph G["Gold (Marts Analytiques Committés)"]
+        G1["A01: inventory_daily/period,\nstock_risk_product_site"]
+        G2["A02: sales_seasonal,\nsales_event, rankings"]
+        G3["business_snapshot_manifest\n(Barrière atomique)"]
+    end
+    B --> S --> G
