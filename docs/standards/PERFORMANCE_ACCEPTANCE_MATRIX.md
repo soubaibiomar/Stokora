@@ -35,3 +35,12 @@ Last update: STEP 08, 2026-12-08 (extending DECISION-01 `68b0a12`, UI-01 `342dff
 | J2 | Streaming | Spark batch duration, shuffle and spill | P | NOT TESTED | Workload too small; Spark event logs not enabled | Enable event logs in a qualification profile |
 | J3 | Streaming | Delta commit latency, small-file growth & controlled compaction | I, F, P | PASS | SCALE-02D (`pipelines/storage/maintenance.py`, [runbook](../runbooks/DELTA_STORAGE_MAINTENANCE.md)): non-destructive Delta SQL `OPTIMIZE` under `writer_lock` with pre/post logical row-count & SHA-256 checksum parity (`10 → 1` and `20 → 1` active Parquet files on `1,958,905` rows in `10.31 s`); `vacuum_executed=False`; historical snapshots readable; post-compaction incremental `PASS`. | Owner-approved retention policy before any future `VACUUM` |
 | K1 | Observability | cgroup and health evidence per run | I | PASS | `probe.py` records CPU, throttling, memory.peak, io and eth0 per container | Fold into a project script when promoted |
+
+---
+
+## STEP 11 Measured Operational Baseline (`2026-12-08`)
+- **Host Profile:** 16 GiB RAM (phased Compose profiles in `infra/compose/step11-qualify.yml`).
+- **Measured Footprint:** `stokora-step11-postgres` `121.1–136.7 MiB / 512 MiB`; `stokora-step11-airflow` `908.1 MiB / 1 GiB`; `stokora-step11-superset` `223.7 MiB / 1 GiB`; Prometheus `< 256 MiB`; Grafana `< 384 MiB`.
+- **Alerting SLA (Dev Qualification):** `StokoraApiDown` fired within `<= 25s` of API stop and resolved within `<= 20s` of recovery.
+- **Reporting Projection:** `1,554` total rows projected & reconciled (`100%` exact match) in one ACID transaction (~26s including PySpark cold start); injected failure rolled back cleanly.
+- **Regressions:** `36/36` unit/contract/CDC (`0.569s`), `20/20` DECISION-01 (`n=30: 20.5ms`, `n=80: 60.4ms`, `n=200: 101.3ms`).

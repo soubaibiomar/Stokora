@@ -3,14 +3,16 @@
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
+import time
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from services.api.auth import PrincipalContext, enforce_site_scope, get_principal, load_jwt_secret
 from services.api.decision_store import DecisionStore
 from services.api.forecast_serving import ForecastServingEngine
+from services.api.metrics import REGISTRY
 from services.api.schemas import (
     DashboardOverviewResponse,
     EventSalesResponse,
@@ -97,7 +99,14 @@ def create_app(
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
-        response = await call_next(request)
+        t0 = time.perf_counter()
+        REGISTRY.inc_active(1)
+        try:
+            response = await call_next(request)
+        finally:
+            REGISTRY.inc_active(-1)
+        if request.url.path != "/metrics":
+            REGISTRY.observe_http(request.method, request.url.path, response.status_code, time.perf_counter() - t0)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Cache-Control"] = "no-store"
@@ -115,6 +124,15 @@ def create_app(
     @app.get("/health/live", response_model=HealthResponse, tags=["Health"])
     async def health_live():
         return HealthResponse(status="ok")
+
+    @app.get("/metrics", include_in_schema=False)
+    async def prometheus_metrics(request: Request):
+        payload = REGISTRY.render(
+            engine=getattr(request.app.state, "engine", None),
+            forecast_engine=getattr(request.app.state, "forecast_engine", None),
+            decision_store=getattr(request.app.state, "decision_store", None),
+        )
+        return PlainTextResponse(content=payload, media_type="text/plain; version=0.0.4; charset=utf-8")
 
     @app.get("/health/ready", response_model=HealthResponse, tags=["Health"])
     async def health_ready(request: Request):

@@ -1,0 +1,24 @@
+sequenceDiagram
+    autonumber
+    participant Gold as Delta Gold Committé (A01, A02, P01, P02)
+    participant Proj as project_to_postgres.py
+    participant PG as PostgreSQL stokora_reporting (RLS)
+    participant SupA as Superset (superset_sim_a_ro)
+    participant SupB as Superset (superset_sim_b_ro)
+
+    Proj->>Gold: Lit les snapshots Gold committés + décisions D01
+    Proj->>PG: BEGIN TRANSACTION (ACID unique)
+    Proj->>PG: TRUNCATE + INSERT reporting.* (5 tables métier)
+    alt Échec injecté (STOKORA_REPORTING_INJECT_FAIL=true)
+        Proj->>PG: ROLLBACK
+        Note over PG: Le snapshot committé précédent reste intact (0 lecture partielle)
+    else Réconciliation exacte (source == cible)
+        Proj->>PG: INSERT reporting_snapshot_manifest
+        Proj->>PG: COMMIT
+    end
+    SupA->>PG: SELECT * FROM reporting.stock_performance_a01
+    PG-->>SupA: Politique RLS pol_sim_a -> uniquement tenant_id = 'sim_a'
+    SupB->>PG: SELECT * FROM reporting.stock_performance_a01
+    PG-->>SupB: Politique RLS pol_sim_b -> uniquement tenant_id = 'sim_b'
+    SupA->>PG: DELETE FROM reporting.stock_performance_a01
+    PG-->>SupA: ERREUR permission denied (lecture seule stricte)

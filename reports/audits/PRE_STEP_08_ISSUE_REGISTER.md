@@ -188,3 +188,17 @@ Branch `gemini/step10` (uncommitted, from `eefc1c7`), candidate frontend `stokor
 ## Independent STEP 01–07 certification
 
 The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It distinguished the supported benchmark workflow from a separate PostgreSQL-to-forecast synthetic oracle. The Gold synthetic product allowlist and published forecast input scope remain explicit. [Certification and requirements evidence](STOKORA_STEPS_01_07_CERTIFICATION.md) · [STEP 08 prerequisites](../../docs/STEP_08_ENTRY_CONTRACT.md)
+
+---
+
+## STEP 11 Supply-Chain Vulnerability Findings (`2026-12-08`, Trivy `0.77.0` Offline, Zero Waivers)
+
+> **Governance Note:** Owner authorization for isolated synthetic development on residual Spark JVM CVEs (`24` HIGH / `16` distinct) does **NOT** waive or authorize new upstream vulnerabilities in STEP 11 images. All findings below independently maintain `Supply-chain assurance: FAIL`, `Canonical deployment: BLOCKED`, and `Production release: BLOCKED`.
+
+| Issue ID | Image | CRITICAL (Total / Distinct) | HIGH (Total / Distinct) | STOKORA Delta | Status |
+|---|---|---|---|---|---|
+| `STEP11-SEC-01` | `prom/prometheus:v3.2.1` | `4 / 2` | `108 / 52` | Upstream Go stdlib/deps | **OPEN — BLOCKS CANONICAL/PROD** |
+| `STEP11-SEC-02` | `grafana/grafana:11.5.2` | `9 / 6` | `143 / 79` | Upstream Alpine 3.20 / Go / Node | **OPEN — BLOCKS CANONICAL/PROD** |
+| `STEP11-SEC-03` | `apache/airflow:slim-2.10.5-python3.12` / `stokora-airflow:step11-s1` | `30 / 19` | `445 / 213` | `0` added by `psycopg2-binary==2.9.10` | **OPEN — BLOCKS CANONICAL/PROD** |
+| `STEP11-SEC-04` | `apache/superset:4.1.1` / `stokora-superset:step11-s1` | `32 / 22` | `1896 / 1482` | `0` added by `psycopg2-binary==2.9.10` | **OPEN — BLOCKS CANONICAL/PROD** |
+| `STEP11-SEC-05` | `stokora-api:step11-s1` | `0 / 0` | `24 / 16` | `0` new CVEs (same 16 Spark JVM CVEs) | **OPEN (EXISTING) — BLOCKS CANONICAL/PROD** |

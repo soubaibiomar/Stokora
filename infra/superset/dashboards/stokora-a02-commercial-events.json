@@ -1,0 +1,12 @@
+{
+  "slug": "stokora-a02-commercial-events",
+  "dashboard_title": "STOKORA — A02 Événements Commerciaux",
+  "description": "Analyse comparative des ventes en période promotionnelle/événementielle vs baseline (RLS SIM_A).",
+  "published": true,
+  "datasource_schema": "reporting",
+  "source_table": "commercial_events_a02",
+  "read_only_rls_enforced": true,
+  "allow_dml": false,
+  "is_simulated": true,
+  "credentials_included": false
+}

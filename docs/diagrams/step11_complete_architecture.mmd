@@ -1,0 +1,48 @@
+flowchart TB
+    subgraph SRC["Sources & Données Synthétiques Isolées (DATA-01)"]
+        D01["DATA-01 Parquet\n2 tenants (sim_a, sim_b)\n6 sites, 60 SKU, 730 jours"]
+    end
+
+    subgraph ORCH["Orchestration — Apache Airflow (LocalExecutor, sans Docker socket)"]
+        AF["apache/airflow:slim-2.10.5-python3.12\n5 DAGs (catchup=False, max_active_runs=1)"]
+        AFDB[("PostgreSQL\nairflow_meta")]
+        AF --> AFDB
+    end
+
+    subgraph LAKE["Lakehouse Delta & ML (STEP 08-09)"]
+        GOLD["Delta Gold Committé\nA01, A02, P01, P02\n(stock_performance, commercial_events,\nforecasts_7d, seasonal_predictions)"]
+        ML["Spark MLlib GBT\n(selected_model_artifact.json)\nInférence gouvernée — jamais d'auto-retrain"]
+    end
+
+    subgraph APP["Application & Décision (STEP 09-10)"]
+        API["FastAPI Backend\nstokora-api:step11-s1\n+ /metrics OpenMetrics\n+ HiGHS D01"]
+        APPDB[("PostgreSQL\nstokora_step09\nDécisions & Audit")]
+        WEB["Next.js + GSAP\nstokora-web:step10-s1"]
+        WEB --> API
+        API --> APPDB
+        API --> GOLD
+    end
+
+    subgraph BI["Reporting BI — Apache Superset (Isolé + RLS)"]
+        PROJ["pipelines/reporting/project_to_postgres.py\nProjection atomique (1 transaction ACID)"]
+        REPDB[("PostgreSQL\nstokora_reporting\nRLS: superset_sim_a_ro / superset_sim_b_ro")]
+        SUP["apache/superset:4.1.1\n4 Dashboards Français\n(Lecture seule)"]
+        SUPDB[("PostgreSQL\nsuperset_meta")]
+        PROJ --> REPDB
+        SUP --> REPDB
+        SUP --> SUPDB
+    end
+
+    subgraph OBS["Observabilité — Prometheus & Grafana"]
+        PROM["prom/prometheus:v3.2.1\nScrape /metrics (10s)\n7 règles alerts.yml"]
+        GRAF["grafana/grafana:11.5.2\n6 Dashboards JSON provisionnés\n(uid: stokora-prometheus)"]
+        PROM -->|"scrape HTTP"| API
+        GRAF -->|"PromQL"| PROM
+    end
+
+    D01 --> AF
+    AF -->|"Quality Gate"| GOLD
+    AF -->|"Inférence"| ML
+    ML --> GOLD
+    AF -->|"Projection"| PROJ
+    GOLD --> PROJ

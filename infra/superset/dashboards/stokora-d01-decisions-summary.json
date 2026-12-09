@@ -1,0 +1,12 @@
+{
+  "slug": "stokora-d01-decisions-summary",
+  "dashboard_title": "STOKORA — D01 Synthèse Décisions Réapprovisionnement",
+  "description": "Suivi des décisions d'optimisation sous contrainte budgétaire HiGHS (validation humaine obligatoire, aucune commande automatique).",
+  "published": true,
+  "datasource_schema": "reporting",
+  "source_table": "decisions_summary_d01",
+  "read_only_rls_enforced": true,
+  "allow_dml": false,
+  "is_simulated": true,
+  "credentials_included": false
+}

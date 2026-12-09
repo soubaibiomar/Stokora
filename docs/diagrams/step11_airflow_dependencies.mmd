@@ -1,0 +1,27 @@
+flowchart LR
+    subgraph DAG1["1. stokora_batch_ingestion"]
+        T1A["verify_data01_manifest\n(SHA-256 & existence)"] --> T1B["run_data_quality_gate\n(inject_quality_failure bloque aval)"]
+        T1B --> T1C["record_ingestion_snapshot\n(marqueur idempotent par business_date)"]
+    end
+
+    subgraph DAG2["2. stokora_gold_refresh"]
+        T2A["verify_gold_manifest\n(sans reset CDC ni replay destructif)"] --> T2B["verify_gold_tables_parity\n(A01, A02, P01, P02)"]
+    end
+
+    subgraph DAG3["3. stokora_forecast_inference"]
+        T3A["verify_selected_model_artifact\n(mllib_gbt_regressor figé)"] --> T3B["check_calendar_eligibility\n(<= 2025-12-24 : eligible\n> 2025-12-24 : unavailable)"]
+        T3B --> T3C["publish_inference_status\n(jamais d'auto-retrain)"]
+    end
+
+    subgraph DAG4["4. stokora_reporting_refresh"]
+        T4A["verify_gold_ready"] --> T4B["coordinate_atomic_projection\n(project_to_postgres.py)"]
+        T4B --> T4C["reconcile_source_vs_target\n(comptage exact par table)"]
+    end
+
+    subgraph DAG5["5. stokora_maintenance"]
+        T5A["audit_storage_and_retention\n(non destructif, vacuum_executed=False)"]
+    end
+
+    DAG1 -.->|"dépendance logique"| DAG2
+    DAG2 -.->|"dépendance logique"| DAG3
+    DAG3 -.->|"dépendance logique"| DAG4

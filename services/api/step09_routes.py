@@ -20,6 +20,7 @@ from services.api.auth import (
     get_principal,
 )
 from services.api.decision_store import DecisionStore, DecisionStoreError
+from services.api.metrics import REGISTRY
 from services.api.forecast_serving import (
     ForecastServingEngine,
     query_forecast_metadata,
@@ -280,7 +281,9 @@ def build_step09_router() -> APIRouter:
         try:
             opt_result = await asyncio.wait_for(asyncio.to_thread(solve_replenishment, opt_scenario), timeout=timeout_s)
         except asyncio.TimeoutError:
+            REGISTRY.observe_solver("TIMEOUT_HTTP", timeout_s)
             raise HTTPException(status_code=504, detail={"code": "solver_timeout", "message": "Optimization exceeded HTTP deadline"})
+        REGISTRY.observe_solver(opt_result.status.value, opt_result.solve_time_ms / 1000.0)
 
         if not opt_result.has_feasible_incumbent:
             raise HTTPException(

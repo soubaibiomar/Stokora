@@ -1,0 +1,30 @@
+flowchart LR
+    subgraph APP["stokora-api:step11-s1 (FastAPI)"]
+        MW["Middleware HTTP\nNormalisation des routes\n(aucun ID haute cardinalité)"]
+        REG["services/api/metrics.py\nRegistre OpenMetrics thread-safe\nCounters, Gauges, Histograms (11 buckets)"]
+        EP["GET /metrics\n(include_in_schema=False)"]
+        MW --> REG
+        REG --> EP
+    end
+
+    subgraph PROM["prom/prometheus:v3.2.1 (127.0.0.1:9091)"]
+        SCRAPE["Scrape HTTP /metrics\nintervalle 10s"]
+        TSDB[("TSDB Locale")]
+        RULES["infra/prometheus/alerts.yml\n7 règles provisoires dev\n(StokoraApiDown, HighErrorRate,\nHighP95Latency, CdcStalled,\nAirflowDagFailed, SolverTimeouts,\nDbRollbacksSpike)"]
+        SCRAPE --> TSDB
+        TSDB --> RULES
+    end
+
+    subgraph GRAF["grafana/grafana:11.5.2 (127.0.0.1:3011)"]
+        DS["Datasource provisionnée\nuid: stokora-prometheus"]
+        D1["01 - Vue d'ensemble Plateforme"]
+        D2["02 - Pipeline Data & CDC"]
+        D3["03 - Airflow & Qualité des Données"]
+        D4["04 - API & PostgreSQL"]
+        D5["05 - ML & Optimisation HiGHS"]
+        D6["06 - Santé Infrastructure"]
+        DS --> D1 & D2 & D3 & D4 & D5 & D6
+    end
+
+    EP -->|"HTTP 200 OpenMetrics"| SCRAPE
+    TSDB -->|"PromQL"| DS

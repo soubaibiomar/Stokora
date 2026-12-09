@@ -61,3 +61,15 @@ Runtime impact for P01/P02: if the owner adopts the UBI 10 Spark candidate, STEP
 ## 5. SCALE-01 through STEP 10 review (2026-12-08)
 
 The five approved business requirements (A01, A02, P01, P02, D01) remain preserved verbatim and are ALL now live end-to-end in isolated synthetic Docker environments through the complete French Next.js + GSAP application (`services/web/`, `stokora-web:step10-s1`, `0C/0H/0M/0L`) backed by FastAPI (`23` routes), Delta Lake, Spark MLlib, HiGHS MILP, and PostgreSQL `16.16` UBI: **A01 PARTIAL**, **A02 PARTIAL**, **P01 PARTIAL**, **P02 PARTIAL**, **D01 PARTIAL** (isolated synthetic E2E **PASS**; real M5 data rights, production IdP, P02 threshold calibration, owner visual review, and SEC-01 JVM supply-chain clearance remain **BLOCKED/PLANNED/NOT VERIFIED**). See [STEP 10 acceptance](../../reports/audits/STEP_10_ACCEPTANCE.md) and [STEP 09 acceptance](../../reports/audits/STEP_09_ACCEPTANCE.md).
+
+---
+
+## STEP 11 Traceability Addendum (Airflow, Superset BI, Prometheus & Grafana — `2026-12-08`)
+
+| Requirement | Airflow DAG | Reporting Table (PostgreSQL RLS) | Superset French Dashboard | Prometheus / Grafana Observability |
+|---|---|---|---|---|
+| **A01** | `stokora_batch_ingestion` -> `stokora_gold_refresh` -> `stokora_reporting_refresh` | `reporting.stock_performance_a01` (`80` rows: `40` `SIM_A`, `40` `SIM_B`) | `STOKORA — A01 Performance & Risque Stock` (`id=1`) | `stokora_reporting_projection_rows`, Grafana `01`, `02`, `04` |
+| **A02** | `stokora_batch_ingestion` -> `stokora_gold_refresh` -> `stokora_reporting_refresh` | `reporting.commercial_events_a02` (`128` rows: `64` `SIM_A`, `64` `SIM_B`) | `STOKORA — A02 Événements Commerciaux` (`id=2`) | `stokora_reporting_projection_rows`, Grafana `01`, `02`, `04` |
+| **P01** | `stokora_forecast_inference` (no auto-retrain; explicit `unavailable` when calendar missing) | `reporting.forecasts_7d_p01` (`1026` rows: `519` `SIM_A`, `507` `SIM_B`) | `STOKORA — P01/P02 Prévisions 7 Jours & Saisonnières` (`id=3`) | `stokora_p01_locked_test_mae`, `stokora_p01_locked_test_wape`, Grafana `05` |
+| **P02** | `stokora_forecast_inference` | `reporting.seasonal_predictions_p02` (`320` rows: `160` `SIM_A`, `160` `SIM_B`) | `STOKORA — P01/P02 Prévisions 7 Jours & Saisonnières` (`id=3`) | `stokora_p02_locked_test_f1`, Grafana `05` |
+| **D01** | `stokora_reporting_refresh` (human approval required; no automatic orders) | `reporting.decisions_summary_d01` | `STOKORA — D01 Synthèse Décisions Réapprovisionnement` (`id=4`) | `stokora_solver_duration_seconds_*`, `stokora_db_tx_commits_total`, Grafana `04`, `05` |

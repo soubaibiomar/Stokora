@@ -1,0 +1,69 @@
+# STOKORA STEP 11D Provisional Development Alert Rules
+# NOTE: Thresholds are evidence-based provisional development defaults, NOT owner-approved production SLOs.
+
+groups:
+  - name: stokora_platform_alerts
+    rules:
+      - alert: StokoraApiDown
+        expr: up{job="stokora_api"} == 0
+        for: 10s
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: "STOKORA API indisponible (scrape target down)"
+          description: "Le service FastAPI step11-api ne répond plus au scrape Prometheus depuis > 10s."
+
+      - alert: StokoraApiHighErrorRate
+        expr: sum(rate(stokora_api_errors_total{status=~"5.."}[2m])) > 0.05
+        for: 30s
+        labels:
+          severity: warning
+          component: api
+        annotations:
+          summary: "Hausse des erreurs HTTP 5xx sur l'API STOKORA"
+
+      - alert: StokoraApiHighP95Latency
+        expr: histogram_quantile(0.95, sum(rate(stokora_api_request_duration_seconds_bucket[5m])) by (le)) > 3.0
+        for: 1m
+        labels:
+          severity: warning
+          component: api
+        annotations:
+          summary: "Latence p95 API supérieure à 3s (seuil provisoire)"
+
+      - alert: StokoraCdcStalled
+        expr: stokora_cdc_stalled == 1 and stokora_cdc_healthy_idle == 0
+        for: 30s
+        labels:
+          severity: critical
+          component: cdc
+        annotations:
+          summary: "Pipeline CDC véritablement bloqué (distingué de HEALTHY_IDLE)"
+
+      - alert: StokoraAirflowDagFailed
+        expr: stokora_airflow_last_dag_success == 0
+        for: 15s
+        labels:
+          severity: warning
+          component: airflow
+        annotations:
+          summary: "Dernière exécution de DAG Airflow en échec"
+
+      - alert: StokoraSolverTimeouts
+        expr: increase(stokora_solver_runs_total{status="TIME_LIMIT"}[10m]) >= 3
+        for: 30s
+        labels:
+          severity: warning
+          component: decision
+        annotations:
+          summary: "Augmentation des dépassements de délai du solveur HiGHS"
+
+      - alert: StokoraDbRollbacksSpike
+        expr: increase(stokora_db_tx_rollbacks_total[5m]) >= 5
+        for: 30s
+        labels:
+          severity: warning
+          component: postgres
+        annotations:
+          summary: "Pic de rollbacks transactionnels PostgreSQL"

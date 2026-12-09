@@ -1,0 +1,12 @@
+{
+  "slug": "stokora-p01-p02-forecasts",
+  "dashboard_title": "STOKORA — P01/P02 Prévisions 7 Jours & Saisonnières",
+  "description": "Suivi des prévisions Spark MLlib GBT (P01 7 jours et P02 saisonnier, sans réentraînement automatique).",
+  "published": true,
+  "datasource_schema": "reporting",
+  "source_table": "forecasts_7d_p01",
+  "read_only_rls_enforced": true,
+  "allow_dml": false,
+  "is_simulated": true,
+  "credentials_included": false
+}

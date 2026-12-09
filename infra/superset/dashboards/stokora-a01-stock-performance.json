@@ -1,0 +1,12 @@
+{
+  "slug": "stokora-a01-stock-performance",
+  "dashboard_title": "STOKORA — A01 Performance & Risque Stock",
+  "description": "Vue BI lecture seule (RLS SIM_A) de la performance et du risque de rupture stock (données synthétiques DATA-01).",
+  "published": true,
+  "datasource_schema": "reporting",
+  "source_table": "stock_performance_a01",
+  "read_only_rls_enforced": true,
+  "allow_dml": false,
+  "is_simulated": true,
+  "credentials_included": false
+}

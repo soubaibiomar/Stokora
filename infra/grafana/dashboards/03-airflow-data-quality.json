@@ -1,0 +1,118 @@
+{
+  "uid": "stokora-airflow-data-quality",
+  "title": "STOKORA \u2014 Airflow & Data Quality",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "tags": [
+    "stokora",
+    "step11"
+  ],
+  "timezone": "utc",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Last Airflow DAG Success",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "stokora-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "expr": "stokora_airflow_last_dag_success",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Complete 7d Forecast Horizons",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "stokora-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "expr": "stokora_forecast_complete_7d_total",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Excluded Incomplete Horizons",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "stokora-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "expr": "stokora_forecast_incomplete_7d_total",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Query Timeouts",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "stokora-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(stokora_query_timeouts_total)",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

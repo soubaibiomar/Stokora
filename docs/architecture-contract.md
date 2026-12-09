@@ -33,3 +33,11 @@ Flux cible Lambda. M5 → Spark batch → Bronze. Transferts opérationnels Post
 | Exposition admin et privilèges CI | P0 | Validation des routes réseau et des identités CI après mise en place |
 
 Les ADR fixent les choix au niveau de la conception. Les contraintes de données sont dans [le contrat canonique](../contracts/data.md). Le test de Compose vérifie le modèle figé du STEP 01. Les scénarios F/R et les mesures d'exécution restent à effectuer aux étapes concernées.
+
+---
+
+## STEP 11 Addendum — Orchestration, BI Reporting & Observability Contract (`2026-12-08`)
+- **Orchestration (STEP 11A):** Apache Airflow (`stokora-airflow:step11-s1`, `LocalExecutor`, PostgreSQL `airflow_meta`) manages 5 idempotent DAGs (`stokora_batch_ingestion`, `stokora_gold_refresh`, `stokora_forecast_inference`, `stokora_reporting_refresh`, `stokora_maintenance`) with `catchup=False`, `max_active_runs=1`, zero Docker socket mount, no automatic model retraining, and non-destructive maintenance (`vacuum_executed=False`).
+- **BI Reporting & RLS (STEP 11B):** Atomic ACID projection (`pipelines/reporting/project_to_postgres.py`) publishes committed Gold snapshots into isolated `stokora_reporting` (`infra/sql/step11_reporting.sql`) with PostgreSQL Row-Level Security (`superset_sim_a_ro`, `superset_sim_b_ro`, read-only `SELECT`, `DELETE` denied `42501`), consumed by Apache Superset (`stokora-superset:step11-s1`, `allow_dml=False`, 4 published French dashboards).
+- **Observability (STEP 11C/11D):** `stokora-api:step11-s1` exposes low-cardinality OpenMetrics at `/metrics` (25 `stokora_*` series, internal network only), scraped by `prom/prometheus:v3.2.1` (7 alert rules, live `StokoraApiDown` firing/recovery verified) and visualized by `grafana/grafana:11.5.2` (6 provisioned JSON dashboards).
+- **Governance:** `SEC-01: PARTIAL`, `Supply-chain assurance: FAIL`, `Canonical & Production: BLOCKED` (zero waivers).

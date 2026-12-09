@@ -1,0 +1,238 @@
+# STOKORA STEP 11 Isolated Operational Qualification Stack (Disposable — NEVER touches canonical stokora-local)
+# Profiles allow RAM-safe phased qualification on 16 GiB hosts while sharing one isolated PostgreSQL 16.16 UBI instance
+# with 4 strictly separated databases and least-privilege roles (including PostgreSQL RLS for Superset reporting).
+
+services:
+  step11-postgres:
+    image: stokora-postgres:sec01-cycle05-f1
+    container_name: stokora-step11-postgres
+    user: "postgres"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+      - /run/postgresql:rw,nosuid,nodev,size=32m
+      - /var/lib/postgresql/data:rw,nosuid,nodev,size=384m
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_USER: stokora_admin
+      POSTGRES_PASSWORD: ${STOKORA_STEP11_DB_ADMIN_PW}
+      APP_PASSWORD: ${STOKORA_STEP11_DB_APP_PW}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        printf '%s' "$$POSTGRES_PASSWORD" > /tmp/pw
+        /usr/pgsql-16/bin/initdb -D "$$PGDATA" --auth=scram-sha-256 --username=stokora_admin --pwfile=/tmp/pw
+        rm -f /tmp/pw
+        echo "host all all 0.0.0.0/0 scram-sha-256" >> "$$PGDATA/pg_hba.conf"
+        echo "listen_addresses = '*'" >> "$$PGDATA/postgresql.conf"
+        echo "unix_socket_directories = '/tmp'" >> "$$PGDATA/postgresql.conf"
+        echo "logging_collector = off" >> "$$PGDATA/postgresql.conf"
+        /usr/pgsql-16/bin/pg_ctl -D "$$PGDATA" -w start
+        export PGPASSWORD="$$POSTGRES_PASSWORD"
+        # 1. Decisions DB (STEP 09D)
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d postgres -c "CREATE DATABASE stokora_step09;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -f /init/step09_decisions.sql
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "CREATE ROLE stokora_api_user LOGIN PASSWORD '$$APP_PASSWORD';"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT USAGE ON SCHEMA step09 TO stokora_api_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT SELECT, INSERT, UPDATE ON step09.budget_allocations, step09.decision_scenarios, step09.decisions TO stokora_api_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT SELECT, INSERT ON step09.decision_audit_log TO stokora_api_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA step09 TO stokora_api_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_step09 -c "REVOKE UPDATE, DELETE, TRUNCATE ON step09.decision_audit_log FROM stokora_api_user;"
+        # 2. Isolated Reporting DB with PostgreSQL Row-Level Security (STEP 11B)
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d postgres -c "CREATE DATABASE stokora_reporting;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -f /init/step11_reporting.sql
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE stokora_reporting_writer LOGIN PASSWORD '$$APP_PASSWORD';"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "ALTER ROLE stokora_reporting_writer BYPASSRLS;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT USAGE ON SCHEMA reporting TO stokora_reporting_writer;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA reporting TO stokora_reporting_writer;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE superset_sim_a_ro LOGIN PASSWORD '$$APP_PASSWORD';"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE superset_sim_b_ro LOGIN PASSWORD '$$APP_PASSWORD';"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT USAGE ON SCHEMA reporting TO superset_sim_a_ro, superset_sim_b_ro;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT SELECT ON ALL TABLES IN SCHEMA reporting TO superset_sim_a_ro, superset_sim_b_ro;"
+        for t in stock_performance_a01 commercial_events_a02 forecasts_7d_p01 seasonal_predictions_p02 decisions_summary_d01; do
+          /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE POLICY pol_sim_a ON reporting.$$t FOR SELECT TO superset_sim_a_ro USING (tenant_id = 'SIM_A');"
+          /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE POLICY pol_sim_b ON reporting.$$t FOR SELECT TO superset_sim_b_ro USING (tenant_id = 'SIM_B');"
+        done
+        # 3. Isolated Airflow & Superset metadata databases
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d postgres -c "CREATE ROLE airflow_user LOGIN PASSWORD '$$APP_PASSWORD';"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d postgres -c "CREATE DATABASE airflow_meta OWNER airflow_user;"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d postgres -c "CREATE ROLE superset_user LOGIN PASSWORD '$$APP_PASSWORD';"
+        /usr/pgsql-16/bin/psql -h /tmp -U stokora_admin -d postgres -c "CREATE DATABASE superset_meta OWNER superset_user;"
+        /usr/pgsql-16/bin/pg_ctl -D "$$PGDATA" -w stop
+        exec /usr/pgsql-16/bin/postgres -D "$$PGDATA"
+    volumes:
+      - ../../infra/sql/step09_decisions.sql:/init/step09_decisions.sql:ro
+      - ../../infra/sql/step11_reporting.sql:/init/step11_reporting.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/pgsql-16/bin/pg_isready -U stokora_api_user -d stokora_step09 -h 127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - step11-net
+
+  step11-api:
+    image: stokora-api:step11-s1
+    container_name: stokora-step11-api
+    user: "1002:1002"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2560m
+    cpus: 2.0
+    pids_limit: 512
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=512m
+    environment:
+      HOME: /tmp
+      JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp
+      STOKORA_API_GOLD_ROOT: /data/business_gold
+      STOKORA_API_FORECAST_ROOT: /data/forecasts
+      STOKORA_API_JWT_SECRET: ${STOKORA_STEP11_JWT_SECRET}
+      STOKORA_DECISION_DB_HOST: step11-postgres
+      STOKORA_DECISION_DB_PORT: "5432"
+      STOKORA_DECISION_DB_NAME: stokora_step09
+      STOKORA_DECISION_DB_USER: stokora_api_user
+      STOKORA_DECISION_DB_PASSWORD: ${STOKORA_STEP11_DB_APP_PW}
+    volumes:
+      - ${STOKORA_STEP11_DATA_DIR}:/data:ro
+    depends_on:
+      step11-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks:
+      - step11-net
+
+  step11-prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: stokora-step11-prometheus
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    tmpfs:
+      - /prometheus:rw,nosuid,nodev,size=128m,uid=65534,gid=65534
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=2h"
+    volumes:
+      - ../../infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../../infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:9091:9090"
+    depends_on:
+      step11-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/ready || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - step11-net
+
+  step11-grafana:
+    image: grafana/grafana:11.5.2
+    container_name: stokora-step11-grafana
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m,mode=1777
+      - /var/lib/grafana:rw,nosuid,nodev,size=128m,uid=472,gid=0
+    environment:
+      GF_SECURITY_ADMIN_USER: stokora_ops
+      GF_SECURITY_ADMIN_PASSWORD: ${STOKORA_STEP11_GRAFANA_PW}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - ../../infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3011:3000"
+    depends_on:
+      step11-prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - step11-net
+
+  step11-airflow:
+    image: stokora-airflow:step11-s1
+    container_name: stokora-step11-airflow
+    profiles: ["airflow"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1024m
+    cpus: 1.0
+    pids_limit: 256
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow_user:${STOKORA_STEP11_DB_APP_PW}@step11-postgres:5432/airflow_meta
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "False"
+      AIRFLOW__CORE__FERNET_KEY: ${STOKORA_STEP11_FERNET_KEY}
+    volumes:
+      - ../../infra/airflow/dags:/opt/airflow/dags:ro
+      - ${STOKORA_STEP11_DATA_DIR}:/opt/stokora/data:ro
+      - ${STOKORA_STEP11_DATASETS_DIR}:/opt/stokora/datasets:ro
+      - ${STOKORA_STEP11_AIRFLOW_STATE}:/opt/stokora/airflow_state
+    entrypoint:
+      - sh
+      - -c
+      - |
+        airflow db migrate
+        airflow users create --username stokora_af --password "${STOKORA_STEP11_AF_PW}" --firstname Stokora --lastname Ops --role Admin --email ops@stokora.local || true
+        exec airflow standalone
+    depends_on:
+      step11-postgres:
+        condition: service_healthy
+    networks:
+      - step11-net
+
+  step11-superset:
+    image: stokora-superset:step11-s1
+    container_name: stokora-step11-superset
+    profiles: ["superset"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1024m
+    cpus: 1.0
+    pids_limit: 256
+    environment:
+      SUPERSET_SECRET_KEY: ${STOKORA_STEP11_SUPERSET_SECRET}
+      SUPERSET_LOAD_EXAMPLES: "no"
+    ports:
+      - "127.0.0.1:8089:8088"
+    depends_on:
+      step11-postgres:
+        condition: service_healthy
+    networks:
+      - step11-net
+
+networks:
+  step11-net:
+    driver: bridge

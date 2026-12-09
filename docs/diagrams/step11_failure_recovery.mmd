@@ -1,0 +1,18 @@
+flowchart TD
+    START(["État nominal\nstep11-api UP\nStokoraApiDown = inactive"]) --> INJ["Injection de panne\ndocker stop stokora-step11-api"]
+    INJ --> SCRAPE_FAIL["Prometheus scrape /metrics\nup{job='stokora-api'} == 0"]
+    SCRAPE_FAIL --> PENDING["Alerte StokoraApiDown\nstate = pending (for: 10s)"]
+    PENDING --> FIRING["Alerte StokoraApiDown\nstate = firing\n(confirmé via /api/v1/alerts)"]
+    FIRING --> REC["Récupération\ndocker start stokora-step11-api"]
+    REC --> HEALTH["Healthcheck /health\nHTTP 200 OK"]
+    HEALTH --> RESOLVED["Prometheus scrape /metrics\nup{job='stokora-api'} == 1\nStokoraApiDown résolue"]
+
+    subgraph ROLLBACK["Protection Transactionnelle Reporting (STEP 11B)"]
+        R1["Projection en cours\nSTOKORA_REPORTING_INJECT_FAIL=true"] --> R2["ROLLBACK ACID automatique"]
+        R2 --> R3["Snapshot précédent intact\n(aucune corruption BI)"]
+    end
+
+    subgraph QUALITY["Protection Quality Gate Airflow (STEP 11A)"]
+        Q1["stokora_batch_ingestion\ninject_quality_failure=true"] --> Q2["run_data_quality_gate FAILED"]
+        Q2 --> Q3["record_ingestion_snapshot\nUPSTREAM_FAILED (aval bloqué)"]
+    end
