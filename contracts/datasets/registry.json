@@ -1,0 +1,60 @@
+{
+  "registry_version": 2,
+  "updated_on": "2026-12-09",
+  "rule": "A dataset is selectable only when every gate in required_gates_for_selection is PASS. Status values are evidence-based; an agent may not set a security gate to PASS.",
+  "required_gates_for_selection": ["acquisition", "license", "profiling", "bronze", "silver", "gold_publication", "security_runtime"],
+  "datasets": [
+    {
+      "identity": "synthetic_demo",
+      "label_fr": "Données synthétiques — Démonstration",
+      "kind": "synthetic",
+      "is_simulated": true,
+      "lifecycle": "ACTIVE",
+      "gates": {"acquisition": "PASS", "license": "PASS", "profiling": "PASS", "bronze": "PASS", "silver": "PASS", "gold_publication": "PASS", "security_runtime": "PASS"},
+      "security_note": "Spark/API runtime authorized for isolated synthetic development only.",
+      "units": {"sales": "units (simulated)", "money": "MAD (simulated, exact decimals)"},
+      "capabilities": {"A01": "AVAILABLE", "A02": "AVAILABLE", "P01": "AVAILABLE", "P02": "AVAILABLE", "D01": "AVAILABLE"}
+    },
+    {
+      "identity": "freshretailnet_lt",
+      "label_fr": "FreshRetailNet-LT — Données réelles",
+      "kind": "real_anonymized",
+      "is_simulated": false,
+      "lifecycle": "PROFILED",
+      "publisher": "Dingdong Inc.",
+      "source": "https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-LT",
+      "revision": "dcf724623c45d4b0029521297618eff1a95668ec",
+      "license": "CC BY 4.0",
+      "gates": {"acquisition": "PASS", "license": "PASS", "profiling": "PASS", "bronze": "BLOCKED", "silver": "BLOCKED", "gold_publication": "BLOCKED", "security_runtime": "BLOCKED"},
+      "blocker": "SECURITY_BLOCKED: Spark/API runtime 0 CRITICAL / 24 HIGH (16 CVE IDs in bundled Jackson, Guava, Jetty, JLine JARs) is not authorized for real data. Adapter verified on synthetic fixtures only.",
+      "units": {"sales": "normalized_sales_index (publisher-normalized, coefficient unknown)", "money": "UNAVAILABLE"},
+      "capabilities": {"A01": "PARTIAL", "A02": "PARTIAL", "P01": "PARTIAL", "P02": "PARTIAL", "D01": "UNAVAILABLE"}
+    },
+    {
+      "identity": "rts_mendeley",
+      "label_fr": "Retail Transactions and Stocks — Données réelles",
+      "kind": "real",
+      "is_simulated": false,
+      "lifecycle": "DOWNLOAD_BLOCKED",
+      "source": "https://data.mendeley.com/datasets/27x8mjm8k4/1",
+      "doi": "10.17632/27x8mjm8k4.1",
+      "license": "CC BY 4.0 (repository-listed, not verified locally)",
+      "gates": {"acquisition": "BLOCKED", "license": "NOT TESTED", "profiling": "NOT TESTED", "bronze": "NOT TESTED", "silver": "NOT TESTED", "gold_publication": "NOT TESTED", "security_runtime": "BLOCKED"},
+      "blocker": "DOWNLOAD_BLOCKED: official download previously returned HTTP 403; no manually downloaded file present in data/external/rts_mendeley_27x8mjm8k4_v1 on 2026-12-09.",
+      "units": {"sales": "UNKNOWN until profiled", "money": "UNKNOWN until profiled"},
+      "capabilities": {"A01": "NOT TESTED", "A02": "NOT TESTED", "P01": "NOT TESTED", "P02": "NOT TESTED", "D01": "NOT TESTED"}
+    },
+    {
+      "identity": "m5",
+      "label_fr": "M5 Forecasting — Archivé",
+      "kind": "real",
+      "is_simulated": false,
+      "lifecycle": "ARCHIVED",
+      "rights": "RIGHTS_BLOCKED",
+      "selectable": false,
+      "note": "Removed from the active roadmap. Downloaded files, manifests, importer, rights gate require_real_m5_clearance() and historical evidence are preserved unchanged.",
+      "gates": {"acquisition": "N/A", "license": "BLOCKED", "profiling": "N/A", "bronze": "BLOCKED", "silver": "BLOCKED", "gold_publication": "BLOCKED", "security_runtime": "BLOCKED"},
+      "capabilities": {"A01": "N/A", "A02": "N/A", "P01": "N/A", "P02": "N/A", "D01": "N/A"}
+    }
+  ]
+}

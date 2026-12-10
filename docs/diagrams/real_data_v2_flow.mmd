@@ -1,0 +1,27 @@
+%% STOKORA REAL-DATA V2 — sources, gates and Medallion flow (2026-12-09). Editable Mermaid.
+flowchart LR
+  subgraph SRC[Sources]
+    FRN[(FreshRetailNet-LT<br/>HF dcf72462 · CC BY 4.0<br/>train 7 869 549 · eval 70 000)]
+    RTS[(RTS Mendeley<br/>DOWNLOAD_BLOCKED)]
+    SYN[(Synthétique<br/>is_simulated)]
+    M5[(M5<br/>ARCHIVED · RIGHTS_BLOCKED)]
+  end
+  subgraph HOST[Hôte isolé · tools/real_data]
+    ACQ[load_dataset révision épinglée<br/>SHA-256 = LFS Hub]
+    PROF[Profilage DuckDB<br/>baselines · censure]
+  end
+  GATE{{require_real_data_runtime_clearance<br/>SECURITY_BLOCKED}}
+  subgraph SPARK[Spark 4.0.5 + Delta · synthétique uniquement]
+    BR[Bronze Delta<br/>txnAppId idempotent]
+    SV[Silver<br/>11 codes de quarantaine]
+    GD[Gold<br/>8 marts agrégés]
+  end
+  REG[[registry.json<br/>sélection = portails PASS]]
+  WEB[Next.js · sélecteur de source<br/>synthétique actif]
+  FRN --> ACQ --> PROF
+  ACQ -. réel .-> GATE
+  GATE -. bloqué .-> BR
+  SYN --> BR --> SV --> GD --> WEB
+  REG --> WEB
+  M5 -. non sélectionnable .-> REG
+  RTS -. non profilé .-> REG

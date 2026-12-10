@@ -214,3 +214,14 @@ The independent review retained the SEC-01 PARTIAL and STEP 08 BLOCKED gates. It
 | `STEP11-SEC-03` | `apache/airflow:slim-3.4.0-python3.12` (`sha256:2d3e42b9…`) | `30C / 445H` | `6C / 460H` (`6C / 297H` distinct) | **OPEN — STILL BLOCKED** |
 | `STEP11-SEC-04` | `apache/superset:6.1.0` (`sha256:16b50bbe…`) | `32C / 1896H` | `21C / 876H` (`20C / 648H` distinct) | **OPEN — STILL BLOCKED** |
 | `STEP11-SEC-05` | `stokora-api:step11-s1` | `0C / 24H` | `0C / 24H` (`16` distinct Spark JVM) | **OPEN (EXISTING) — BLOCKS CANONICAL/PROD** |
+
+## REAL-DATA V2 — FreshRetailNet-LT integration (2026-12-09)
+
+| ID | Sujet | Constat | Statut |
+|---|---|---|---|
+| `RD2-SEC-01` | Traitement de données réelles par le runtime Spark/API | Runtime `0C / 24H` (16 CVE distinctes : Jackson core/databind, Guava, Jetty http/security, JLine), autorisé pour le développement synthétique isolé seulement. Les notes de version Spark 4.2.0 donnent Jackson 2.21.2, sous les versions corrigées exigées (2.21.4 / 2.21.7) : aucune remédiation supportée nouvelle. `require_real_data_runtime_clearance()` lève `SECURITY_BLOCKED`. | **OPEN — BLOCKS real Bronze/Silver/Gold, MLlib, CDC replay** |
+| `RD2-DATA-01` | Source RTS Mendeley (DOI 10.17632/27x8mjm8k4.1) | Téléchargement officiel précédent en HTTP 403 ; aucun fichier déposé manuellement au 2026-12-09 ; pas de nouvelle tentative automatisée. | **OPEN — DOWNLOAD_BLOCKED** |
+| `RD2-DATA-02` | Hiérarchie FreshRetailNet-LT | La catégorie N3 `161` a deux parents N2 (`37`, `59`) et deux N1 (`13`, `23`), dans le même groupe `3`, sur 8 produits (5 + 3). Chemin complet par produit unique (0 conflit). Revérifié le 2026-12-10 (`reconcile_series_frn.py`). Signalé, non rejeté ; agréger sur le chemin complet. | OPEN (observation) |
+| `RD2-DATA-03` | Normalisation des ventes | Coefficient éditeur inconnu ; aucune conversion en unités physiques, aucun D01 réel possible. | ACCEPTED LIMITATION (source) |
+| `RD2-DATA-04` | Cache Arrow `load_dataset` | 3 391 352 711 o non utilisés par STOKORA ; suppression = décision du propriétaire. | OPEN (owner decision) |
+| `RD2-M5-01` | M5 | Archivé, `RIGHTS_BLOCKED`, non sélectionnable ; fichiers, importeurs, garde et preuves conservés. | CLOSED (decision applied) |

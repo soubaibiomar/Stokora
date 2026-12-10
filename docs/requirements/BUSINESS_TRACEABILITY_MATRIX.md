@@ -73,3 +73,15 @@ The five approved business requirements (A01, A02, P01, P02, D01) remain preserv
 | **P01** | `stokora_forecast_inference` (no auto-retrain; explicit `unavailable` when calendar missing) | `reporting.forecasts_7d_p01` (`1026` rows: `519` `SIM_A`, `507` `SIM_B`) | `STOKORA — P01/P02 Prévisions 7 Jours & Saisonnières` (`id=3`) | `stokora_p01_locked_test_mae`, `stokora_p01_locked_test_wape`, Grafana `05` |
 | **P02** | `stokora_forecast_inference` | `reporting.seasonal_predictions_p02` (`320` rows: `160` `SIM_A`, `160` `SIM_B`) | `STOKORA — P01/P02 Prévisions 7 Jours & Saisonnières` (`id=3`) | `stokora_p02_locked_test_f1`, Grafana `05` |
 | **D01** | `stokora_reporting_refresh` (human approval required; no automatic orders) | `reporting.decisions_summary_d01` | `STOKORA — D01 Synthèse Décisions Réapprovisionnement` (`id=4`) | `stokora_solver_duration_seconds_*`, `stokora_db_tx_commits_total`, Grafana `04`, `05` |
+
+## REAL-DATA V2 addendum — FreshRetailNet-LT (`2026-12-09`)
+
+The five questions are unchanged. Real-data coverage (details: `docs/data/REAL_DATASET_CAPABILITY_MATRIX.md`):
+
+| Question | FreshRetailNet-LT | Evidence | Gap |
+|---|---|---|---|
+| A01 | Partial | stockout frequency/duration/availability/hourly profile implemented in Gold, verified on synthetic fixture (Spark 5/5); full-data stockout exposure measured on host (22.16 % of 06–22 h hours) | overstock, turnover, immobilized value unavailable (no stock quantity or value); real Gold publication BLOCKED |
+| A02 | Partial | daily/monthly sales, non-working days, activity and discount bands in Gold (observed association) | no currency revenue; real publication BLOCKED |
+| P01 | Partial | host baselines on 2 chronological folds (MA7 WAPE 0.357 / 0.330); eval split locked | MLlib + MLflow BLOCKED |
+| P02 | Partial | 2 annual cycles at dataset level; 6,592 / 10,005 series with lag-364 week | classification models BLOCKED; annual claims not supported yet |
+| D01 | Unavailable | normalized sales, no stock/cost/supplier | physical purchasing recommendation impossible from this source |

@@ -1,5 +1,7 @@
 # Données locales
 
+> **Mise à jour 2026-12-09 — M5 ARCHIVÉ / RIGHTS_BLOCKED / NON SÉLECTIONNABLE.** La source réelle principale est désormais FreshRetailNet-LT (`data/external/freshretailnet_lt`, voir `docs/data/REAL_DATASET_STRATEGY.md`). Les instructions M5 ci-dessous sont conservées comme historique ; ne pas relancer de démarche Kaggle.
+
 ## Acquisition et exécution M5
 
 Se connecter à son propre compte Kaggle, consulter les conditions et les accepter si elles permettent l'usage prévu. Télécharger manuellement `calendar.csv`, `sell_prices.csv` et `sales_train_validation.csv`, puis extraire les fichiers sous `data/local/m5/`. Conserver la vraie date de récupération. Pour le jeu optionnel `sales_train_evaluation.csv`, ajouter `--evaluation`. [Données M5](https://www.kaggle.com/competitions/m5-forecasting-accuracy/data) · [Règles de la compétition](https://www.kaggle.com/competitions/m5-forecasting-accuracy/rules)
