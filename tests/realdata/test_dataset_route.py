@@ -1,0 +1,61 @@
+"""API route test for the server-authoritative dataset catalogue (runs in the API image, metadata only)."""
+
+import asyncio
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from fastapi import HTTPException
+from starlette.requests import Request
+
+from services.api import dataset_routes
+from services.api.auth import get_principal
+
+
+def endpoint(router):
+    (route,) = [r for r in router.routes if r.path == dataset_routes.ROUTE]
+    return route
+
+
+def request(headers=None):
+    scope = {"type": "http", "method": "GET", "path": dataset_routes.ROUTE, "query_string": b"",
+             "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()]}
+    return Request(scope)
+
+
+class DatasetRouteTests(unittest.TestCase):
+    def test_route_registered_and_authenticated(self):
+        from services.api.app import create_app
+        app = create_app()
+        self.assertIn(dataset_routes.ROUTE, app.openapi()["paths"])  # works with lazily included routers
+        route = endpoint(dataset_routes.build_dataset_router())
+        self.assertIn(get_principal, [d.call for d in route.dependant.dependencies])
+        with self.assertRaises(HTTPException) as ctx:
+            get_principal(request())
+        self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_catalogue_body_and_no_store(self):
+        route = endpoint(dataset_routes.build_dataset_router())
+        response = asyncio.run(route.endpoint(principal=object()))
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        body = json.loads(response.body)
+        self.assertEqual(body["authority"], "server")
+        selectable = {d["identity"]: d["selectable"] for d in body["datasets"]}
+        self.assertEqual(selectable, {"synthetic_demo": True, "freshretailnet_lt": False, "rts_mendeley": False})
+
+    def test_missing_registry_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            route = endpoint(dataset_routes.build_dataset_router(Path(tmp) / "absent.json"))
+            with self.assertRaises(HTTPException) as ctx:
+                asyncio.run(route.endpoint(principal=object()))
+            self.assertEqual(ctx.exception.status_code, 503)
+            bad = Path(tmp) / "bad.json"
+            bad.write_text("{not json")
+            route = endpoint(dataset_routes.build_dataset_router(bad))
+            with self.assertRaises(HTTPException):
+                asyncio.run(route.endpoint(principal=object()))
+
+
+if __name__ == "__main__":
+    unittest.main()

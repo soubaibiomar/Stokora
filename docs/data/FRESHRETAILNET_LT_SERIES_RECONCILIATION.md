@@ -4,7 +4,7 @@ Révision `dcf724623c45d4b0029521297618eff1a95668ec`, split `train` uniquement. 
 
 - Script : `tools/real_data/scripts/reconcile_series_frn.py` (DuckDB, lecture seule, hôte isolé `tools/real_data`).
 - Sortie : `profiling/series_reconciliation.json` du répertoire de preuves `real-data-checkpoint` (hors Git).
-- Exécution : 2026-12-10, n = 1, environ 2 s.
+- Exécution : 2026-12-10, n = 1 ; requêtes chronométrées 0,66 s au total (`timings_s`), chargement initial non chronométré.
 
 ## 1. Fenêtre et grille
 

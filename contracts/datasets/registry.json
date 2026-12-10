@@ -40,7 +40,7 @@
       "doi": "10.17632/27x8mjm8k4.1",
       "license": "CC BY 4.0 (repository-listed, not verified locally)",
       "gates": {"acquisition": "BLOCKED", "license": "NOT TESTED", "profiling": "NOT TESTED", "bronze": "NOT TESTED", "silver": "NOT TESTED", "gold_publication": "NOT TESTED", "security_runtime": "BLOCKED"},
-      "blocker": "DOWNLOAD_BLOCKED: official download previously returned HTTP 403; no manually downloaded file present in data/external/rts_mendeley_27x8mjm8k4_v1 on 2026-12-09.",
+      "blocker": "DOWNLOAD_BLOCKED: official download previously returned HTTP 403; no manually downloaded file present in the local external-data area on 2026-12-09.",
       "units": {"sales": "UNKNOWN until profiled", "money": "UNKNOWN until profiled"},
       "capabilities": {"A01": "NOT TESTED", "A02": "NOT TESTED", "P01": "NOT TESTED", "P02": "NOT TESTED", "D01": "NOT TESTED"}
     },

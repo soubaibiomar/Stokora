@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Database, FlaskConical, Lock } from "lucide-react";
-import { CAPABILITY_LABEL, DATA_SOURCES, activeDataSource, type DataSource } from "@/lib/data-sources";
+import { CAPABILITY_LABEL, DATA_SOURCES, activeDataSource, fetchDataSources, type CatalogueOrigin, type DataSource } from "@/lib/data-sources";
 import { cx } from "./ui/primitives";
 import { DUR, EASE, STAGGER, gsap, prefersReducedMotion } from "@/lib/motion";
 
@@ -12,7 +12,17 @@ import { DUR, EASE, STAGGER, gsap, prefersReducedMotion } from "@/lib/motion";
  */
 export function DataSourceMenu() {
   const [open, setOpen] = useState(false);
-  const active = activeDataSource();
+  const [catalogue, setCatalogue] = useState<{ sources: DataSource[]; origin: CatalogueOrigin | "loading" }>({ sources: DATA_SOURCES, origin: "loading" });
+  const sources = catalogue.sources;
+  const active = activeDataSource(sources);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchDataSources(controller.signal).then((next) => {
+      if (!controller.signal.aborted) setCatalogue(next);
+    });
+    return () => controller.abort();
+  }, []);
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -48,12 +58,18 @@ export function DataSourceMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="data-source-menu"
-        aria-label={`Source de données : ${active.label} — afficher les sources`}
+        aria-label={`Source de données : ${active?.label ?? "aucune source active"} — afficher les sources`}
         title="Toutes les données affichées sont simulées (démonstration isolée)"
         className="inline-flex items-center gap-1.5 rounded-full bg-lavender px-3 py-1.5 text-[11.5px] font-bold text-indigo-strong hover:bg-lavender-2"
       >
         <FlaskConical className="h-3.5 w-3.5" aria-hidden />
-        <span className="hidden sm:inline">Données </span>synthétiques
+        {!active ? (
+          <>Aucune source active</>
+        ) : active.isSimulated ? (
+          <><span className="hidden sm:inline">Données </span>synthétiques</>
+        ) : (
+          <>{active.label}</>
+        )}
       </button>
       {open && (
         <div
@@ -66,10 +82,17 @@ export function DataSourceMenu() {
           <div className="border-b border-line bg-lavender-2 px-4 py-3">
             <p className="text-sm font-bold text-midnight">Sources de données</p>
             <p className="mt-0.5 text-xs text-ink-3">Seules les sources ayant franchi les contrôles d’ingestion, de publication et de sécurité sont sélectionnables.</p>
+            <p className="mt-1 text-[11px] text-ink-3" data-catalogue-origin={catalogue.origin}>
+              {catalogue.origin === "server"
+                ? "Disponibilité confirmée par le serveur."
+                : catalogue.origin === "loading"
+                  ? "Vérification de la disponibilité auprès du serveur…"
+                  : "Catalogue local : disponibilité non confirmée par le serveur."}
+            </p>
           </div>
           <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain">
-            {DATA_SOURCES.map((s) => (
-              <SourceItem key={s.identity} source={s} active={s.identity === active.identity} />
+            {sources.map((s) => (
+              <SourceItem key={s.identity} source={s} active={s.identity === active?.identity} />
             ))}
           </ul>
         </div>

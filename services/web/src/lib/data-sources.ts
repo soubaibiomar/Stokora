@@ -1,15 +1,17 @@
 /**
  * Data-source catalogue shown by the header selector.
  *
- * Mirror of contracts/datasets/registry.json (public view, M5 excluded). `selectable` is derived from
- * gate evidence on the server side of the contract and is checked by scripts/ui/check_data_sources_sync.mjs.
+ * Authority: GET /api/v1/datasets/capabilities (server, computed from contracts/datasets/registry.json).
+ * DATA_SOURCES below is only (1) French presentation text and (2) a fallback mirror shown, labelled as
+ * unconfirmed, when the server catalogue cannot be read. Drift is checked by scripts/ui/check_data_sources_sync.mjs.
  * Only facts verified by full-dataset profiling are listed; no KPI is shown for a non-selectable source.
  */
 
 export type CapabilityState = "AVAILABLE" | "PARTIAL" | "UNAVAILABLE" | "NOT TESTED";
+export type CatalogueOrigin = "server" | "static";
 
 export interface DataSource {
-  identity: "synthetic_demo" | "freshretailnet_lt" | "rts_mendeley";
+  identity: string;
   label: string;
   kind: "synthetic" | "real_anonymized" | "real";
   isSimulated: boolean;
@@ -80,4 +82,62 @@ export const CAPABILITY_LABEL: Record<CapabilityState, string> = {
   "NOT TESTED": "Non testée",
 };
 
-export const activeDataSource = (): DataSource => DATA_SOURCES.find((s) => s.selectable) as DataSource;
+export const activeDataSource = (sources: DataSource[] = DATA_SOURCES): DataSource | null =>
+  sources.find((s) => s.selectable) ?? null;
+
+export const CAPABILITIES_ENDPOINT = "/api/proxy/api/v1/datasets/capabilities";
+const QUESTIONS = ["A01", "A02", "P01", "P02", "D01"] as const;
+const STATES = new Set<string>(["AVAILABLE", "PARTIAL", "UNAVAILABLE", "NOT TESTED"]);
+const KINDS = new Set<string>(["synthetic", "real_anonymized", "real"]);
+
+/**
+ * Validate the server catalogue and merge it with local presentation text.
+ * Server fields win for everything that decides behaviour (selectable, lifecycle, capabilities, kind,
+ * simulation flag). Local text is used only for French labels of identities the server also lists.
+ * Returns null when the body is not a valid server catalogue (the caller then shows the fallback).
+ */
+export function mergeServerCatalogue(body: unknown, local: DataSource[] = DATA_SOURCES): DataSource[] | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as { authority?: unknown; datasets?: unknown };
+  if (b.authority !== "server" || !Array.isArray(b.datasets)) return null;
+  const out: DataSource[] = [];
+  for (const raw of b.datasets as Record<string, unknown>[]) {
+    if (!raw || typeof raw.identity !== "string" || typeof raw.selectable !== "boolean"
+      || typeof raw.is_simulated !== "boolean" || typeof raw.lifecycle !== "string"
+      || typeof raw.kind !== "string" || !KINDS.has(raw.kind)) return null;
+    if (raw.identity === "m5") return null; // archived sources are never served
+    const caps = raw.capabilities as Record<string, unknown> | undefined;
+    if (!caps || !QUESTIONS.every((q) => typeof caps[q] === "string" && STATES.has(caps[q] as string))) return null;
+    const known = local.find((s) => s.identity === raw.identity);
+    const units = raw.units as { sales?: unknown; money?: unknown } | undefined;
+    out.push({
+      identity: raw.identity,
+      label: known?.label ?? (typeof raw.label_fr === "string" ? raw.label_fr : raw.identity),
+      kind: raw.kind as DataSource["kind"],
+      isSimulated: raw.is_simulated,
+      selectable: raw.selectable,
+      lifecycle: raw.lifecycle,
+      statusLabel: known && known.lifecycle === raw.lifecycle ? known.statusLabel : raw.selectable ? "Source active" : `Non sélectionnable (${raw.lifecycle})`,
+      blocker: raw.selectable ? undefined : known?.blocker ?? (typeof raw.blocker === "string" ? raw.blocker : "Source non sélectionnable."),
+      license: known?.license ?? (typeof raw.license === "string" ? raw.license : undefined),
+      attribution: known?.attribution,
+      units: known?.units ?? { sales: String(units?.sales ?? "Inconnue"), money: String(units?.money ?? "Inconnue") },
+      facts: known && known.lifecycle === raw.lifecycle ? known.facts : undefined,
+      capabilities: Object.fromEntries(QUESTIONS.map((q) => [q, caps[q] as CapabilityState])) as DataSource["capabilities"],
+    });
+  }
+  return out;
+}
+
+export async function fetchDataSources(signal?: AbortSignal): Promise<{ sources: DataSource[]; origin: CatalogueOrigin }> {
+  try {
+    const res = await fetch(CAPABILITIES_ENDPOINT, { credentials: "same-origin", cache: "no-store", signal });
+    if (res.ok) {
+      const merged = mergeServerCatalogue(await res.json());
+      if (merged) return { sources: merged, origin: "server" };
+    }
+  } catch {
+    // fall through to the labelled fallback; never treat it as confirmed
+  }
+  return { sources: DATA_SOURCES, origin: "static" };
+}

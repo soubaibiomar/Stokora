@@ -22,6 +22,7 @@ const ALLOWED_GET_STATIC = new Set([
   "api/v1/forecasts/seasonal",
   "api/v1/forecasts/models",
   "api/v1/decisions",
+  "api/v1/datasets/capabilities",
 ]);
 
 const ALLOWED_POST_STATIC = new Set([
