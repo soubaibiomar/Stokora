@@ -84,7 +84,8 @@ def evaluate(record: dict, measured: dict) -> dict:
     if record.get("issue") != ISSUE:
         raise ClearanceError("Clearance record is not bound to RD2-SEC-01.")
     if record.get("status") != "APPROVED" or record.get("revoked") is not False:
-        raise ClearanceError(f"Real-data runtime clearance is {record.get('status', 'ABSENT')}.")
+        state = "REVOKED" if record.get("revoked") is not False else record.get("status", "ABSENT")
+        raise ClearanceError(f"Real-data runtime clearance is {state}.")
     policy = record.get("policy") or {}
     if policy.get("max_critical") != 0 or policy.get("max_high") != 0 or policy.get("suppressions_allowed") is not False:
         raise ClearanceError("Clearance policy is weaker than 0 CRITICAL / 0 HIGH / no suppression.")

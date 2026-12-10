@@ -1,0 +1,73 @@
+{
+  "issue": "RD2-SEC-01",
+  "status": "APPROVED",
+  "revoked": false,
+  "revocation": "Set status to REVOKED or revoked to true; require_clearance() then fails closed in every runtime.",
+  "approved_by": "Omar Soubaibi (project owner)",
+  "approval_date": "2026-12-10",
+  "approval_reference": "Owner directive 'Adopt Secure D2 Runtime and Execute FreshRetailNet-LT Real-Data Pipeline', section 1, conditional on final verification (supply chain, Delta retention, full CDC chain).",
+  "scope": "Controlled STOKORA real-data processing of Dingdong-Inc/FreshRetailNet-LT in isolated candidate storage. Exact runtime content only; tags are never trusted.",
+  "source_commit": "cb458feeb6b08714f070c1bd82874b50f9a22afb",
+  "build_provenance": {
+    "image_label_base_commit": "9d173add2e9c39640ad36b06ffc6318b8e82dd4f",
+    "build_configuration_commit": "1e41114",
+    "build_logs": "docs/evidence/rd2-sec01-final/build/build_spark_d2.log, build_api_d2.log (main worktree)",
+    "pinned_artifacts": 88,
+    "pinned_sha256_verified": "88/88",
+    "image_jar_inventory": "253 jars per image: 210 identical to official spark image, 39 pinned, 4 re-shaded with recorded hashes, 0 unapproved"
+  },
+  "policy": {
+    "max_critical": 0,
+    "max_high": 0,
+    "suppressions_allowed": false
+  },
+  "runtimes": [
+    {
+      "role": "spark",
+      "candidate": "rd2-sec01-d2",
+      "image_id": "sha256:2b9e13adfe9fb4d80b445d62ae9cacfddce307189d1c5913eb05dbd735d692b7",
+      "fingerprint": "ebe424cd1e4aacb2fa739e5d54d877d478788f8d929dc6d047c1bff41a1f5c19",
+      "scan": {
+        "tool": "trivy 0.77.0",
+        "date": "2026-12-10T14:41:34Z",
+        "db": "vulnerability-db sha256 b07b07e744d1772e45621f3f7e7a9e55c1fc16f5b2448000df08774d8f21a2e2 (updated 2026-12-10T09:47:28Z); java-db sha256 d565aada87ea380a798d290007198f20b0da36be28934f2caf329864b77f656f (updated 2026-12-10T00:59:47Z)",
+        "critical": 0,
+        "high": 0,
+        "medium": 5,
+        "suppressions": 0,
+        "sbom_components": 573,
+        "sbom_sha256": "3d2a8ea5ce68614378210c26b598e085db9ecd646866c42d0b912f6488fdd3ff"
+      }
+    },
+    {
+      "role": "api",
+      "candidate": "rd2-sec01-d2",
+      "image_id": "sha256:35a7faf44501dfddb338cc5b39a823c1469bc9a09ec049fba2cb3ad126612dc6",
+      "fingerprint": "f6c38e7c7865954655d54e5d0b71e11ffcd9095eb197ff118c7abc37fab66829",
+      "scan": {
+        "tool": "trivy 0.77.0",
+        "date": "2026-12-10T14:42:15Z",
+        "db": "vulnerability-db sha256 b07b07e744d1772e45621f3f7e7a9e55c1fc16f5b2448000df08774d8f21a2e2 (updated 2026-12-10T09:47:28Z); java-db sha256 d565aada87ea380a798d290007198f20b0da36be28934f2caf329864b77f656f (updated 2026-12-10T00:59:47Z)",
+        "critical": 0,
+        "high": 0,
+        "medium": 5,
+        "suppressions": 0,
+        "sbom_components": 552,
+        "sbom_sha256": "86cebf8fffea00a1f3c511e7375a724d6aa49024be2846d520e7fc7cc73b8d6f"
+      }
+    }
+  ],
+  "tracked_medium_debt": [
+    {"cve": "CVE-2025-48924", "package": "commons-lang:commons-lang", "installed": "2.6", "fixed": null},
+    {"cve": "CVE-2026-45205", "package": "org.apache.commons:commons-configuration2", "installed": "2.10.1", "fixed": "2.15.0"},
+    {"cve": "CVE-2026-49844", "package": "org.apache.logging.log4j:log4j-api", "installed": "2.25.4", "fixed": "2.25.5, 2.26.1"},
+    {"cve": "CVE-2026-57914", "package": "org.apache.kerby:kerby-asn1", "installed": "2.0.3", "fixed": "2.1.2"},
+    {"cve": "CVE-2026-6860", "package": "io.vertx:vertx-core", "installed": "4.5.26", "fixed": "4.5.27, 5.0.12"}
+  ],
+  "final_verification_evidence": {
+    "supply_chain": "docs/evidence/frn-real-data-execution/supply-chain/ (main worktree)",
+    "delta_retention": "docs/evidence/frn-real-data-execution/delta-retention/",
+    "cdc_chain": "docs/evidence/frn-real-data-execution/cdc/",
+    "fingerprints": "docs/evidence/frn-real-data-execution/clearance/fingerprints.txt"
+  }
+}
