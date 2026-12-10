@@ -1,0 +1,22 @@
+%% RD2-SEC-01 — Option D retenue : Spark 4.2.1 + Delta 4.4.1 + re-shading vérifié Jetty 12.1.8 -> 12.1.16 (build fail-closed)
+flowchart TD
+    A["spark:4.2.1-python3<br/>(image officielle, épinglée par digest)<br/>signature PGP spark-core vérifiée (KEYS Apache)"] --> B["Stage spark42-bundle<br/>retrait Hive/Thrift/DataNucleus/ZooKeeper/Curator/JLine/Derby/Connect<br/>remplacement Netty 4.2.22, Jackson 2.21.9, Guava 33.7.2, Snappy, LZ4"]
+    M["Maven Central<br/>88 artefacts épinglés (ADD --checksum sha256)<br/>(spark42-artifacts.tsv, spark42-upstream-urls.json)"] --> B
+    B --> C["Stage spark42-jar-remediation"]
+    C --> R{"reproduce<br/>copie shadée du vendeur ==<br/>relocation de l'upstream d'origine ?<br/>(classes, services, ressources octet à octet)"}
+    R -- "non" --> X["Échec du build"]
+    R -- "oui (6/6 jobs)" --> E["verify --emit<br/>inventaire des lacunes de liaison<br/>de Spark 4.2.1 non modifié (baseline)"]
+    E --> P["apply<br/>spark-core : Jetty 12.1.8 -> 12.1.16 (14 modules)<br/>network-common : Guava 33.6.0 -> 33.7.2<br/>parquet-jackson : Jackson 2.19.2 -> 2.21.9<br/>hadoop-client-runtime : Guava/Jackson relocalisés, Jetty 9.4 + JLine retirés"]
+    P --> V{"verify --report --baseline<br/>classes/membres, noms réflexifs,<br/>fournisseurs ServiceLoader, nouvelles réf. externes"}
+    V -- "lacune non justifiée et non héritée" --> X
+    V -- "15 justifiées, 0 non justifiée" --> S["spark42-ubi-runtime (UBI 10, OpenJDK 21, uid 1002)<br/>sha256sum -c des JAR installés"]
+    S --> API["api42-ubi-runtime<br/>stokora-api:rd2-sec01-d2"]
+    S --> ML["ml42-ubi-runtime<br/>stokora-spark:rd2-sec01-d2"]
+    API --> T["Trivy 0.77.0 hors ligne (bases figées SHA-256)<br/>SBOM CycloneDX + verify_scan.py"]
+    ML --> T
+    T --> G{"0 CRITICAL / 0 HIGH<br/>sans suppression ?"}
+    G -- "non" --> X
+    G -- "oui : 0C / 0H / 5M (d2)" --> Q["Régression synthétique sur digests exacts<br/>(API, FRN Spark, DATA-01, BUSINESS-01, SCALE-01,<br/>fuite, as-of, benchmark STEP 07, STEP 08/09, Delta, Kafka)"]
+    Q --> GATE{"require_real_data_runtime_clearance()"}
+    GATE -- "inchangé : SECURITY_BLOCKED" --> OWN["Décision du propriétaire RD2-SEC-01<br/>consignée dans le registre<br/>(jamais une décision d'agent)"]
+    OWN -. "si accordée" .-> RD["Bronze/Silver/Gold réels FreshRetailNet-LT<br/>500 -> 1 000 -> complet"]

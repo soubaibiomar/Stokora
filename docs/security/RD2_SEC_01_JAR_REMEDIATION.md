@@ -1,7 +1,8 @@
 # RD2-SEC-01 — Remédiation des bibliothèques embarquées du runtime Spark/API
 
-Statut : **remédiation implémentée et validée sur données synthétiques ; gate données réelles toujours BLOQUÉ** (2 HIGH résiduels, décision propriétaire requise).
-Diagramme : [`docs/diagrams/rd2_sec01_jar_remediation.mmd`](../diagrams/rd2_sec01_jar_remediation.mmd).
+Statut : **2026-12-10 (Option D) — candidat `rd2-sec01-d2` (Spark 4.2.1 + Delta 4.4.1 + Jetty 12.1.16 re-shadé) : 0 CRITICAL / 0 HIGH, régression synthétique PASS ; gate données réelles toujours FERMÉ** (la levée reste une décision du propriétaire inscrite au registre). Les sections 1 à 6 décrivent le candidat intermédiaire `rd2-sec01-c1` (Spark 4.0.5, 2 HIGH) ; la section 8 décrit le candidat retenu.
+Diagrammes : [`rd2_sec01_jar_remediation.mmd`](../diagrams/rd2_sec01_jar_remediation.mmd) (c1, Spark 4.0.5) · [`rd2_sec01_final_remediation.mmd`](../diagrams/rd2_sec01_final_remediation.mmd) (d2, Spark 4.2.1).
+Rapport final : [`reports/audits/RD2_SEC_01_FINAL_REMEDIATION.md`](../../reports/audits/RD2_SEC_01_FINAL_REMEDIATION.md).
 Preuves (hors Git, convention du projet) : `STOKORA/docs/evidence/real-data-implementation/security/`.
 
 ## 1. Constat de départ (base Trivy figée du 2026-12-10)
@@ -70,5 +71,28 @@ Aucune de ces options n'est prise par un agent : la décision et sa date doivent
 1. **Le re-shading modifie-t-il le comportement de Spark ?** Non mesurable sur la sonde : mêmes sorties (Delta 3 versions, 637 lignes, MAE GBT rechargé 0,027624, 4 coefficients LR) et mêmes volumes de classes chargées par espace de noms (± quelques classes Guava liées à la nouvelle version).
 2. **Pourquoi ne pas simplement supprimer les jars vulnérables ?** Ils sont requis (réseau Spark, métadonnées Parquet, client Hadoop) ; seules les copies embarquées sont remplacées.
 3. **Comment éviter une relocation incomplète ?** L'étape `reproduce` refuse le build si l'upstream d'origine relocalisé ne redonne pas exactement la copie embarquée ; `verify` refuse toute référence non résolue non justifiée.
-4. **Les jars produits sont-ils reproductibles ?** Le contenu (noms, ordre, octets décompressés, horodatages) est identique entre l'hôte et l'image ; seuls les octets compressés diffèrent selon l'implémentation zlib (`jar_host_vs_image_comparison.json`).
+4. **Les jars produits sont-ils reproductibles ?** Correction du 2026-12-10 : l'attribution antérieure des écarts hôte/image à la seule compression était incomplète. La comparaison entrée par entrée (`EV-final/reproducibility/entry_level_comparison.jsonl`) montre deux causes : (a) `create_system` (0 sous Windows, 3 sous Linux, posé par `zipfile`) différait sur **toutes** les entrées ; (b) les flux deflate diffèrent (zlib-ng 2.2.4 sur l'hôte, zlib 1.2.11 dans l'image de build ; preuve `deflate_implementation_probe.txt`). Noms, ordre, CRC32, tailles décompressées, horodatages et attributs sont identiques. `jarpatch.py` fixe désormais `create_system=3` ; la même version de l'outil, exécutée dans l'environnement de build, redonne les 4 JAR de l'image **octet pour octet** (`sha256_matrix.txt`).
 5. **Le gate peut-il être levé par variable d'environnement ?** Non : le docstring de `require_real_data_runtime_clearance()` l'interdit et un test (`test_real_data_runtime_gate_is_closed`) le vérifie.
+
+## 8. Option D retenue : Spark 4.2.1 + Delta 4.4.1 + correctif Jetty de même ligne (`rd2-sec01-d2`)
+
+Les deux HIGH résiduels de c1 (Jetty 11.0.24) n'ont pas de correctif public en 11.x. Spark 4.2.x embarque Jetty **12.1.8**, ligne pour laquelle les correctifs publics existent (CVE-2026-2332 corrigée en 12.1.7, CVE-2026-10050 en 12.1.10). Le candidat retenu combine :
+
+| Élément | Avant (c1) | Après (d2) | Origine |
+|---|---|---|---|
+| Spark / Scala / Java | 4.0.5 / 2.13 / OpenJDK 21 (UBI) | **4.2.1** / 2.13 / OpenJDK 21 (UBI) | image officielle `spark:4.2.1-python3` épinglée par digest, `spark-core` identique à Maven Central, signature PGP vérifiée (KEYS Apache) |
+| Delta Lake | 4.0.1 | **4.4.1** (`delta-spark_4.2_2.13`) | Maven Central, compilé contre Spark 4.2.0 |
+| Jetty embarqué (`org.sparkproject.jetty`) | 11.0.24 | **12.1.16** (même ligne 12.1, 14 modules) | re-shading vérifié, `plan-spark-4.2.1.json` |
+| Guava (network-common, hadoop) | 33.7.2 | 33.7.2 | re-shading vérifié |
+| Jackson (parquet, hadoop) | 2.18.12 | 2.21.9 (parquet) / 2.18.12 (hadoop) | re-shading vérifié |
+| Netty, Jackson directs, Snappy, LZ4 | — | 4.2.22, 2.21.9, 1.1.10.12, 1.11.4 | remplacement de JAR directs |
+| Connecteur Kafka | 4.0.0 | 4.2.1 + kafka-clients 3.9.2 | `STOKORA_KAFKA_JARS` |
+
+Outil durci (`jarpatch.py`) : ressources de package relocalisées avec leur package (défaut réel détecté sur d1 : `mime.properties`, `build.properties`… perdus, `Jetty.VERSION = 12.1.z-SNAPSHOT`), comparaison octet à octet des ressources dans `reproduce`, contrôle des noms de classes réflexifs, des fournisseurs ServiceLoader et des nouvelles références externes, inventaire différentiel des lacunes de liaison héritées de Spark amont (`--emit` / `--baseline`), métadonnées ZIP indépendantes de la plateforme. Vérification image : `classes=119780`, 15 lacunes justifiées, 0 non justifiée, 25 héritées de l'amont.
+
+| Image | Image ID | CRITICAL | HIGH | MEDIUM | LOW | Intégrité scan |
+|---|---|---|---|---|---|---|
+| `stokora-spark:rd2-sec01-d2` | `sha256:2b9e13ad…` | 0 | **0** | 5 | 0 | PASS 44/44 |
+| `stokora-api:rd2-sec01-d2` | `sha256:35a7faf4…` | 0 | **0** | 5 | 0 | PASS 44/44 |
+
+Aucun `.trivyignore`, aucune suppression. Résultats de régression, compatibilité Delta/checkpoints, Kafka, navigateur et performance : rapport final. Le gate `require_real_data_runtime_clearance()` n'est **pas** modifié : sa levée reste une décision du propriétaire.
