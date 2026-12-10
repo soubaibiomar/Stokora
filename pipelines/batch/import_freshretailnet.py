@@ -300,9 +300,14 @@ def category_path_stockout(silver: DataFrame) -> DataFrame:
             .withColumn("sales_unit", F.lit(frn.SALES_UNIT)))
 
 
-def publish_lifecycle(spark: SparkSession, root: Path, silver_t: DataFrame) -> dict:
-    """Silver lifecycle / hierarchy tables and their reconciliation (train split only, eval stays locked)."""
-    lo, hi = train_window(silver_t)
+def publish_lifecycle(spark: SparkSession, root: Path, silver_t: DataFrame,
+                      window: tuple[dt.date, dt.date] | None = None) -> dict:
+    """Silver lifecycle / hierarchy tables and their reconciliation (train split only, eval stays locked).
+
+    `window` must be the dataset window when silver_t is a series sample: a sample's own min/max dates would
+    misclassify series (e.g. a "complete" series looks "discontinued" if no sampled series reaches the last day).
+    """
+    lo, hi = window or train_window(silver_t)
     tables = {"series_lifecycle": series_lifecycle_frame(silver_t, lo, hi),
               "hierarchy_paths": hierarchy_dimension(silver_t.where(F.col("source_split") == "train")),
               "category_path_stockout": category_path_stockout(silver_t)}
@@ -327,7 +332,7 @@ def publish_lifecycle(spark: SparkSession, root: Path, silver_t: DataFrame) -> d
 
 
 def publish(spark: SparkSession, root: Path, silver: DataFrame, quarantine: DataFrame, *, run_id: str,
-            identity: str, revision: str, is_simulated: bool) -> dict:
+            identity: str, revision: str, is_simulated: bool, window: tuple[dt.date, dt.date] | None = None) -> dict:
     (silver.write.format("delta").mode("overwrite").option("overwriteSchema", "true")
         .partitionBy("source_split").save(str(root / SILVER)))
     quarantine.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(str(root / QUARANTINE))
@@ -344,7 +349,7 @@ def publish(spark: SparkSession, root: Path, silver: DataFrame, quarantine: Data
         "published_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "silver_rows": silver_t.count(), "quarantine_rows": q.count(), "quarantine_reasons": reasons,
         "gold_rows": counts, "consistency": consistency_checks(silver_t),
-        "lifecycle": publish_lifecycle(spark, root, silver_t),
+        "lifecycle": publish_lifecycle(spark, root, silver_t, window),
         "sales_unit": frn.SALES_UNIT, "attribution": frn.ATTRIBUTION,
     }
     (root / "_publication.json").write_text(json.dumps(publication, indent=2, default=str), encoding="utf-8")
