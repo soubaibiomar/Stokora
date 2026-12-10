@@ -138,7 +138,8 @@ def check_schema(fields) -> None:
     if observed != EXPECTED_SCHEMA:
         missing = sorted(set(EXPECTED_SCHEMA) - set(observed))
         extra = sorted(set(observed) - set(EXPECTED_SCHEMA))
-        raise SourceError(f"Schema drift: missing={missing} unexpected={extra}", code="SCHEMA_ERROR")
+        detail = "" if (missing or extra) else f" column order differs: observed={[n for n, _ in observed]}"
+        raise SourceError(f"Schema drift: missing={missing} unexpected={extra}{detail}", code="SCHEMA_ERROR")
 
 
 def business_out_hours(status) -> int:
