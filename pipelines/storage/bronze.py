@@ -35,11 +35,10 @@ def spark_session():
              .config("spark.sql.shuffleExchange.maxThreadThreshold", "16")
              .config("spark.sql.resultQueryStage.maxThreadThreshold", "16")
              .config("spark.databricks.delta.properties.defaults.appendOnly", "true")
-             # RD2-SEC-01 (Delta 4.4): pinned as-of reads (frozen STEP 07 benchmark, test_leakage) time-travel to
-             # versions older than delta.deletedFileRetentionDuration (7 days). Delta 4.4 refuses this by default,
-             # Delta 4.0.1 did not. STOKORA tables are append-only and never vacuumed, so those versions stay fully
-             # backed; a missing data file would still fail the read. Unknown to Delta 4.0.1 (ignored there).
-             .config("spark.databricks.delta.vacuum.enforceTimeTravelWithinDeletedFileRetentionDuration", "false")
+             # RD2-SEC-01 (Delta 4.4): the time-travel retention guard stays ENFORCED on every session. Pinned reads
+             # older than delta.deletedFileRetentionDuration go through pipelines.storage.delta_history.read_version,
+             # which audits the log (append-only, no remove, files present) and relaxes the guard on an isolated
+             # child session only.
              .config("spark.jars", JARS)
              .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
              .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")

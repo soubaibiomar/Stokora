@@ -78,13 +78,20 @@ class SourceError(ValueError):
 
 
 def require_real_data_runtime_clearance():
-    """Real FreshRetailNet-LT processing in the Spark/API runtime is not security-authorized.
+    """Fail-closed gate for real FreshRetailNet-LT processing in the Spark/API runtime (RD2-SEC-01).
 
-    The runtime (0 CRITICAL / 24 HIGH, 16 CVE IDs in bundled JVM JARs) is authorized for
-    isolated synthetic development only. Lifting this gate is an owner security decision
-    recorded in the issue register, never an agent or environment-variable decision.
+    Lifting this gate is an owner security decision recorded in the issue register and in the committed record
+    `contracts/security/runtime_clearance.json`, never an agent or environment-variable decision. The decision is
+    bound to exact image IDs (checked on the host) and to the measured content fingerprint of the running runtime
+    (checked here); any other, modified or revoked runtime raises SECURITY_BLOCKED. Returns clearance provenance.
     """
-    raise SourceError("Real-data Spark processing is blocked by the security gate.", code="SECURITY_BLOCKED")
+    from pipelines.security.runtime_clearance import ClearanceError, require_clearance
+
+    try:
+        return require_clearance()
+    except ClearanceError as error:
+        raise SourceError(f"Real-data Spark processing is blocked by the security gate: {error}",
+                          code="SECURITY_BLOCKED") from None
 
 
 def sha256_file(path: Path) -> str:

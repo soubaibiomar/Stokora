@@ -79,8 +79,12 @@ class ContractTests(unittest.TestCase):
             frn.check_schema(drifted)
         self.assertEqual(ctx.exception.code, "SCHEMA_ERROR")
 
-    def test_real_data_runtime_gate_is_closed(self):
-        with self.assertRaises(frn.SourceError) as ctx:
+    def test_real_data_runtime_gate_is_closed_outside_cleared_runtime(self):
+        # Host / unapproved runtime: no approved fingerprint matches (see tests/security/test_runtime_clearance.py).
+        from unittest import mock
+        from pipelines.security import runtime_clearance as rc
+        unapproved = {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": "0" * 64}
+        with mock.patch.object(rc, "_measured", return_value=unapproved), self.assertRaises(frn.SourceError) as ctx:
             frn.require_real_data_runtime_clearance()
         self.assertEqual(ctx.exception.code, "SECURITY_BLOCKED")
 

@@ -37,7 +37,9 @@ def fixture_rows():
 
 
 def approved_sales(spark, version):
-    pinned = spark.read.format("delta").option("versionAsOf", version).load(GOLD)
+    from pipelines.storage.delta_history import read_version
+
+    pinned, _evidence = read_version(spark, GOLD, version)
     snapshot = pinned.where("kind = 'quality'").select("snapshot").distinct().collect()
     if len(snapshot) != version + 1:
         raise ValueError("unexpected_approved_gold_history")

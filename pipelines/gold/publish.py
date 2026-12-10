@@ -38,7 +38,9 @@ def open_source(spark, path, version, max_rows=None):
         raise ValueError("invalid_delta_path")
     if max_rows is None:
         max_rows = int(os.environ.get("STOKORA_GOLD_MAX_SOURCE_ROWS", str(DEFAULT_MAX_SOURCE_ROWS)))
-    table = spark.read.format("delta").option("versionAsOf", version).load(path)
+    from pipelines.storage.delta_history import read_version
+
+    table, _evidence = read_version(spark, path, version)
     if table.limit(max_rows + 1).count() > max_rows:
         raise ValueError("gold_source_row_limit_exceeded")
     detail = spark.sql(f"DESCRIBE DETAIL delta.`{path}`").first()
