@@ -2,12 +2,16 @@
 
 from contextlib import contextmanager
 import fcntl
+import os
 from pathlib import Path
 import shutil
 
 from pyspark.sql import SparkSession
 
-JARS = "/opt/bronze-jars/delta-spark_2.13-4.0.1.jar,/opt/bronze-jars/delta-storage-4.0.1.jar"
+# The runtime image declares the Delta jars matching its Spark line (RD2-SEC-01: the Spark 4.2.1 candidate ships
+# delta-spark_4.2_2.13-4.4.1). Images that do not declare them keep the Spark 4.0.5 / Delta 4.0.1 pair.
+JARS = os.environ.get("STOKORA_DELTA_JARS",
+                      "/opt/bronze-jars/delta-spark_2.13-4.0.1.jar,/opt/bronze-jars/delta-storage-4.0.1.jar")
 SCHEMA = """dataset STRING, source_table STRING, source_file STRING, source_hash STRING,
     schema_version INT, is_simulated BOOLEAN, origin STRING, retrieved_on DATE,
     ingestion_run_id STRING, ingested_at TIMESTAMP, record_type STRING, stage_status STRING,
@@ -31,6 +35,11 @@ def spark_session():
              .config("spark.sql.shuffleExchange.maxThreadThreshold", "16")
              .config("spark.sql.resultQueryStage.maxThreadThreshold", "16")
              .config("spark.databricks.delta.properties.defaults.appendOnly", "true")
+             # RD2-SEC-01 (Delta 4.4): pinned as-of reads (frozen STEP 07 benchmark, test_leakage) time-travel to
+             # versions older than delta.deletedFileRetentionDuration (7 days). Delta 4.4 refuses this by default,
+             # Delta 4.0.1 did not. STOKORA tables are append-only and never vacuumed, so those versions stay fully
+             # backed; a missing data file would still fail the read. Unknown to Delta 4.0.1 (ignored there).
+             .config("spark.databricks.delta.vacuum.enforceTimeTravelWithinDeletedFileRetentionDuration", "false")
              .config("spark.jars", JARS)
              .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
              .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")

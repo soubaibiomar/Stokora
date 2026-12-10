@@ -17,10 +17,12 @@ from pipelines.streaming.source import KAFKA, bind, lookup
 ROOT = Path(os.environ.get("STOKORA_STREAM_ROOT", "/home/jovyan/work"))
 EXTRA = ("spark-sql-kafka-0-10_2.13-4.0.0.jar", "spark-token-provider-kafka-0-10_2.13-4.0.0.jar",
          "kafka-clients-3.9.2.jar", "commons-pool2-2.12.0.jar")
+# Declared by the runtime image (the Spark 4.2.1 candidate uses the 4.2.1 connector); default = legacy image.
+KAFKA_JARS = os.environ.get("STOKORA_KAFKA_JARS", ",".join(f"/opt/kafka-jars/{name}" for name in EXTRA))
 
 
 def session():
-    jars = ",".join((JARS, *(f"/opt/kafka-jars/{name}" for name in EXTRA)))
+    jars = ",".join((JARS, KAFKA_JARS))
     spark = (SparkSession.builder.master("local[2]").appName("stokora-cdc-bronze")
              .config("spark.driver.memory", "1g").config("spark.driver.host", "127.0.0.1")
              .config("spark.driver.bindAddress", "127.0.0.1").config("spark.ui.enabled", "false")

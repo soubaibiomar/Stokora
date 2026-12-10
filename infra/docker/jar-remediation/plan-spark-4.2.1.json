@@ -1,0 +1,546 @@
+{
+  "id": "rd2-sec-01-reshade-spark-4.2.1-v1",
+  "jars": [
+    {
+      "jar": "spark-core_2.13-4.2.1.jar",
+      "output": "spark-core_2.13-4.2.1.jar",
+      "replace": [
+        {
+          "id": "jetty-sparkproject",
+          "prefixes": [
+            "org/sparkproject/jetty/"
+          ],
+          "rules": [
+            [
+              "org/eclipse/jetty/",
+              "org/sparkproject/jetty/"
+            ]
+          ],
+          "services": "relocate",
+          "maven_remove": [
+            "org.eclipse.jetty/jetty-security",
+            "org.eclipse.jetty/jetty-util",
+            "org.eclipse.jetty/jetty-server",
+            "org.eclipse.jetty/jetty-io",
+            "org.eclipse.jetty/jetty-http",
+            "org.eclipse.jetty/jetty-session",
+            "org.eclipse.jetty/jetty-client",
+            "org.eclipse.jetty.ee10/jetty-ee10-plus",
+            "org.eclipse.jetty.ee10/jetty-ee10-servlet",
+            "org.eclipse.jetty.ee10/jetty-ee10-proxy",
+            "org.eclipse.jetty.ee10/jetty-ee10-servlets",
+            "org.eclipse.jetty.compression/jetty-compression-server",
+            "org.eclipse.jetty.compression/jetty-compression-common",
+            "org.eclipse.jetty.compression/jetty-compression-gzip"
+          ],
+          "original": [
+            {
+              "file": "jetty-security-12.1.8.jar",
+              "sha256": "44add9ee95b955d96979cc74e32ec751ea807ebc0f5139eb13adcfc23712c58f"
+            },
+            {
+              "file": "jetty-util-12.1.8.jar",
+              "sha256": "00432715f20c3ddc8d4fe3b01974253a7772f1830f7712da71af30348b01c822"
+            },
+            {
+              "file": "jetty-server-12.1.8.jar",
+              "sha256": "71b8862a72305aebb65909b8b9f3c9a0c790ef3245c6056e56b48117aec238fe"
+            },
+            {
+              "file": "jetty-io-12.1.8.jar",
+              "sha256": "c45a68ceed3526f5ca0974768caa61f6683c3d5591a819fbcf3c0480a64ab245"
+            },
+            {
+              "file": "jetty-http-12.1.8.jar",
+              "sha256": "32c351984fd74e7db9b3120f7aa43c034a9d7fe290386747ff318f4c4221d94b"
+            },
+            {
+              "file": "jetty-session-12.1.8.jar",
+              "sha256": "ebe84dd41942d7adda5f7d1304095d274e7915999451d848e887cbd409f947ea"
+            },
+            {
+              "file": "jetty-client-12.1.8.jar",
+              "sha256": "460d4d74c95a591bf6c16be6388186427b773c0110605b3d329955f7a442122c"
+            },
+            {
+              "file": "jetty-ee10-plus-12.1.8.jar",
+              "sha256": "7e16fb8fcd7492a13c98fe0416a85fb8ddf6dfd90564e8e4ced76af209c424b8"
+            },
+            {
+              "file": "jetty-ee10-servlet-12.1.8.jar",
+              "sha256": "c6251faae241b2b6879ce8fb9177366ca4793ff9356f60793b8d10a1f1fef404"
+            },
+            {
+              "file": "jetty-ee10-proxy-12.1.8.jar",
+              "sha256": "32c80688d61c85c887ae2298b09070a03000fa5d846333c8e5f9f072de072bb3"
+            },
+            {
+              "file": "jetty-ee10-servlets-12.1.8.jar",
+              "sha256": "b0af9c62f9eeeab4af13dcd1b9b0f5d4fdf97955c977d54ca1458f1402b29e3d"
+            },
+            {
+              "file": "jetty-compression-server-12.1.8.jar",
+              "sha256": "fab794df5609bbe97e7ff04d8d5ff3446048dc7af7ca64ce52bbe19d31c420a5"
+            },
+            {
+              "file": "jetty-compression-common-12.1.8.jar",
+              "sha256": "46f12d348115f310130c7df6e736017c6e7dc032f19b96a0dc2658f56ec43bf1"
+            },
+            {
+              "file": "jetty-compression-gzip-12.1.8.jar",
+              "sha256": "482455c2e4b243913354dfd52cf2a68becfb9a7479c1deb385019f97925f0ae0"
+            }
+          ],
+          "patched": [
+            {
+              "file": "jetty-security-12.1.16.jar",
+              "sha256": "1c89d991fe33960cba5428d01402a901ee9e6780e0044bdead3d9ab14a1d08ec"
+            },
+            {
+              "file": "jetty-util-12.1.16.jar",
+              "sha256": "6c9e18106ab47835af6c5ae51c10b8a2029b75abfe8e1d992508d8639b140fe7"
+            },
+            {
+              "file": "jetty-server-12.1.16.jar",
+              "sha256": "3cd4768b25c1e7d764585e485ea1a5e6bfcb3140bb8751a6cf11bec4bdd6ccd9"
+            },
+            {
+              "file": "jetty-io-12.1.16.jar",
+              "sha256": "ade89a3ef354f37e04db012b22aaf611ee9abc8b7fa419c69e9913fd9d42e3c9"
+            },
+            {
+              "file": "jetty-http-12.1.16.jar",
+              "sha256": "cf30fbee766db7c495bfdb6e3057a46be9704a3add47165ecb3eeb4a6b468613"
+            },
+            {
+              "file": "jetty-session-12.1.16.jar",
+              "sha256": "49d4a73dd09b473221c1284d6126b2da8fb5b18fda0313e00fbf432f52917d64"
+            },
+            {
+              "file": "jetty-client-12.1.16.jar",
+              "sha256": "902b5f0b55d7d13e20a4ed6c6b67e08cd725250607ab372003af736e42ba0cf8"
+            },
+            {
+              "file": "jetty-ee10-plus-12.1.16.jar",
+              "sha256": "fa19dce120a44b6a4b2a6f0e8d25f2ba9049a57d6b558c83377bc23e6d7f6a4e"
+            },
+            {
+              "file": "jetty-ee10-servlet-12.1.16.jar",
+              "sha256": "19801917ebb498ff480be70e9aa77b6a3d3531e543eb44157ba50624dcd645ef"
+            },
+            {
+              "file": "jetty-ee10-proxy-12.1.16.jar",
+              "sha256": "15c5bd55f16077c1a9a348c22b79b38f86daa8017de247493e733d5532f67969"
+            },
+            {
+              "file": "jetty-ee10-servlets-12.1.16.jar",
+              "sha256": "b7d9f175144218f206fba2b285f331855bbfc63d042db2ded04b12d2325a0ff4"
+            },
+            {
+              "file": "jetty-compression-server-12.1.16.jar",
+              "sha256": "f298ab8f49d28650c65bd6dff2ae3ccdf89cea73f2baed4a4beec9bbd1329c2f"
+            },
+            {
+              "file": "jetty-compression-common-12.1.16.jar",
+              "sha256": "8e94e037575544208033bd838be825b1d9000b72a45ea8c733826d8eac72f3c7"
+            },
+            {
+              "file": "jetty-compression-gzip-12.1.16.jar",
+              "sha256": "a5bff206707750fec3359014f9f238407ed35c885e07b2d92bc8f1f1c2bebbfd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "jar": "spark-network-common_2.13-4.2.1.jar",
+      "output": "spark-network-common_2.13-4.2.1.jar",
+      "replace": [
+        {
+          "id": "guava-sparkproject",
+          "prefixes": [
+            "org/sparkproject/guava/"
+          ],
+          "rules": [
+            [
+              "com/google/common/",
+              "org/sparkproject/guava/"
+            ],
+            [
+              "com/google/thirdparty/",
+              "org/sparkproject/guava/thirdparty/"
+            ]
+          ],
+          "maven_remove": [
+            "com.google.guava/guava",
+            "com.google.guava/failureaccess"
+          ],
+          "original": [
+            {
+              "file": "guava-33.6.0-jre.jar",
+              "sha256": "dc573e1fca4fd5454f4a5fd3d7da2df03002876a4175bafc14a95980dd7713b3"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ],
+          "patched": [
+            {
+              "file": "guava-33.7.2-jre.jar",
+              "sha256": "b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "jar": "parquet-jackson-1.17.0.jar",
+      "output": "parquet-jackson-1.17.0.jar",
+      "replace": [
+        {
+          "id": "jackson-parquet",
+          "prefixes": [
+            "shaded/parquet/com/fasterxml/jackson/"
+          ],
+          "rules": [
+            [
+              "com/fasterxml/jackson/",
+              "shaded/parquet/com/fasterxml/jackson/"
+            ]
+          ],
+          "services": "relocate",
+          "maven_remove": [
+            "com.fasterxml.jackson.core/jackson-core",
+            "com.fasterxml.jackson.core/jackson-annotations",
+            "com.fasterxml.jackson.core/jackson-databind"
+          ],
+          "original": [
+            {
+              "file": "jackson-core-2.19.2.jar",
+              "sha256": "aa77eaf29293a868c47372194f7c5287d77d9370b04ea25d3fffc1e4904b5880"
+            },
+            {
+              "file": "jackson-annotations-2.19.2.jar",
+              "sha256": "e516743a316dcf83c572ffc9cb6e8c5e8c134880c8c5155b02f7b34e9c5dc3cf"
+            },
+            {
+              "file": "jackson-databind-2.19.2.jar",
+              "sha256": "0a1bd4e9b0d670e632d40ee8c625ad376233502f03c2f5889baea95d025b47a7"
+            }
+          ],
+          "patched": [
+            {
+              "file": "jackson-core-2.21.9.jar",
+              "sha256": "755ce7fe06e54a8d61ce52f91d39324da17a854ff8debbb0c553912a8c304a00"
+            },
+            {
+              "file": "jackson-annotations-2.21.jar",
+              "sha256": "53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b"
+            },
+            {
+              "file": "jackson-databind-2.21.9.jar",
+              "sha256": "ab80cc1fca4635a0bfc2406b0abe147cf2407f94fbba9d2d1e04827c96721904"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "jar": "hadoop-client-runtime-3.5.0.jar",
+      "output": "hadoop-client-runtime-3.5.0.jar",
+      "replace": [
+        {
+          "id": "guava-hadoop-shaded",
+          "prefixes": [
+            "org/apache/hadoop/shaded/com/google/common/",
+            "org/apache/hadoop/shaded/com/google/thirdparty/"
+          ],
+          "rules": [
+            [
+              "com/google/common/",
+              "org/apache/hadoop/shaded/com/google/common/"
+            ],
+            [
+              "com/google/thirdparty/",
+              "org/apache/hadoop/shaded/com/google/thirdparty/"
+            ],
+            [
+              "com/google/j2objc/",
+              "org/apache/hadoop/shaded/com/google/j2objc/"
+            ]
+          ],
+          "maven_remove": [
+            "com.google.guava/guava",
+            "com.google.guava/failureaccess"
+          ],
+          "original": [
+            {
+              "file": "guava-33.4.8-jre.jar",
+              "sha256": "f3d7f57f67fd622f4d468dfdd692b3a5e3909246c28017ac3263405f0fe617ed"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ],
+          "patched": [
+            {
+              "file": "guava-33.7.2-jre.jar",
+              "sha256": "b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ],
+          "note": "Embedded metadata claims guava 33.4.8-jre; the class set is exactly guava 32.0.1-jre (reproduce mode proves it)."
+        },
+        {
+          "id": "guava-hadoop-thirdparty",
+          "prefixes": [
+            "org/apache/hadoop/thirdparty/com/google/common/",
+            "org/apache/hadoop/thirdparty/com/google/thirdparty/"
+          ],
+          "rules": [
+            [
+              "com/google/common/",
+              "org/apache/hadoop/thirdparty/com/google/common/"
+            ],
+            [
+              "com/google/thirdparty/",
+              "org/apache/hadoop/thirdparty/com/google/thirdparty/"
+            ],
+            [
+              "org/jspecify/",
+              "org/apache/hadoop/shaded/org/jspecify/"
+            ],
+            [
+              "com/google/j2objc/",
+              "org/apache/hadoop/thirdparty/com/google/j2objc/"
+            ]
+          ],
+          "maven_remove": [],
+          "original": [
+            {
+              "file": "guava-33.4.8-jre.jar",
+              "sha256": "f3d7f57f67fd622f4d468dfdd692b3a5e3909246c28017ac3263405f0fe617ed"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ],
+          "patched": [
+            {
+              "file": "guava-33.7.2-jre.jar",
+              "sha256": "b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ]
+        },
+        {
+          "id": "jackson-hadoop-shaded",
+          "prefixes": [
+            "org/apache/hadoop/shaded/com/fasterxml/jackson/"
+          ],
+          "rules": [
+            [
+              "com/fasterxml/jackson/",
+              "org/apache/hadoop/shaded/com/fasterxml/jackson/"
+            ],
+            [
+              "javax/ws/rs/",
+              "org/apache/hadoop/shaded/javax/ws/rs/"
+            ],
+            [
+              "javax/xml/bind/",
+              "org/apache/hadoop/shaded/javax/xml/bind/"
+            ],
+            [
+              "javax/activation/",
+              "org/apache/hadoop/shaded/javax/activation/"
+            ]
+          ],
+          "maven_remove": [
+            "com.fasterxml.jackson.core/jackson-core",
+            "com.fasterxml.jackson.core/jackson-annotations",
+            "com.fasterxml.jackson.core/jackson-databind",
+            "com.fasterxml.jackson.module/jackson-module-jaxb-annotations",
+            "com.fasterxml.jackson.jaxrs/jackson-jaxrs-base",
+            "com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider"
+          ],
+          "original": [
+            {
+              "file": "jackson-core-2.18.6.jar",
+              "sha256": "e7e1bfa50f0a79db37e6aa37db111cf03aebf4a484b359d21127ab43ab2398c6"
+            },
+            {
+              "file": "jackson-annotations-2.18.6.jar",
+              "sha256": "face5c37bee1f0768f5f198d077fc29d163becca95de9e0f13962c84d1047662"
+            },
+            {
+              "file": "jackson-databind-2.18.6.jar",
+              "sha256": "45d124736ea29dc374171fc1a8a9958e0f44407c1e0aae0297d8eee267fb592e"
+            },
+            {
+              "file": "jackson-module-jaxb-annotations-2.18.6.jar",
+              "sha256": "2dc34753e42a7d441edf10e196914a4cc26a55b7a425f6ff451485db5b670b91"
+            },
+            {
+              "file": "jackson-jaxrs-base-2.18.6.jar",
+              "sha256": "5f3842467dfc94eac99fd5a884fd75bfb9114b353ecfc7df58d74f6983c3d02c"
+            },
+            {
+              "file": "jackson-jaxrs-json-provider-2.18.6.jar",
+              "sha256": "916da289e452b163da8b80b71cd81b9669ef557a4daf01802d1c8fdabda75fd4"
+            }
+          ],
+          "patched": [
+            {
+              "file": "jackson-core-2.18.12.jar",
+              "sha256": "367afb4be3efa8a1636200b5faefb67d7d0a1b730f64ec55a971229cb673bc23"
+            },
+            {
+              "file": "jackson-annotations-2.18.12.jar",
+              "sha256": "143b94dd8caa3d5eb4417672f7d00472cec33626cbcb0fd35f0616de0dbccabf"
+            },
+            {
+              "file": "jackson-databind-2.18.12.jar",
+              "sha256": "02b62d64819bc1dbad7f1195c805f950ab3dceef1a479d0e9c55d99b7a04c255"
+            },
+            {
+              "file": "jackson-module-jaxb-annotations-2.18.12.jar",
+              "sha256": "fe0e2ba932b1574a64c94204342372ee498fc85aabb0a3b3c1f68f72083695ff"
+            },
+            {
+              "file": "jackson-jaxrs-base-2.18.12.jar",
+              "sha256": "ea011434d5e9a4c6274e0e521a3a4d6d167741e5ffdaaa150098dd895f3fd6d2"
+            },
+            {
+              "file": "jackson-jaxrs-json-provider-2.18.12.jar",
+              "sha256": "2b649d59588c81356e5e399e04b64edf3d56557f55be3f3d0dd915e8c9a6fc17"
+            }
+          ]
+        }
+      ],
+      "strip": [
+        {
+          "id": "jline-hadoop-shaded",
+          "prefixes": [
+            "org/apache/hadoop/shaded/org/jline/"
+          ],
+          "reason": "terminal line-editing library used only by the YARN container shell client; 0 classes loaded by the STOKORA local-mode probe",
+          "maven_remove": [
+            "org.jline/jline",
+            "org.jline/jline-builtins",
+            "org.jline/jline-reader",
+            "org.jline/jline-style",
+            "org.jline/jline-terminal",
+            "org.jline/jline-terminal-jansi",
+            "org.jline/jline-terminal-jna",
+            "org.jline/jline-remote-telnet",
+            "org.jline/jline-remote-ssh"
+          ],
+          "entries": [
+            "META-INF/services/org.apache.hadoop.shaded.org.jline.terminal.spi.JansiSupport",
+            "META-INF/services/org.apache.hadoop.shaded.org.jline.terminal.spi.JnaSupport"
+          ]
+        },
+        {
+          "id": "jetty-hadoop-shaded",
+          "prefixes": [
+            "org/apache/hadoop/shaded/org/eclipse/jetty/"
+          ],
+          "reason": "Jetty 9.4 web server/websocket used only by Hadoop daemons' HttpServer2 and the YARN client; 0 classes loaded by the STOKORA local-mode probe",
+          "maven_remove": [
+            "org.eclipse.jetty/jetty-util-ajax",
+            "org.eclipse.jetty/jetty-webapp",
+            "org.eclipse.jetty/jetty-xml",
+            "org.eclipse.jetty/jetty-client",
+            "org.eclipse.jetty/jetty-http",
+            "org.eclipse.jetty/jetty-util",
+            "org.eclipse.jetty/jetty-io",
+            "org.eclipse.jetty.websocket/websocket-client",
+            "org.eclipse.jetty.websocket/websocket-common",
+            "org.eclipse.jetty.websocket/websocket-api"
+          ],
+          "entries": [
+            "META-INF/services/org.apache.hadoop.shaded.org.eclipse.jetty.websocket.api.extensions.Extension",
+            "META-INF/services/org.apache.hadoop.shaded.org.eclipse.jetty.http.HttpFieldPreEncoder"
+          ]
+        }
+      ]
+    }
+  ],
+  "allowed_unresolved": [
+    {
+      "class": "org/apache/hadoop/yarn/client/api/ContainerShellWebSocket",
+      "reason": "YARN client code; STOKORA runs Spark in local mode and never submits to or connects to YARN"
+    },
+    {
+      "class": "org/apache/hadoop/yarn/client/api/ContainerShellWebSocket$Reader",
+      "reason": "YARN client code; STOKORA runs Spark in local mode and never submits to or connects to YARN"
+    },
+    {
+      "class": "org/apache/hadoop/yarn/client/api/impl/YarnClientImpl",
+      "reason": "YARN client code; STOKORA runs Spark in local mode and never submits to or connects to YARN"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpServer2",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpServer2$Builder",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpServer2$QuotingInputFilter",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpServer2Metrics",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpRequestLog",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/WebServlet",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/ProfileOutputServlet",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/AdminAuthorizedServlet",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/security/http/RestCsrfPreventionFilter$ServletFilterHttpInteraction",
+      "reason": "server-side servlet filter adapter of Hadoop daemons; Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/spark/sql/execution/datasources/xml/XSDToSchema$",
+      "reason": "XSD-to-schema helper of the Spark XML data source; STOKORA reads no XML/XSD (it references Hadoop's relocated JLine InputStreamReader, an upstream accidental import)"
+    },
+    {
+      "class": "org/apache/hadoop/yarn/webapp/WebApps$Builder",
+      "reason": "YARN web application server (ResourceManager/NodeManager/JobHistory UIs) built on Hadoop's relocated Jetty 9.4 WebAppContext; only Hadoop daemons start it. STOKORA runs Spark local[*] and starts no Hadoop daemon (same category as HttpServer2)."
+    },
+    {
+      "class": "org/sparkproject/jetty/ee10/plus/webapp/PlusConfiguration",
+      "reason": "Unloadable in upstream Spark 4.2.1 as well: its superclass org/sparkproject/jetty/ee10/webapp/AbstractConfiguration is not shipped by Spark (0 ee10/webapp classes, before and after remediation), and its ServiceLoader interface ee10/webapp/Configuration is absent too. Jetty 12.1.16 adds two more references into jetty-plus annotation classes that Spark does not ship either; behaviour is unchanged (the class cannot be linked in either build)."
+    }
+  ],
+  "description": "Spark 4.2.1 / Hadoop 3.5.0 / Parquet 1.17.0 runtime (candidate D1+D2). Each relocated copy is first proven equal to its original upstream release (reproduce), then replaced by the fixed upstream release of the same line (Jetty 12.1.8 -> 12.1.16, Guava 33.6.0/33.4.8 -> 33.7.2, Jackson 2.18.6 -> 2.18.12) or, for parquet-jackson whose 2.19 line has no fix, by Spark's own Jackson line (2.19.2 -> 2.21.9). Hadoop's Jetty 9.4 and JLine are removed (daemon/YARN only)."
+}

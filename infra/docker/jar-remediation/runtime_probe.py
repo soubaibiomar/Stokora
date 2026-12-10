@@ -8,6 +8,7 @@ classes actually loaded; the caller greps the managed prefixes.
 """
 import ipaddress
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -19,7 +20,8 @@ from pyspark.ml.regression import GBTRegressor, LinearRegression
 from pyspark.sql import SparkSession, Window
 from pyspark.sql import functions as F
 
-JARS = "/opt/bronze-jars/delta-spark_2.13-4.0.1.jar,/opt/bronze-jars/delta-storage-4.0.1.jar"
+JARS = os.environ.get("STOKORA_DELTA_JARS",
+                      "/opt/bronze-jars/delta-spark_2.13-4.0.1.jar,/opt/bronze-jars/delta-storage-4.0.1.jar")
 
 
 def _decode(addr: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
@@ -89,6 +91,21 @@ def main() -> int:
     mae = reloaded.transform(joined.filter("day >= 45")).select(F.avg(F.abs(F.col("prediction") - F.col("sales")))).first()[0]
     out = {"rows": back.count(), "delta_versions": hist, "lr_coefficients": len(lr.stages[-1].coefficients),
            "gbt_reloaded_mae": round(float(mae), 6), "listening_sockets": listening_sockets()}
+    # RD2-SEC-01 (Spark 4.2.1): Parquet 1.17 no longer touches its relocated Jackson on the read/write path above,
+    # so the re-shaded copy is exercised explicitly: ParquetMetadata.toJSON serialises a real footer through
+    # shaded.parquet.com.fasterxml.jackson. The Jetty and Parquet versions actually loaded are reported too.
+    jvm = spark.sparkContext._jvm
+    part = sorted((tmp / "pq").glob("part-*.parquet"))[0]
+    conf = spark.sparkContext._jsc.hadoopConfiguration()
+    infile = jvm.org.apache.parquet.hadoop.util.HadoopInputFile.fromPath(jvm.org.apache.hadoop.fs.Path(str(part)), conf)
+    reader = jvm.org.apache.parquet.hadoop.ParquetFileReader.open(infile)
+    try:
+        footer_json = jvm.org.apache.parquet.hadoop.metadata.ParquetMetadata.toJSON(reader.getFooter())
+    finally:
+        reader.close()
+    out["parquet_footer_json_ok"] = bool(json.loads(footer_json).get("blocks"))
+    out["jetty_version"] = jvm.org.sparkproject.jetty.util.Jetty.VERSION
+    out["spark_version"] = spark.version
     spark.stop()
     shutil.rmtree(tmp, ignore_errors=True)
     print("PROBE_RESULT " + json.dumps(out, sort_keys=True))

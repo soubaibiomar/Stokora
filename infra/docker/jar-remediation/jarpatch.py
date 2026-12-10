@@ -30,6 +30,7 @@ import zipfile
 from pathlib import Path
 
 FIXED_DATE = (2026, 1, 1, 0, 0, 0)
+ZIP_UNIX = 3  # create_system is platform-dependent in zipfile (0 on Windows); pin it for reproducibility
 JDK = ("java/", "javax/xml/", "jdk/", "sun/")  # unused JDK class constants dropped by ASM
 VERSIONED = re.compile(r"^META-INF/versions/(\d+)/(.+)$")
 
@@ -101,6 +102,12 @@ class ClassFile:
 
     def utf8_set(self) -> set[bytes]:
         return {e[1] for e in self.cp if e and e[0] == 1}
+
+    def string_literals(self) -> set[str]:
+        """CONSTANT_String values (ldc literals): where Class.forName / reflection names live."""
+        # JVM "modified UTF-8" (NUL as C0 80, CESU surrogates) is not always valid UTF-8; such a literal cannot be a
+        # class name, so it is decoded lossily rather than rejected.
+        return {self.cp[e[1]][1].decode("utf-8", "replace") for e in self.cp if e and e[0] == 8}
 
     def signature(self) -> tuple:
         """Linkage-relevant shape: hierarchy, declared members, and every class/member reference.
@@ -221,6 +228,10 @@ def relocated_entries(upstream, rules, services: str = "relocate") -> dict[str, 
                 entries[target] = relocate_class(z.read(name), pattern, table)
             elif name.startswith("META-INF/maven/"):
                 entries[name] = z.read(name)
+            elif not name.startswith("META-INF/") and relocate_path(name, rules) is not None:
+                # Package resources (e.g. Jetty's http/mime.properties, version/build.properties) move with their
+                # package: relocated path, content unchanged (shade plugins do not rewrite resource contents).
+                entries[relocate_path(name, rules)] = z.read(name)
             elif name.startswith("META-INF/services/"):
                 if services == "verbatim":
                     entries[name] = z.read(name)
@@ -237,6 +248,37 @@ def owned(name: str, prefixes: list[str]) -> bool:
     return any(rest.startswith(p) for p in prefixes)
 
 
+def providers(data: bytes) -> list[str]:
+    """java.util.ServiceLoader parsing: '#' starts a comment, blank lines ignored, order kept.
+
+    Shade plugins rewrite service files and drop the upstream licence header; the provider list is what loads.
+    """
+    out = []
+    for line in data.decode("utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            out.append(line)
+    return out
+
+
+# A JDK type may be referenced without being on the scanned classpath (java.base and friends).
+JDK_PREFIXES = ("java/", "javax/net/", "javax/security/", "javax/naming/", "javax/management/", "javax/crypto/",
+                "javax/xml/", "javax/annotation/processing/", "javax/lang/", "javax/tools/", "javax/sql/",
+                "javax/script/", "javax/transaction/xa/", "javax/imageio/", "javax/sound/", "javax/swing/",
+                "javax/print/", "javax/accessibility/", "javax/rmi/", "javax/smartcardio/", "jdk/", "sun/",
+                "com/sun/", "org/w3c/", "org/xml/", "org/ietf/")
+
+
+def external_refs(classes: dict[str, bytes], dests: tuple[str, ...]) -> set[str]:
+    """Class constants of a relocated copy that point outside its own namespace and outside the JDK."""
+    out = set()
+    for data in classes.values():
+        for r in ClassFile(data).class_refs():
+            if not r.startswith(dests) and not r.startswith(JDK_PREFIXES):
+                out.add(r)
+    return out
+
+
 # --------------------------------------------------------------------------- modes
 
 def reproduce(plan: dict, jar_dir: Path, upstream_dir: Path) -> int:
@@ -247,23 +289,42 @@ def reproduce(plan: dict, jar_dir: Path, upstream_dir: Path) -> int:
         for rep in job.get("replace", []):
             mine = relocated_entries(load_upstream(upstream_dir, rep["original"]), rep["rules"], rep.get("services", "relocate"))
             svc = {n for n in mine if n.startswith("META-INF/services/")}
-            svc_diff = sorted(n for n in svc if n not in vendor.namelist() or vendor.read(n) != mine[n])
+            # Service files are compared as ServiceLoader reads them (provider list, comments ignored).
+            svc_diff = sorted(n for n in svc if n not in vendor.namelist()
+                              or providers(vendor.read(n)) != providers(mine[n]))
             if svc_diff:
                 rc = 1
                 print(f"FAIL reproduce {job['jar']} :: {rep['id']} service files differ: {svc_diff}")
+            # Non-class resources inside the relocated packages must be reproduced byte for byte as well.
+            mine_res = {n: b for n, b in mine.items() if not n.endswith(".class") and not n.startswith("META-INF/")}
+            their_res = {n for n in vendor.namelist() if not n.endswith("/") and not n.endswith(".class")
+                         and not n.startswith("META-INF/") and owned(n, rep["prefixes"])}
+            res_diff = sorted((their_res ^ set(mine_res)) | {n for n in their_res & set(mine_res)
+                                                             if vendor.read(n) != mine_res[n]})
+            if res_diff:
+                rc = 1
+                print(f"FAIL reproduce {job['jar']} :: {rep['id']} resources differ: {res_diff[:8]}")
+            else:
+                print(f"PASS reproduce {job['jar']} :: {rep['id']} resources={len(their_res)}")
             mine_cls = {n: b for n, b in mine.items() if n.endswith(".class") and not n.startswith("META-INF/versions/")}
             theirs = {n for n in vendor.namelist() if n.endswith(".class") and not n.startswith("META-INF/versions/")
                       and owned(n, rep["prefixes"])}
             missing, extra = theirs - set(mine_cls), set(mine_cls) - theirs
             dests = tuple(dst for _src, dst in rep["rules"])
+            sources = tuple(src for src, _dst in rep["rules"])
+            # External types the vendor's own copy already links against (e.g. jakarta/servlet for Jetty).
+            vendor_ext = external_refs({n: vendor.read(n) for n in theirs}, dests)
 
             def equivalent(v: tuple, m: tuple) -> bool:
                 # Identical hierarchy, members and member references. Class constants: everything the vendor
-                # references must be present; extras are tolerated only inside the relocated namespace (unused
-                # constants that ASM dropped). An unrelocated foreign name would be an extra outside it: rejected.
+                # references must be present. An extra constant (an unused CONSTANT_Class that the vendor's ASM
+                # rewrite dropped) is tolerated inside the relocated namespace, the JDK, or an external type the
+                # vendor copy already references elsewhere. A name left in a relocation SOURCE namespace (an
+                # unrelocated foreign name) is always rejected.
                 extra = m[5] - v[5]
                 return (v[:5] == m[:5] and v[6] == m[6] and v[5] <= m[5]
-                        and all(e.startswith(dests + JDK) for e in extra))
+                        and not any(e.startswith(sources) for e in extra)
+                        and all(e.startswith(dests + JDK + JDK_PREFIXES) or e in vendor_ext for e in extra))
 
             diff = [n for n in sorted(theirs & set(mine_cls))
                     if not equivalent(ClassFile(vendor.read(n)).signature(), ClassFile(mine_cls[n]).signature())]
@@ -294,13 +355,22 @@ def apply(plan: dict, jar_dir: Path, upstream_dir: Path, out_dir: Path) -> int:
         vendor = zipfile.ZipFile(src)
         drop_prefixes, drop_exact, drop_maven = [], set(), []
         added: dict[str, bytes] = {}
+        new_external: dict[str, list[str]] = {}
         note = [f"STOKORA remediation of {job['jar']} (derived artifact, not the upstream release binary).",
                 f"Tool: infra/docker/jar-remediation/jarpatch.py; plan: {plan['id']}.", ""]
         for rep in job.get("replace", []):
             drop_prefixes += rep["prefixes"]
             drop_maven += rep["maven_remove"]
             drop_exact |= set(rep.get("entries", []))
-            added.update(relocated_entries(load_upstream(upstream_dir, rep["patched"]), rep["rules"], rep.get("services", "relocate")))
+            fresh = relocated_entries(load_upstream(upstream_dir, rep["patched"]), rep["rules"], rep.get("services", "relocate"))
+            added.update(fresh)
+            # External types the patched copy links against that the vendor copy did not: verify must resolve them.
+            dests = tuple(dst for _src, dst in rep["rules"])
+            old = external_refs({n: vendor.read(n) for n in vendor.namelist() if n.endswith(".class")
+                                 and not n.startswith("META-INF/versions/") and owned(n, rep["prefixes"])}, dests)
+            new = external_refs({n: b for n, b in fresh.items() if n.endswith(".class")
+                                 and not n.startswith("META-INF/versions/")}, dests)
+            new_external[rep["id"]] = sorted(new - old)
             note.append(f"REPLACED {rep['id']}: " + ", ".join(a["file"] for a in rep["original"]) + " -> "
                         + ", ".join(f"{a['file']} (sha256 {a['sha256']})" for a in rep["patched"]))
         for strip in job.get("strip", []):
@@ -322,28 +392,43 @@ def apply(plan: dict, jar_dir: Path, upstream_dir: Path, out_dir: Path) -> int:
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for info in kept:
                 zi = zipfile.ZipInfo(info.filename, FIXED_DATE)
+                zi.create_system = ZIP_UNIX
                 zi.compress_type = zipfile.ZIP_STORED if info.filename.endswith("/") else zipfile.ZIP_DEFLATED
                 zi.external_attr = info.external_attr
                 z.writestr(zi, vendor.read(info.filename))
             for name in sorted(added):
                 zi = zipfile.ZipInfo(name, FIXED_DATE)
+                zi.create_system = ZIP_UNIX
                 zi.compress_type = zipfile.ZIP_DEFLATED
                 zi.external_attr = 0o644 << 16
                 z.writestr(zi, added[name])
         entry = {"input": job["jar"], "input_sha256": sha256(src), "output": job["output"],
                  "output_sha256": sha256(target), "removed_entries": len(removed), "added_entries": len(added),
-                 "kept_entries": len(kept)}
+                 "kept_entries": len(kept), "new_external_refs": new_external}
         report["jars"].append(entry)
-        print(f"APPLY {job['jar']} -> {job['output']} removed={len(removed)} added={len(added)} sha256={entry['output_sha256']}")
+        print(f"APPLY {job['jar']} -> {job['output']} removed={len(removed)} added={len(added)} sha256={entry['output_sha256']} "
+              f"new_external_refs={sum(len(v) for v in new_external.values())}")
     (out_dir / "jarpatch-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return 0
 
 
-def verify(plan: dict, dirs: list[Path]) -> int:
-    """Every reference into a managed namespace must resolve (class and member), else be justified."""
+def verify(plan: dict, dirs: list[Path], report_path: Path | None = None, emit: Path | None = None,
+           baseline: Path | None = None) -> int:
+    """Every reference into a managed namespace must resolve (class and member), else be justified.
+
+    Also checked: ServiceLoader providers declared for a managed interface exist; reflective class names (string
+    literals naming a class in a managed namespace) resolve; and, with the apply report, every external type that
+    a patched copy references but the vendor copy did not is present on the classpath.
+
+    emit: write every gap found (run this on the UNPATCHED vendor classpath) as the upstream baseline.
+    baseline: a gap that is byte-for-byte identical to one of the unpatched vendor classpath is inherited from the
+    upstream build (e.g. optional Jetty modules Spark itself never ships) and is reported, not failed; any gap the
+    remediation introduces must be justified in the plan or the build fails.
+    """
     managed = sorted({p for job in plan["jars"] for r in job.get("replace", []) + job.get("strip", []) for p in r["prefixes"]})
     allowed = {a["class"]: a["reason"] for a in plan.get("allowed_unresolved", [])}
     classes: dict[str, ClassFile] = {}
+    services: dict[str, list[str]] = {}
     for d in dirs:
         for jar in sorted(d.glob("*.jar")):
             with zipfile.ZipFile(jar) as z:
@@ -354,6 +439,8 @@ def verify(plan: dict, dirs: list[Path]) -> int:
                         except ValueError:
                             continue
                         classes.setdefault(cf.name, cf)
+                    elif n.startswith("META-INF/services/") and not n.endswith("/"):
+                        services[f"{jar.name}!{n}"] = providers(z.read(n))
 
     def is_managed(name: str) -> bool:
         return any(name.startswith(p) for p in managed)
@@ -374,7 +461,9 @@ def verify(plan: dict, dirs: list[Path]) -> int:
             unknown |= r is None
         return None if unknown else False
 
+    classname = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\.[A-Z][A-Za-z0-9_$]*$")
     problems: dict[str, list[str]] = {}
+    reflective = 0
     for cf in classes.values():
         for ref in cf.class_refs():
             if is_managed(ref) and ref not in classes:
@@ -382,12 +471,60 @@ def verify(plan: dict, dirs: list[Path]) -> int:
         for owner, name, desc, _tag in cf.member_refs():
             if is_managed(owner.lstrip("[")) and owner in classes and has_member(owner, name, desc) is False:
                 problems.setdefault(cf.name, []).append(f"member {owner}.{name}{desc}")
+        for lit in cf.string_literals():
+            internal = lit.replace(".", "/")
+            if classname.match(lit) and is_managed(internal):
+                reflective += 1
+                if internal not in classes:
+                    problems.setdefault(cf.name, []).append(f"reflective {lit}")
+    # ServiceLoader: a provider declared for a managed interface must be a class on the classpath.
+    svc_checked = 0
+    for where, names in sorted(services.items()):
+        iface = where.split("!META-INF/services/", 1)[1].replace(".", "/")
+        if not is_managed(iface):
+            continue
+        for prov in names:
+            svc_checked += 1
+            if prov.replace(".", "/") not in classes:
+                problems.setdefault(f"service:{where}", []).append(f"provider {prov}")
+    # New external dependencies introduced by a patched copy (apply report) must be present.
+    new_ext = 0
+    if report_path is not None:
+        rep = json.loads(report_path.read_text(encoding="utf-8"))
+        for job in rep["jars"]:
+            for rid, refs in job.get("new_external_refs", {}).items():
+                for r in refs:
+                    new_ext += 1
+                    if r not in classes:
+                        problems.setdefault(f"new-external:{job['output']}:{rid}", []).append(f"class {r}")
+    if emit is not None:
+        emit.write_text(json.dumps({k: sorted(v) for k, v in sorted(problems.items())}, indent=1), encoding="utf-8")
+    inherited: dict[str, list[str]] = {}
+    if baseline is not None:
+        base = json.loads(baseline.read_text(encoding="utf-8"))
+        for k in list(problems):
+            same = [g for g in problems[k] if g in set(base.get(k, []))]
+            if same and k not in allowed:
+                inherited[k] = same
+                rest = [g for g in problems[k] if g not in same]
+                if rest:
+                    problems[k] = rest
+                else:
+                    del problems[k]
     unjustified = {k: v for k, v in problems.items() if k not in allowed}
     print(f"VERIFY classes={len(classes)} managed_prefixes={len(managed)} referencing_classes_with_gaps={len(problems)} "
-          f"justified={len(problems) - len(unjustified)} unjustified={len(unjustified)}")
+          f"justified={len(problems) - len(unjustified)} unjustified={len(unjustified)} "
+          f"inherited_from_upstream={len(inherited)} "
+          f"reflective_names_checked={reflective} service_providers_checked={svc_checked} new_external_refs_checked={new_ext}")
+    for k in sorted(problems):
+        if k in allowed:
+            print(f"   JUSTIFIED {k}: {problems[k][:3]}")
+    for k in sorted(inherited):
+        print(f"   INHERITED {k}: {inherited[k][:3]}")
+    label = "BASELINE" if emit is not None else "UNJUSTIFIED"  # emit: upstream inventory, never a verdict
     for k in sorted(unjustified)[:60]:
-        print(f"   UNJUSTIFIED {k}: {unjustified[k][:3]}")
-    return 1 if unjustified else 0
+        print(f"   {label} {k}: {unjustified[k][:3]}")
+    return 1 if unjustified and emit is None else 0
 
 
 def main(argv: list[str]) -> int:
@@ -397,7 +534,13 @@ def main(argv: list[str]) -> int:
     if mode == "apply":
         return apply(plan, Path(argv[3]), Path(argv[4]), Path(argv[5]))
     if mode == "verify":
-        return verify(plan, [Path(p) for p in argv[3:]])
+        args, opts = argv[3:], {}
+        while args and args[0].startswith("--") and "=" in args[0]:
+            key, value = args[0][2:].split("=", 1)
+            if key not in ("report", "emit", "baseline"):
+                raise SystemExit(f"unknown option --{key}")
+            opts[key], args = Path(value), args[1:]
+        return verify(plan, [Path(p) for p in args], opts.get("report"), opts.get("emit"), opts.get("baseline"))
     raise SystemExit(__doc__)
 
 
