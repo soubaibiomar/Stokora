@@ -1,0 +1,14 @@
+%% FreshRetailNet-LT — sémantique Silver/Gold des observations manquantes et de la hiérarchie (Spark, split train uniquement)
+flowchart LR
+    S["Silver FRN<br/>(store, product, business_date)<br/>split train + eval verrouillé"] --> W["train_window()<br/>min/max du split train"]
+    S --> L["series_lifecycle_frame()<br/>premier/dernier jour observé, jours observés<br/>runs de trous internes (lag)"]
+    W --> L
+    L --> C["5 classes de cycle de vie<br/>complete · incomplete_full_span_with_gaps<br/>newly_introduced · discontinued_or_suspended<br/>introduced_then_discontinued_or_suspended"]
+    L --> G["grid_decomposition_frame()<br/>manquants = internes + avant premier + après dernier<br/>(assertion de fermeture)"]
+    S --> H["hierarchy_dimension()<br/>clé composite management_group/N1/N2/N3<br/>shared_level3_id sans choisir de parent"]
+    S --> K["category_path_stockout()<br/>Gold par chemin complet<br/>aucun double comptage"]
+    G --> P["_publication.json → lifecycle"]
+    H --> P
+    K --> P
+    O["Oracle Python<br/>pipelines/realdata/history.py"] -. "comparé par les tests" .-> L
+    O -. "comparé par les tests" .-> G

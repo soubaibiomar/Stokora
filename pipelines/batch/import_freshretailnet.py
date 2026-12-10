@@ -206,6 +206,126 @@ def gold_frames(silver: DataFrame) -> dict[str, DataFrame]:
             "daily_sales": daily, "product_stockout_rank": product_rank}
 
 
+LIFECYCLES = ("complete", "incomplete_full_span_with_gaps", "newly_introduced",
+              "discontinued_or_suspended", "introduced_then_discontinued_or_suspended")
+HIERARCHY_KEY = ("management_group_id", "first_category_id", "second_category_id", "third_category_id")
+
+
+def train_window(silver: DataFrame) -> tuple[dt.date, dt.date]:
+    """Dataset window of the train split (one bounded aggregate row)."""
+    row = silver.where(F.col("source_split") == "train").agg(F.min("business_date").alias("lo"),
+                                                             F.max("business_date").alias("hi")).first()
+    return row["lo"], row["hi"]
+
+
+def series_lifecycle_frame(silver: DataFrame, window_start: dt.date, window_end: dt.date) -> DataFrame:
+    """One row per (store, product) of the train split: observation span, gaps and lifecycle class.
+
+    Distributed equivalent of pipelines.realdata.history.SeriesHistory (the pure-Python oracle). Missing days are
+    counted, never filled: a day without a row is unknown, not a zero sale. "discontinued_or_suspended" only means
+    "no observation after the last one inside the window"; a permanent delisting cannot be identified.
+    """
+    s = silver.where(F.col("source_split") == "train").select("store_id", "product_id", "business_date")
+    w = Window.partitionBy("store_id", "product_id").orderBy("business_date")
+    gaps = (s.withColumn("gap_days", F.datediff("business_date", F.lag("business_date").over(w)) - 1)
+              .where(F.col("gap_days") > 0))
+    gap_stats = gaps.groupBy("store_id", "product_id").agg(
+        F.count(F.lit(1)).alias("internal_gap_runs"), F.max("gap_days").alias("longest_internal_gap_days"))
+    ws, we = F.lit(window_start).cast("date"), F.lit(window_end).cast("date")
+    base = s.groupBy("store_id", "product_id").agg(
+        F.min("business_date").alias("first_observed"), F.max("business_date").alias("last_observed"),
+        F.countDistinct("business_date").alias("observed_days"))
+    starts, ends = F.col("first_observed") == ws, F.col("last_observed") == we
+    internal = F.datediff("last_observed", "first_observed") + 1 - F.col("observed_days")
+    return (base.join(gap_stats, ["store_id", "product_id"], "left")
+            .withColumn("internal_missing_days", internal)
+            .withColumn("before_first_days", F.datediff("first_observed", ws))
+            .withColumn("after_last_days", F.datediff(we, "last_observed"))
+            .withColumn("internal_gap_runs", F.coalesce("internal_gap_runs", F.lit(0)))
+            .withColumn("longest_internal_gap_days", F.coalesce("longest_internal_gap_days", F.lit(0)))
+            .withColumn("lifecycle", F.when(starts & ends, F.when(internal == 0, "complete")
+                                            .otherwise("incomplete_full_span_with_gaps"))
+                        .when(ends, "newly_introduced").when(starts, "discontinued_or_suspended")
+                        .otherwise("introduced_then_discontinued_or_suspended"))
+            .withColumn("window_start", ws).withColumn("window_end", we))
+
+
+def grid_decomposition_frame(lifecycle: DataFrame, window_start: dt.date, window_end: dt.date) -> dict:
+    """Exact closure of the series x day grid: missing = internal + before first + after last (one bounded row)."""
+    agg = lifecycle.agg(F.count(F.lit(1)).alias("series"), F.sum("observed_days").alias("observed"),
+                        F.sum("internal_missing_days").alias("internal_missing"),
+                        F.sum("internal_gap_runs").alias("internal_gap_runs"),
+                        F.sum("before_first_days").alias("before_first"), F.sum("after_last_days").alias("after_last"),
+                        *[F.sum(F.when(F.col("lifecycle") == c, 1).otherwise(0)).alias(c) for c in LIFECYCLES]).first()
+    out = {k: int(agg[k] or 0) for k in ("series", "observed", "internal_missing", "internal_gap_runs",
+                                         "before_first", "after_last")}
+    out["window"] = [window_start.isoformat(), window_end.isoformat()]
+    out["days_in_window"] = (window_end - window_start).days + 1
+    out["grid_cells"] = out["series"] * out["days_in_window"]
+    out["missing"] = out["grid_cells"] - out["observed"]
+    out["lifecycle_counts"] = {c: int(agg[c] or 0) for c in LIFECYCLES}
+    if out["missing"] != out["internal_missing"] + out["before_first"] + out["after_last"]:
+        raise AssertionError("grid decomposition does not close")
+    if sum(out["lifecycle_counts"].values()) != out["series"]:
+        raise AssertionError("lifecycle classes do not partition the series")
+    return out
+
+
+def hierarchy_dimension(silver: DataFrame) -> DataFrame:
+    """Product hierarchy keyed by the full path, never by a single level.
+
+    A level-3 category id can sit under several parent paths (FreshRetailNet-LT: N3 161 under N2 37 / N1 13 and
+    under N2 59 / N1 23). The composite `category_path_key` keeps those paths apart; `shared_level3_id` flags the id
+    without choosing a parent. Each product must map to exactly one path (see consistency_checks).
+    """
+    paths = silver.select(*HIERARCHY_KEY, "product_id").distinct()
+    per_path = paths.groupBy(*HIERARCHY_KEY).agg(F.countDistinct("product_id").alias("products"))
+    parents = (per_path.groupBy("third_category_id")
+               .agg(F.countDistinct("management_group_id", "first_category_id", "second_category_id").alias("parent_paths")))
+    return (per_path.join(parents, "third_category_id")
+            .withColumn("category_path_key", F.concat_ws("/", *[F.col(c).cast("string") for c in HIERARCHY_KEY]))
+            .withColumn("shared_level3_id", F.col("parent_paths") > 1)
+            .select("category_path_key", *HIERARCHY_KEY, "products", "parent_paths", "shared_level3_id"))
+
+
+def category_path_stockout(silver: DataFrame) -> DataFrame:
+    """Gold by full category path: a shared level-3 id is never merged across parents (no double counting)."""
+    s = silver.where(F.col("source_split") == "train")
+    return (s.groupBy(*HIERARCHY_KEY)
+            .agg(F.countDistinct("product_id").alias("products"), F.count(F.lit(1)).alias("observed_days"),
+                 F.sum("sales_normalized").alias("sales_normalized"),
+                 F.sum(F.when(F.col("stockout_hours_business") > 0, 1).otherwise(0)).alias("days_with_stockout"))
+            .withColumn("category_path_key", F.concat_ws("/", *[F.col(c).cast("string") for c in HIERARCHY_KEY]))
+            .withColumn("stockout_frequency", F.col("days_with_stockout") / F.col("observed_days"))
+            .withColumn("sales_unit", F.lit(frn.SALES_UNIT)))
+
+
+def publish_lifecycle(spark: SparkSession, root: Path, silver_t: DataFrame) -> dict:
+    """Silver lifecycle / hierarchy tables and their reconciliation (train split only, eval stays locked)."""
+    lo, hi = train_window(silver_t)
+    tables = {"series_lifecycle": series_lifecycle_frame(silver_t, lo, hi),
+              "hierarchy_paths": hierarchy_dimension(silver_t.where(F.col("source_split") == "train")),
+              "category_path_stockout": category_path_stockout(silver_t)}
+    counts = {}
+    for name, frame in tables.items():
+        frame.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(str(root / GOLD / name))
+        counts[name] = spark.read.format("delta").load(str(root / GOLD / name)).count()
+    lifecycle = spark.read.format("delta").load(str(root / GOLD / "series_lifecycle"))
+    paths = spark.read.format("delta").load(str(root / GOLD / "hierarchy_paths"))
+    shared = [r.asDict() for r in paths.where("shared_level3_id").orderBy("category_path_key").limit(50).collect()]
+    by_path = spark.read.format("delta").load(str(root / GOLD / "category_path_stockout"))
+    totals = silver_t.where(F.col("source_split") == "train").agg(
+        F.countDistinct("product_id").alias("p"), F.count(F.lit(1)).alias("d"), F.sum("sales_normalized").alias("s")).first()
+    path_totals = by_path.agg(F.sum("products").alias("p"), F.sum("observed_days").alias("d"),
+                              F.sum("sales_normalized").alias("s")).first()
+    return {"rows": counts, "grid_decomposition": grid_decomposition_frame(lifecycle, lo, hi),
+            "shared_level3_paths": shared,
+            "category_path_reconciliation": {
+                "silver_products": int(totals["p"]), "path_products": int(path_totals["p"] or 0),
+                "silver_observed_days": int(totals["d"]), "path_observed_days": int(path_totals["d"] or 0),
+                "sales_abs_diff": abs(float(totals["s"] or 0) - float(path_totals["s"] or 0))}}
+
+
 def publish(spark: SparkSession, root: Path, silver: DataFrame, quarantine: DataFrame, *, run_id: str,
             identity: str, revision: str, is_simulated: bool) -> dict:
     (silver.write.format("delta").mode("overwrite").option("overwriteSchema", "true")
@@ -224,6 +344,7 @@ def publish(spark: SparkSession, root: Path, silver: DataFrame, quarantine: Data
         "published_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "silver_rows": silver_t.count(), "quarantine_rows": q.count(), "quarantine_reasons": reasons,
         "gold_rows": counts, "consistency": consistency_checks(silver_t),
+        "lifecycle": publish_lifecycle(spark, root, silver_t),
         "sales_unit": frn.SALES_UNIT, "attribution": frn.ATTRIBUTION,
     }
     (root / "_publication.json").write_text(json.dumps(publication, indent=2, default=str), encoding="utf-8")
