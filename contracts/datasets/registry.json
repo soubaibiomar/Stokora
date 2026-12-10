@@ -26,7 +26,7 @@
       "revision": "dcf724623c45d4b0029521297618eff1a95668ec",
       "license": "CC BY 4.0",
       "gates": {"acquisition": "PASS", "license": "PASS", "profiling": "PASS", "bronze": "BLOCKED", "silver": "BLOCKED", "gold_publication": "BLOCKED", "security_runtime": "BLOCKED"},
-      "blocker": "SECURITY_BLOCKED: Spark/API runtime 0 CRITICAL / 24 HIGH (16 CVE IDs in bundled Jackson, Guava, Jetty, JLine JARs) is not authorized for real data. Adapter verified on synthetic fixtures only.",
+      "blocker": "SECURITY_BLOCKED: active Spark/API runtime 0 CRITICAL / 24 HIGH; remediated candidate rd2-sec01-c1 0 CRITICAL / 2 HIGH (Jetty 11.0.24 in spark-core) pending owner decision RD2-SEC-01. Not authorized for real data. Adapter verified on synthetic fixtures only.",
       "units": {"sales": "normalized_sales_index (publisher-normalized, coefficient unknown)", "money": "UNAVAILABLE"},
       "capabilities": {"A01": "PARTIAL", "A02": "PARTIAL", "P01": "PARTIAL", "P02": "PARTIAL", "D01": "UNAVAILABLE"}
     },

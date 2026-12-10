@@ -47,7 +47,7 @@ export const DATA_SOURCES: DataSource[] = [
     lifecycle: "PROFILED",
     statusLabel: "Profilée — ingestion bloquée",
     blocker:
-      "Le runtime Spark/API (0 critique, 24 élevées) n'est autorisé que pour des données synthétiques. Aucune donnée réelle n'est chargée dans l'application.",
+      "Le runtime Spark/API actif (0 critique, 24 élevées) n'est autorisé que pour des données synthétiques ; le candidat corrigé (0 critique, 2 élevées, Jetty de Spark) attend la décision du propriétaire. Aucune donnée réelle n'est chargée dans l'application.",
     license: "CC BY 4.0",
     attribution: "Dingdong Inc., FreshRetailNet-LT (Hugging Face), révision dcf72462",
     units: { sales: "Ventes normalisées (coefficient éditeur inconnu)", money: "Indisponible" },
