@@ -69,6 +69,47 @@ ADD --chmod=0444 --checksum=sha256:3d659deb5c154c82a6aeef6002ed080b6105cbaf3c4c9
 ADD --chmod=0444 --checksum=sha256:38e5927f5d24185ae604593ea4f4090cfe0fe76733b14f9adf1afb2b6110ef41 https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-kqueue/4.1.141.Final/netty-transport-native-kqueue-4.1.141.Final-osx-aarch_64.jar /opt/spark/jars/netty-transport-native-kqueue-4.1.141.Final-osx-aarch_64.jar
 ADD --chmod=0444 --checksum=sha256:eb0c6fd8134ab04d4abfe9aced91ded318473322ffcefe415b76680c4e8bee02 https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.1.141.Final/netty-transport-native-unix-common-4.1.141.Final.jar /opt/spark/jars/netty-transport-native-unix-common-4.1.141.Final.jar
 
+# RD2-SEC-01 (2026-12-10): Spark 4.0.5 / Hadoop 3.4.3 bundle relocated copies of Guava (32.0.1 under Hadoop's
+# "33.4.8" metadata, 33.4.0, 33.4.8) and Jackson (2.12.7, 2.18.1) below the fixed versions; no Spark or Hadoop
+# release ships fixed copies (Spark 4.3.0: Guava 33.6.0, Hadoop 3.5.0: Jackson 2.18.6). jarpatch.py first proves
+# that the plan's relocation rules reproduce each vendor copy from its original upstream jar (class set and
+# linkage signature), then swaps in Guava 33.7.2-jre / Jackson 2.18.12 under the same prefixes, and removes the
+# Hadoop-relocated Jetty 9.4 and JLine that only Hadoop daemons and the YARN client use (0 classes loaded in local
+# mode). Spark's own relocated Jetty 11.0.24 stays: SparkContext always builds metrics-servlet handlers with it.
+# Every upstream jar is pinned below and again by SHA-256 in plan.json; any mismatch fails the build.
+FROM spark-bundle AS spark-jar-remediation
+USER root
+ADD --chmod=0444 --checksum=sha256:a171ee4c734dd2da837e4b16be9df4661afab72a41adaf31eb84dfdaf936ca26 https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.1/failureaccess-1.0.1.jar /tmp/upstream/failureaccess-1.0.1.jar
+ADD --chmod=0444 --checksum=sha256:8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064 https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.2/failureaccess-1.0.2.jar /tmp/upstream/failureaccess-1.0.2.jar
+ADD --chmod=0444 --checksum=sha256:cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar /tmp/upstream/failureaccess-1.0.3.jar
+ADD --chmod=0444 --checksum=sha256:bd7fa227591fb8509677d0d1122cf95158f3b8a9f45653f58281d879f6dc48c5 https://repo.maven.apache.org/maven2/com/google/guava/guava/32.0.1-jre/guava-32.0.1-jre.jar /tmp/upstream/guava-32.0.1-jre.jar
+ADD --chmod=0444 --checksum=sha256:b918c98a7e44dbe94ebd9fe3e40cddaadb5a93e6a78eb6008b42df237241e538 https://repo.maven.apache.org/maven2/com/google/guava/guava/33.4.0-jre/guava-33.4.0-jre.jar /tmp/upstream/guava-33.4.0-jre.jar
+ADD --chmod=0444 --checksum=sha256:f3d7f57f67fd622f4d468dfdd692b3a5e3909246c28017ac3263405f0fe617ed https://repo.maven.apache.org/maven2/com/google/guava/guava/33.4.8-jre/guava-33.4.8-jre.jar /tmp/upstream/guava-33.4.8-jre.jar
+ADD --chmod=0444 --checksum=sha256:b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c https://repo.maven.apache.org/maven2/com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar /tmp/upstream/guava-33.7.2-jre.jar
+ADD --chmod=0444 --checksum=sha256:3cacef714a89f3d68b69fa11263afa55a6aa2fdef1fff93ded22caa16b54687c https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.12.7/jackson-annotations-2.12.7.jar /tmp/upstream/jackson-annotations-2.12.7.jar
+ADD --chmod=0444 --checksum=sha256:b7f9df5dac9a85f47fdb2769455ee8ba9cf2fe9b7c4cf636e0aec83479d7882f https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.18.1/jackson-annotations-2.18.1.jar /tmp/upstream/jackson-annotations-2.18.1.jar
+ADD --chmod=0444 --checksum=sha256:143b94dd8caa3d5eb4417672f7d00472cec33626cbcb0fd35f0616de0dbccabf https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.18.12/jackson-annotations-2.18.12.jar /tmp/upstream/jackson-annotations-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:3987a6a335046e226e56b81d69668fb5a91b155ea7fd96b0851adbb7d4ac1ca6 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.12.7/jackson-core-2.12.7.jar /tmp/upstream/jackson-core-2.12.7.jar
+ADD --chmod=0444 --checksum=sha256:ebe19596ad19f7a0514c8bb8f7b0acf85239a4eff5ae03229e9760d268d29c22 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.18.1/jackson-core-2.18.1.jar /tmp/upstream/jackson-core-2.18.1.jar
+ADD --chmod=0444 --checksum=sha256:367afb4be3efa8a1636200b5faefb67d7d0a1b730f64ec55a971229cb673bc23 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.18.12/jackson-core-2.18.12.jar /tmp/upstream/jackson-core-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:3f504cac405ce066d5665ff69541484d5322f35ac7a7ec6104cf86a01008e02d https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.12.7.1/jackson-databind-2.12.7.1.jar /tmp/upstream/jackson-databind-2.12.7.1.jar
+ADD --chmod=0444 --checksum=sha256:711bc3bf86d31d02968b9279efb07a6ad60adfc0baa0e9fe66d71a0ac2556234 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.18.1/jackson-databind-2.18.1.jar /tmp/upstream/jackson-databind-2.18.1.jar
+ADD --chmod=0444 --checksum=sha256:02b62d64819bc1dbad7f1195c805f950ab3dceef1a479d0e9c55d99b7a04c255 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.18.12/jackson-databind-2.18.12.jar /tmp/upstream/jackson-databind-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:b91cdb52f41485aaf0d3518852bbdfcdb9e7033b12cc412eb7f35bd06c9f33d4 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/jaxrs/jackson-jaxrs-base/2.12.7/jackson-jaxrs-base-2.12.7.jar /tmp/upstream/jackson-jaxrs-base-2.12.7.jar
+ADD --chmod=0444 --checksum=sha256:ea011434d5e9a4c6274e0e521a3a4d6d167741e5ffdaaa150098dd895f3fd6d2 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/jaxrs/jackson-jaxrs-base/2.18.12/jackson-jaxrs-base-2.18.12.jar /tmp/upstream/jackson-jaxrs-base-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:ed6a6a17f423f53af100ff3b5be56e096727e9bc86517667f59496583cba85d5 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/jaxrs/jackson-jaxrs-json-provider/2.12.7/jackson-jaxrs-json-provider-2.12.7.jar /tmp/upstream/jackson-jaxrs-json-provider-2.12.7.jar
+ADD --chmod=0444 --checksum=sha256:2b649d59588c81356e5e399e04b64edf3d56557f55be3f3d0dd915e8c9a6fc17 https://repo.maven.apache.org/maven2/com/fasterxml/jackson/jaxrs/jackson-jaxrs-json-provider/2.18.12/jackson-jaxrs-json-provider-2.18.12.jar /tmp/upstream/jackson-jaxrs-json-provider-2.18.12.jar
+ADD --chmod=0444 --checksum=sha256:84686ef549abf053ee3632925b024be3f330bc6f34f7e166f0537799e7f90dbd https://repo.maven.apache.org/maven2/com/fasterxml/jackson/module/jackson-module-jaxb-annotations/2.12.7/jackson-module-jaxb-annotations-2.12.7.jar /tmp/upstream/jackson-module-jaxb-annotations-2.12.7.jar
+ADD --chmod=0444 --checksum=sha256:fe0e2ba932b1574a64c94204342372ee498fc85aabb0a3b3c1f68f72083695ff https://repo.maven.apache.org/maven2/com/fasterxml/jackson/module/jackson-module-jaxb-annotations/2.18.12/jackson-module-jaxb-annotations-2.18.12.jar /tmp/upstream/jackson-module-jaxb-annotations-2.18.12.jar
+COPY infra/docker/jar-remediation/jarpatch.py infra/docker/jar-remediation/plan.json /tmp/jarpatch/
+RUN mkdir /tmp/vendor /tmp/patched && cd /opt/spark/jars \
+    && cp spark-network-common_2.13-4.0.5.jar parquet-jackson-1.15.2.jar hadoop-client-runtime-3.4.3.jar /tmp/vendor/ \
+    && python3 -I /tmp/jarpatch/jarpatch.py reproduce /tmp/jarpatch/plan.json /tmp/vendor /tmp/upstream \
+    && python3 -I /tmp/jarpatch/jarpatch.py apply /tmp/jarpatch/plan.json /tmp/vendor /tmp/upstream /tmp/patched \
+    && install -m 0444 /tmp/patched/*.jar /opt/spark/jars/ \
+    && install -m 0444 /tmp/patched/jarpatch-report.json /opt/spark/STOKORA-jar-remediation.json \
+    && rm -rf /tmp/vendor /tmp/patched /tmp/upstream /tmp/jarpatch
+
 FROM python:3.13.18-slim-trixie@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d AS postgres-python
 COPY infra/docker/spark-gx.lock /tmp/gx.lock
 RUN grep -E '^(attrs|jsonschema|jsonschema_specifications|referencing|rpds_py|typing_extensions)==' /tmp/gx.lock > /tmp/schema.lock     && python -m pip install --no-cache-dir --only-binary=:all: --require-hashes --target=/opt/stokora-schema -r /tmp/schema.lock     && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/site-packages/pip        /usr/local/lib/python3.13/site-packages/pip-*.dist-info        /usr/local/lib/python3.13/tkinter /usr/local/lib/python3.13/idlelib /usr/local/lib/python3.13/turtledemo        /usr/local/lib/python3.13/lib-dynload/_tkinter.*.so
@@ -183,7 +224,7 @@ RUN --mount=type=bind,source=infra/docker/dnf-fail-closed.sh,target=/tmp/dnf-fai
 
 FROM registry.access.redhat.com/ubi10/ubi-minimal@sha256:d878ee3be25356c51a51cbd88de279a541de4ca75e4549d1e8cb22a63f7db23c AS spark-ubi-runtime
 RUN --mount=type=bind,source=infra/docker/dnf-fail-closed.sh,target=/tmp/dnf-fail-closed.sh     sh /tmp/dnf-fail-closed.sh java-21-openjdk-headless python3 procps-ng shadow-utils     && useradd -M -U -u 1002 jobs && useradd -M -U -u 1003 reader && useradd -M -U -u 1004 forecast     && ln -s /usr/bin/python3 /usr/local/bin/python
-COPY --from=spark-bundle /opt/spark /opt/spark
+COPY --from=spark-jar-remediation /opt/spark /opt/spark
 COPY --from=spark-ubi-python /opt/gx /opt/gx
 COPY --from=kafka-source /opt/kafka/libs/kafka-tools-4.3.2.jar /opt/kafka/libs/kafka-tools-api-4.3.2.jar     /opt/kafka/libs/kafka-server-common-4.3.2.jar /opt/kafka/libs/kafka-clients-4.3.2.jar     /opt/kafka/libs/jopt-simple-*.jar /opt/kafka/libs/slf4j-api-*.jar /opt/kafka/libs/argparse4j-*.jar /opt/kafka-client/
 ADD --chmod=0444 --checksum=sha256:a1e76860b19fe1e6b205a4ea7a9099a2f9575d39bb71d49b3e679b299d0efb91 https://repo.maven.apache.org/maven2/io/delta/delta-spark_2.13/4.0.1/delta-spark_2.13-4.0.1.jar /opt/bronze-jars/delta-spark_2.13-4.0.1.jar
@@ -198,7 +239,8 @@ ENV PYTHONPATH=/app:/opt/gx:/opt/spark/python/lib/pyspark.zip:/opt/spark/python/
 RUN mkdir -p /home/jovyan && ln -s /var/lib/postgresql/data/forecast /home/jovyan/work     && ln -s /var/lib/postgresql/data/reader /stream && ln -s /var/lib/postgresql/data/jobs /gold     && ln -s /var/lib/postgresql/data/batch /batch && ln -s /app /workspace     && ln -s /app/tests/data/fixtures/m5 /fixtures
 WORKDIR /app
 COPY . /app
-RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora     && chmod 0555 /opt/bronze-jars /opt/kafka-jars /opt/kafka-client     && printf '%s\n' '#!/bin/sh' 'exec java -cp "/opt/kafka-client/*" org.apache.kafka.tools.GetOffsetShell "$@"' > /usr/local/bin/kafka-get-offsets.sh     && chmod 0555 /usr/local/bin/kafka-get-offsets.sh     && test -x "$JAVA_HOME/bin/java"
+RUN ln -s /app/infra/docker/stokora /usr/local/bin/stokora && chmod 755 /app/infra/docker/stokora     && chmod 0555 /opt/bronze-jars /opt/kafka-jars /opt/kafka-client     && printf '%s\n' '#!/bin/sh' 'exec java -cp "/opt/kafka-client/*" org.apache.kafka.tools.GetOffsetShell "$@"' > /usr/local/bin/kafka-get-offsets.sh     && chmod 0555 /usr/local/bin/kafka-get-offsets.sh     && test -x "$JAVA_HOME/bin/java" \
+    && python3 -I /app/infra/docker/jar-remediation/jarpatch.py verify /app/infra/docker/jar-remediation/plan.json /opt/spark/jars /opt/bronze-jars /opt/kafka-jars
 ENTRYPOINT ["python","-u","/app/infra/docker/service.py"]
 
 # API-01 isolated qualification candidate (not adopted on canonical stokora-local):
@@ -238,7 +280,7 @@ ENTRYPOINT ["python", "-u", "/app/infra/docker/service.py"]
 
 FROM spark-python AS spark-runtime
 COPY --from=spark-bundle /opt/java/openjdk /opt/java/openjdk
-COPY --from=spark-bundle /opt/spark /opt/spark
+COPY --from=spark-jar-remediation /opt/spark /opt/spark
 # The offset probe runs the official Kafka tool with a separate client classpath.
 COPY --from=kafka-source /opt/kafka/libs/kafka-tools-4.3.2.jar /opt/kafka/libs/kafka-tools-api-4.3.2.jar \
     /opt/kafka/libs/kafka-server-common-4.3.2.jar /opt/kafka/libs/kafka-clients-4.3.2.jar \

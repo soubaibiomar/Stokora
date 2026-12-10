@@ -1,0 +1,386 @@
+{
+  "id": "rd2-sec-01-reshade-v1",
+  "jars": [
+    {
+      "jar": "spark-network-common_2.13-4.0.5.jar",
+      "output": "spark-network-common_2.13-4.0.5.jar",
+      "replace": [
+        {
+          "id": "guava-sparkproject",
+          "prefixes": [
+            "org/sparkproject/guava/"
+          ],
+          "rules": [
+            [
+              "com/google/common/",
+              "org/sparkproject/guava/"
+            ],
+            [
+              "com/google/thirdparty/",
+              "org/sparkproject/guava/thirdparty/"
+            ]
+          ],
+          "maven_remove": [
+            "com.google.guava/guava",
+            "com.google.guava/failureaccess"
+          ],
+          "original": [
+            {
+              "file": "guava-33.4.0-jre.jar",
+              "sha256": "b918c98a7e44dbe94ebd9fe3e40cddaadb5a93e6a78eb6008b42df237241e538"
+            },
+            {
+              "file": "failureaccess-1.0.2.jar",
+              "sha256": "8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064"
+            }
+          ],
+          "patched": [
+            {
+              "file": "guava-33.7.2-jre.jar",
+              "sha256": "b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "jar": "parquet-jackson-1.15.2.jar",
+      "output": "parquet-jackson-1.15.2.jar",
+      "replace": [
+        {
+          "id": "jackson-parquet",
+          "prefixes": [
+            "shaded/parquet/com/fasterxml/jackson/"
+          ],
+          "rules": [
+            [
+              "com/fasterxml/jackson/",
+              "shaded/parquet/com/fasterxml/jackson/"
+            ]
+          ],
+          "services": "verbatim",
+          "maven_remove": [
+            "com.fasterxml.jackson.core/jackson-core",
+            "com.fasterxml.jackson.core/jackson-annotations",
+            "com.fasterxml.jackson.core/jackson-databind"
+          ],
+          "original": [
+            {
+              "file": "jackson-core-2.18.1.jar",
+              "sha256": "ebe19596ad19f7a0514c8bb8f7b0acf85239a4eff5ae03229e9760d268d29c22"
+            },
+            {
+              "file": "jackson-annotations-2.18.1.jar",
+              "sha256": "b7f9df5dac9a85f47fdb2769455ee8ba9cf2fe9b7c4cf636e0aec83479d7882f"
+            },
+            {
+              "file": "jackson-databind-2.18.1.jar",
+              "sha256": "711bc3bf86d31d02968b9279efb07a6ad60adfc0baa0e9fe66d71a0ac2556234"
+            }
+          ],
+          "patched": [
+            {
+              "file": "jackson-core-2.18.12.jar",
+              "sha256": "367afb4be3efa8a1636200b5faefb67d7d0a1b730f64ec55a971229cb673bc23"
+            },
+            {
+              "file": "jackson-annotations-2.18.12.jar",
+              "sha256": "143b94dd8caa3d5eb4417672f7d00472cec33626cbcb0fd35f0616de0dbccabf"
+            },
+            {
+              "file": "jackson-databind-2.18.12.jar",
+              "sha256": "02b62d64819bc1dbad7f1195c805f950ab3dceef1a479d0e9c55d99b7a04c255"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "jar": "hadoop-client-runtime-3.4.3.jar",
+      "output": "hadoop-client-runtime-3.4.3.jar",
+      "replace": [
+        {
+          "id": "guava-hadoop-shaded",
+          "prefixes": [
+            "org/apache/hadoop/shaded/com/google/common/",
+            "org/apache/hadoop/shaded/com/google/thirdparty/"
+          ],
+          "rules": [
+            [
+              "com/google/common/",
+              "org/apache/hadoop/shaded/com/google/common/"
+            ],
+            [
+              "com/google/thirdparty/",
+              "org/apache/hadoop/shaded/com/google/thirdparty/"
+            ],
+            [
+              "com/google/j2objc/",
+              "org/apache/hadoop/shaded/com/google/j2objc/"
+            ]
+          ],
+          "maven_remove": [
+            "com.google.guava/guava",
+            "com.google.guava/failureaccess"
+          ],
+          "original": [
+            {
+              "file": "guava-32.0.1-jre.jar",
+              "sha256": "bd7fa227591fb8509677d0d1122cf95158f3b8a9f45653f58281d879f6dc48c5"
+            },
+            {
+              "file": "failureaccess-1.0.1.jar",
+              "sha256": "a171ee4c734dd2da837e4b16be9df4661afab72a41adaf31eb84dfdaf936ca26"
+            }
+          ],
+          "patched": [
+            {
+              "file": "guava-33.7.2-jre.jar",
+              "sha256": "b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ],
+          "note": "Embedded metadata claims guava 33.4.8-jre; the class set is exactly guava 32.0.1-jre (reproduce mode proves it)."
+        },
+        {
+          "id": "guava-hadoop-thirdparty",
+          "prefixes": [
+            "org/apache/hadoop/thirdparty/com/google/common/",
+            "org/apache/hadoop/thirdparty/com/google/thirdparty/"
+          ],
+          "rules": [
+            [
+              "com/google/common/",
+              "org/apache/hadoop/thirdparty/com/google/common/"
+            ],
+            [
+              "com/google/thirdparty/",
+              "org/apache/hadoop/thirdparty/com/google/thirdparty/"
+            ],
+            [
+              "org/jspecify/",
+              "org/apache/hadoop/shaded/org/jspecify/"
+            ],
+            [
+              "com/google/j2objc/",
+              "org/apache/hadoop/thirdparty/com/google/j2objc/"
+            ]
+          ],
+          "maven_remove": [],
+          "original": [
+            {
+              "file": "guava-33.4.8-jre.jar",
+              "sha256": "f3d7f57f67fd622f4d468dfdd692b3a5e3909246c28017ac3263405f0fe617ed"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ],
+          "patched": [
+            {
+              "file": "guava-33.7.2-jre.jar",
+              "sha256": "b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c"
+            },
+            {
+              "file": "failureaccess-1.0.3.jar",
+              "sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
+            }
+          ]
+        },
+        {
+          "id": "jackson-hadoop-shaded",
+          "prefixes": [
+            "org/apache/hadoop/shaded/com/fasterxml/jackson/"
+          ],
+          "rules": [
+            [
+              "com/fasterxml/jackson/",
+              "org/apache/hadoop/shaded/com/fasterxml/jackson/"
+            ],
+            [
+              "javax/ws/rs/",
+              "org/apache/hadoop/shaded/javax/ws/rs/"
+            ],
+            [
+              "javax/xml/bind/",
+              "org/apache/hadoop/shaded/javax/xml/bind/"
+            ],
+            [
+              "javax/activation/",
+              "org/apache/hadoop/shaded/javax/activation/"
+            ]
+          ],
+          "maven_remove": [
+            "com.fasterxml.jackson.core/jackson-core",
+            "com.fasterxml.jackson.core/jackson-annotations",
+            "com.fasterxml.jackson.core/jackson-databind",
+            "com.fasterxml.jackson.module/jackson-module-jaxb-annotations",
+            "com.fasterxml.jackson.jaxrs/jackson-jaxrs-base",
+            "com.fasterxml.jackson.jaxrs/jackson-jaxrs-json-provider"
+          ],
+          "original": [
+            {
+              "file": "jackson-core-2.12.7.jar",
+              "sha256": "3987a6a335046e226e56b81d69668fb5a91b155ea7fd96b0851adbb7d4ac1ca6"
+            },
+            {
+              "file": "jackson-annotations-2.12.7.jar",
+              "sha256": "3cacef714a89f3d68b69fa11263afa55a6aa2fdef1fff93ded22caa16b54687c"
+            },
+            {
+              "file": "jackson-databind-2.12.7.1.jar",
+              "sha256": "3f504cac405ce066d5665ff69541484d5322f35ac7a7ec6104cf86a01008e02d"
+            },
+            {
+              "file": "jackson-module-jaxb-annotations-2.12.7.jar",
+              "sha256": "84686ef549abf053ee3632925b024be3f330bc6f34f7e166f0537799e7f90dbd"
+            },
+            {
+              "file": "jackson-jaxrs-base-2.12.7.jar",
+              "sha256": "b91cdb52f41485aaf0d3518852bbdfcdb9e7033b12cc412eb7f35bd06c9f33d4"
+            },
+            {
+              "file": "jackson-jaxrs-json-provider-2.12.7.jar",
+              "sha256": "ed6a6a17f423f53af100ff3b5be56e096727e9bc86517667f59496583cba85d5"
+            }
+          ],
+          "patched": [
+            {
+              "file": "jackson-core-2.18.12.jar",
+              "sha256": "367afb4be3efa8a1636200b5faefb67d7d0a1b730f64ec55a971229cb673bc23"
+            },
+            {
+              "file": "jackson-annotations-2.18.12.jar",
+              "sha256": "143b94dd8caa3d5eb4417672f7d00472cec33626cbcb0fd35f0616de0dbccabf"
+            },
+            {
+              "file": "jackson-databind-2.18.12.jar",
+              "sha256": "02b62d64819bc1dbad7f1195c805f950ab3dceef1a479d0e9c55d99b7a04c255"
+            },
+            {
+              "file": "jackson-module-jaxb-annotations-2.18.12.jar",
+              "sha256": "fe0e2ba932b1574a64c94204342372ee498fc85aabb0a3b3c1f68f72083695ff"
+            },
+            {
+              "file": "jackson-jaxrs-base-2.18.12.jar",
+              "sha256": "ea011434d5e9a4c6274e0e521a3a4d6d167741e5ffdaaa150098dd895f3fd6d2"
+            },
+            {
+              "file": "jackson-jaxrs-json-provider-2.18.12.jar",
+              "sha256": "2b649d59588c81356e5e399e04b64edf3d56557f55be3f3d0dd915e8c9a6fc17"
+            }
+          ]
+        }
+      ],
+      "strip": [
+        {
+          "id": "jline-hadoop-shaded",
+          "prefixes": [
+            "org/apache/hadoop/shaded/org/jline/"
+          ],
+          "reason": "terminal line-editing library used only by the YARN container shell client; 0 classes loaded by the STOKORA local-mode probe",
+          "maven_remove": [
+            "org.jline/jline",
+            "org.jline/jline-builtins",
+            "org.jline/jline-reader",
+            "org.jline/jline-style",
+            "org.jline/jline-terminal",
+            "org.jline/jline-terminal-jansi",
+            "org.jline/jline-terminal-jna",
+            "org.jline/jline-remote-telnet",
+            "org.jline/jline-remote-ssh"
+          ],
+          "entries": [
+            "META-INF/services/org.apache.hadoop.shaded.org.jline.terminal.spi.JansiSupport",
+            "META-INF/services/org.apache.hadoop.shaded.org.jline.terminal.spi.JnaSupport"
+          ]
+        },
+        {
+          "id": "jetty-hadoop-shaded",
+          "prefixes": [
+            "org/apache/hadoop/shaded/org/eclipse/jetty/"
+          ],
+          "reason": "Jetty 9.4 web server/websocket used only by Hadoop daemons' HttpServer2 and the YARN client; 0 classes loaded by the STOKORA local-mode probe",
+          "maven_remove": [
+            "org.eclipse.jetty/jetty-util-ajax",
+            "org.eclipse.jetty/jetty-webapp",
+            "org.eclipse.jetty/jetty-xml",
+            "org.eclipse.jetty/jetty-client",
+            "org.eclipse.jetty/jetty-http",
+            "org.eclipse.jetty/jetty-util",
+            "org.eclipse.jetty/jetty-io",
+            "org.eclipse.jetty.websocket/websocket-client",
+            "org.eclipse.jetty.websocket/websocket-common",
+            "org.eclipse.jetty.websocket/websocket-api"
+          ],
+          "entries": [
+            "META-INF/services/org.apache.hadoop.shaded.org.eclipse.jetty.websocket.api.extensions.Extension",
+            "META-INF/services/org.apache.hadoop.shaded.org.eclipse.jetty.http.HttpFieldPreEncoder"
+          ]
+        }
+      ]
+    }
+  ],
+  "allowed_unresolved": [
+    {
+      "class": "org/apache/hadoop/yarn/client/api/ContainerShellWebSocket",
+      "reason": "YARN client code; STOKORA runs Spark in local mode and never submits to or connects to YARN"
+    },
+    {
+      "class": "org/apache/hadoop/yarn/client/api/ContainerShellWebSocket$Reader",
+      "reason": "YARN client code; STOKORA runs Spark in local mode and never submits to or connects to YARN"
+    },
+    {
+      "class": "org/apache/hadoop/yarn/client/api/impl/YarnClientImpl",
+      "reason": "YARN client code; STOKORA runs Spark in local mode and never submits to or connects to YARN"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpServer2",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpServer2$Builder",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpServer2$QuotingInputFilter",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpServer2Metrics",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/HttpRequestLog",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/WebServlet",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/ProfileOutputServlet",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/http/AdminAuthorizedServlet",
+      "reason": "Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/hadoop/security/http/RestCsrfPreventionFilter$ServletFilterHttpInteraction",
+      "reason": "server-side servlet filter adapter of Hadoop daemons; Hadoop daemon HTTP server (HttpServer2) and its servlets/filters; STOKORA starts no Hadoop daemon or Hadoop web server"
+    },
+    {
+      "class": "org/apache/spark/sql/execution/datasources/xml/XSDToSchema$",
+      "reason": "XSD-to-schema helper of the Spark XML data source; STOKORA reads no XML/XSD (it references Hadoop's relocated JLine InputStreamReader, an upstream accidental import)"
+    }
+  ]
+}

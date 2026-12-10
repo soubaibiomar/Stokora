@@ -1,0 +1,18 @@
+%% RD2-SEC-01 — remédiation des bibliothèques « shadées » dans le runtime Spark/API (flux de build, fail-closed)
+flowchart TD
+    A["spark:4.0.5-python3<br/>(image officielle, épinglée)"] --> B["Stage spark-jar-remediation"]
+    U["Maven Central<br/>Guava 33.7.2 · failureaccess 1.0.3<br/>Jackson 2.18.12 (core, annotations, databind, jaxb, jaxrs)<br/>ADD --checksum=sha256 (22 artefacts)"] --> B
+    B --> R{"reproduce<br/>copie shadée d'origine ==<br/>relocation de l'upstream d'origine ?"}
+    R -- "non (classe/signature/service différent)" --> X["Échec du build"]
+    R -- "oui (5 copies)" --> P["apply<br/>retrait des préfixes vulnérables<br/>ajout de l'upstream corrigé relocalisé<br/>retrait JLine + Jetty de hadoop-client-runtime"]
+    P --> I["install -m 0444 dans /opt/spark/jars<br/>+ STOKORA-jar-remediation.json (provenance)"]
+    I --> S["spark-ubi-runtime"]
+    S --> V{"verify<br/>références classe/membre résolues<br/>sur /opt/spark/jars + bronze + kafka ?"}
+    V -- "référence non résolue hors liste justifiée" --> X
+    V -- "OK" --> API["api-ubi-runtime<br/>stokora-api:rd2-sec01-c1"]
+    V -- "OK" --> ML["ml-ubi-runtime<br/>stokora-spark:rd2-sec01-c1"]
+    API --> T["Trivy hors ligne (base figée, SHA-256)<br/>SBOM CycloneDX"]
+    ML --> T
+    T --> G{"0 CRITICAL / 0 HIGH ?"}
+    G -- "non : Jetty 11.0.24 de spark-core" --> BL["RD2-SEC-01 reste OPEN<br/>require_real_data_runtime_clearance() lève SECURITY_BLOCKED<br/>décision du propriétaire requise"]
+    G -- "oui" --> D["Décision propriétaire RD2-SEC-01<br/>dans le registre"]
