@@ -117,120 +117,181 @@ def _append(df: DataFrame, path: Path, app_id: str, batch_id: int) -> None:
     df.write.format("delta").mode("append").option("txnAppId", app_id).option("txnVersion", batch_id).save(str(path))
 
 
+WATERMARK = "replay_series_watermark"
+FAULT_ENV = "STOKORA_REPLAY_FAULT"  # test-only failure injection: "<stage>:<batch_id>", inert when unset
+
+
+def _fault(stage: str, batch_id: int) -> None:
+    """Deterministic failure injection for recovery tests (never set in production runs)."""
+    if os.environ.get(FAULT_ENV) == f"{stage}:{batch_id}":
+        raise RuntimeError(f"injected replay fault at {stage} of batch {batch_id}")
+
+
+def _validated(raw: DataFrame) -> DataFrame:
+    """Parse and classify every record; `reasons` empty means structurally valid."""
+    # Spark 4 from_json (PERMISSIVE) yields an all-null struct, not null, for invalid JSON: detect it explicitly.
+    parsed_ok = F.get_json_object("raw_value", "$").isNotNull()
+    j = raw.withColumn("e", F.when(parsed_ok, F.from_json("raw_value", EVENT)))
+    forbidden = F.array(*[F.when(F.get_json_object("raw_value", f"$.{f}").isNotNull()
+                                 | F.get_json_object("raw_value", f"$.payload.{f}").isNotNull(), F.lit(f))
+                          for f in sorted(rp.FORBIDDEN_FIELDS)])
+    e = F.col("e")
+    recomputed = F.sha2(F.concat_ws("|", e.dataset_identity, e.source_revision, e.source_split,
+                                    e.store_id.cast("string"), e.product_id.cast("string"), e.business_date, e.kind), 256)
+    reasons = F.array_compact(F.array(
+        F.when(e.isNull(), F.lit("MALFORMED_JSON")),
+        F.when(F.size(F.array_compact(forbidden)) > 0, F.lit("FABRICATED_TRANSACTIONAL_FIELD")),
+        F.when(e.isNotNull() & F.exists(F.array(*[e[c].isNull() for c in REQUIRED]), lambda x: x), F.lit("MISSING_FIELD")),
+        F.when(e.isNotNull() & ((e.envelope != rp.ENVELOPE) | (e.version != rp.ENVELOPE_VERSION)), F.lit("WRONG_ENVELOPE")),
+        F.when(e.isNotNull() & (e.operation != rp.OPERATION), F.lit("NOT_A_HISTORICAL_READ")),
+        F.when(e.isNotNull() & ~e.kind.isin(*rp.KINDS), F.lit("UNKNOWN_KIND")),
+        F.when(e.isNotNull() & (e.source_split != "train"), F.lit("LOCKED_OR_UNKNOWN_SPLIT")),
+        F.when(e.isNotNull() & (e.dataset_identity != frn.DATASET_IDENTITY), F.lit("FOREIGN_DATASET")),
+        F.when(e.isNotNull() & (e.is_simulated != F.lit(False)), F.lit("SIMULATION_FLAG_MISMATCH")),
+        # the id hashes business_date: a valid id therefore pins the event to exactly one date partition
+        F.when(e.isNotNull() & (recomputed != e.event_id), F.lit("EVENT_ID_MISMATCH"))))
+    return j.withColumn("reasons", reasons)
+
+
 def make_batch_handler(spark: SparkSession, out: Path, query_id: str):
-    events_path, q_path, b_path = out / EVENTS, out / QUARANTINE, out / BATCHES
+    """Optimized consumer (v2). Per micro-batch, replay_events is read once, restricted to the batch's business_date
+    partitions and to (event_id, payload_sha256): partition- and column-pruned, so the cost follows the dates in the
+    batch, not the size of the table. Exactness is kept because a valid event_id hashes its business_date
+    (EVENT_ID_MISMATCH otherwise): any duplicate or colliding event lives in the same date partition as its original.
+
+    Writes, in order: fresh events (idempotent append, txnAppId/txnVersion = batch id), quarantine (idempotent append),
+    series watermark (monotone max, recomputed from every valid event so a retried batch repairs it), batch metrics
+    (idempotent append). A batch re-executed after a crash finds its own committed events in the lookup and inserts
+    nothing; Structured Streaming advances the checkpoint only after this function returns.
+    """
+    events_path, q_path, b_path, w_path = out / EVENTS, out / QUARANTINE, out / BATCHES, out / WATERMARK
 
     def handle(batch: DataFrame, batch_id: int) -> None:
         t0 = time.perf_counter()
+        session = batch.sparkSession
         raw = batch.select(F.col("value").cast("string").alias("raw_value"), "partition", "offset",
                            F.col("timestamp").alias("kafka_timestamp")).cache()
-        # Spark 4 from_json (PERMISSIVE) yields an all-null struct, not null, for invalid JSON: detect it explicitly.
-        parsed_ok = F.get_json_object("raw_value", "$").isNotNull()
-        j = raw.withColumn("e", F.when(parsed_ok, F.from_json("raw_value", EVENT)))
-        forbidden = F.array(*[F.when(F.get_json_object("raw_value", f"$.{f}").isNotNull()
-                                     | F.get_json_object("raw_value", f"$.payload.{f}").isNotNull(), F.lit(f))
-                              for f in sorted(rp.FORBIDDEN_FIELDS)])
-        e = F.col("e")
-        recomputed = F.sha2(F.concat_ws("|", e.dataset_identity, e.source_revision, e.source_split,
-                                        e.store_id.cast("string"), e.product_id.cast("string"), e.business_date, e.kind), 256)
-        reasons = F.array_compact(F.array(
-            F.when(e.isNull(), F.lit("MALFORMED_JSON")),
-            F.when(F.size(F.array_compact(forbidden)) > 0, F.lit("FABRICATED_TRANSACTIONAL_FIELD")),
-            F.when(e.isNotNull() & F.exists(F.array(*[e[c].isNull() for c in REQUIRED]), lambda x: x), F.lit("MISSING_FIELD")),
-            F.when(e.isNotNull() & ((e.envelope != rp.ENVELOPE) | (e.version != rp.ENVELOPE_VERSION)), F.lit("WRONG_ENVELOPE")),
-            F.when(e.isNotNull() & (e.operation != rp.OPERATION), F.lit("NOT_A_HISTORICAL_READ")),
-            F.when(e.isNotNull() & ~e.kind.isin(*rp.KINDS), F.lit("UNKNOWN_KIND")),
-            F.when(e.isNotNull() & (e.source_split != "train"), F.lit("LOCKED_OR_UNKNOWN_SPLIT")),
-            F.when(e.isNotNull() & (e.dataset_identity != frn.DATASET_IDENTITY), F.lit("FOREIGN_DATASET")),
-            F.when(e.isNotNull() & (e.is_simulated != F.lit(False)), F.lit("SIMULATION_FLAG_MISMATCH")),
-            F.when(e.isNotNull() & (recomputed != e.event_id), F.lit("EVENT_ID_MISMATCH"))))
-        checked = j.withColumn("reasons", reasons).cache()
-        bad = checked.where(F.size("reasons") > 0)
+        checked = _validated(raw).cache()
         good = (checked.where(F.size("reasons") == 0)
                 .select("e.*", "partition", "offset", "kafka_timestamp")
                 .withColumn("payload_sha256", F.sha2(F.to_json("payload"), 256)))
-        # in-batch duplicates: keep the first delivery; same id with different content is a collision
-        w = Window.partitionBy("event_id").orderBy("partition", "offset")
-        ranked = good.withColumn("rk", F.row_number().over(w)).withColumn(
-            "digests", F.size(F.collect_set("payload_sha256").over(Window.partitionBy("event_id"))))
-        collide_batch = ranked.where("digests > 1")
+        # in-batch: keep the first delivery of an id; one id with several contents is a collision (all copies rejected)
+        ranked = (good.withColumn("rk", F.row_number().over(Window.partitionBy("event_id").orderBy("partition", "offset")))
+                  .withColumn("digests", F.size(F.collect_set("payload_sha256").over(Window.partitionBy("event_id")))))
         first = ranked.where("digests = 1 AND rk = 1").drop("rk", "digests")
-        dup_in_batch = ranked.where("digests = 1 AND rk > 1").count()
+        dates = sorted({r[0] for r in first.select("business_date").distinct().collect()})
         has_table = (events_path / "_delta_log").is_dir()
-        if has_table:
-            target = spark.read.format("delta").load(str(events_path)).select(
-                "event_id", F.col("payload_sha256").alias("t_sha"))
-            joined = first.join(target, "event_id", "left")
-            collide_prev = joined.where("t_sha IS NOT NULL AND t_sha <> payload_sha256").drop("t_sha")
-            already = joined.where("t_sha IS NOT NULL AND t_sha = payload_sha256").count()
-            fresh = joined.where("t_sha IS NULL").drop("t_sha")
-            seen = (spark.read.format("delta").load(str(events_path)).groupBy("store_id", "product_id")
-                    .agg(F.max("business_date").alias("seen_max")))
-            fresh = fresh.join(seen, ["store_id", "product_id"], "left").withColumn(
-                "late_arrival", F.coalesce(F.col("business_date") < F.col("seen_max"), F.lit(False))).drop("seen_max")
+        if has_table and dates:
+            existing = (session.read.format("delta").load(str(events_path))
+                        .where(F.col("business_date").isin(dates))
+                        .select("event_id", F.col("payload_sha256").alias("t_sha")))
+            joined = first.join(existing, "event_id", "left")
         else:
-            collide_prev = first.limit(0)
-            already = 0
-            fresh = first.withColumn("late_arrival", F.lit(False))
-        fresh = (fresh.withColumn("event_time", F.to_timestamp("business_date"))
-                 .withColumn("processing_time", F.current_timestamp()).withColumn("consumer_batch_id", F.lit(batch_id)))
-        fresh = fresh.cache()
-        # Count everything derived from `fresh` BEFORE writing: the write invalidates cached plans that read
-        # replay_events, and a recomputation after the MERGE no longer sees these events as new.
-        to_insert = fresh.count()
-        late = fresh.where("late_arrival").count()
-        if not has_table:
-            fresh.write.format("delta").mode("append").option("txnAppId", f"{query_id}-events") \
-                .option("txnVersion", batch_id).save(str(events_path))
-        elif to_insert:
-            # Insert-only MERGE on event_id, run on the micro-batch's own session: foreachBatch DataFrames are bound
-            # to a cloned session, so a temp view registered there is invisible to the outer session
-            # (UnresolvedRelation). The qualified image has the Delta JVM jars but no `delta` Python package, so the
-            # Python DeltaTable API is not used (ModuleNotFoundError from batch 1 onward, replay A500 2026-12-10).
-            batch_session = fresh.sparkSession
-            view = f"stokora_replay_fresh_{batch_id}"
-            fresh.createOrReplaceTempView(view)
-            try:
-                batch_session.sql(f"MERGE INTO delta.`{events_path}` t USING {view} s "
-                                  "ON t.event_id = s.event_id WHEN NOT MATCHED THEN INSERT *")
-            finally:
-                batch_session.catalog.dropTempView(view)
-        quarantine = (bad.select("raw_value", "partition", "offset", "kafka_timestamp", "reasons")
-                      .unionByName(collide_batch.select(F.to_json(F.struct("event_id", "payload")).alias("raw_value"),
-                                                        "partition", "offset", "kafka_timestamp",
-                                                        F.array(F.lit("EVENT_ID_COLLISION")).alias("reasons")))
-                      .unionByName(collide_prev.select(F.to_json(F.struct("event_id", "payload")).alias("raw_value"),
-                                                       "partition", "offset", "kafka_timestamp",
-                                                       F.array(F.lit("EVENT_ID_COLLISION")).alias("reasons")))
-                      .withColumn("consumer_batch_id", F.lit(batch_id)).withColumn("quarantined_at", F.current_timestamp()))
-        rejected = quarantine.count()
+            joined = first.withColumn("t_sha", F.lit(None).cast("string"))
+        if (w_path / "_delta_log").is_dir():
+            wm = session.read.format("delta").load(str(w_path)).select("store_id", "product_id", "max_business_date")
+            joined = joined.join(wm, ["store_id", "product_id"], "left")
+        else:
+            joined = joined.withColumn("max_business_date", F.lit(None).cast("string"))
+        joined = (joined.withColumn("state", F.when(F.col("t_sha").isNull(), "fresh")
+                                    .when(F.col("t_sha") == F.col("payload_sha256"), "already").otherwise("collision"))
+                  .withColumn("late_arrival", F.coalesce(F.col("business_date") < F.col("max_business_date"), F.lit(False)))
+                  .cache())
+        # one aggregate action for every counter, computed before any write (writes invalidate cached plans)
+        c = joined.groupBy().agg(
+            F.sum(F.when(F.col("state") == "fresh", 1).otherwise(0)).alias("fresh"),
+            F.sum(F.when(F.col("state") == "already", 1).otherwise(0)).alias("already"),
+            F.sum(F.when(F.col("state") == "collision", 1).otherwise(0)).alias("collision"),
+            F.sum(F.when((F.col("state") == "fresh") & F.col("late_arrival"), 1).otherwise(0)).alias("late")).first()
+        q = checked.groupBy().agg(F.sum(F.when(F.size("reasons") > 0, 1).otherwise(0)).alias("bad"),
+                                  F.count(F.lit(1)).alias("n")).first()
+        dup = ranked.groupBy().agg(F.sum(F.when((F.col("digests") == 1) & (F.col("rk") > 1), 1).otherwise(0)).alias("d"),
+                                   F.sum(F.when(F.col("digests") > 1, 1).otherwise(0)).alias("cb")).first()
+        to_insert, already, coll_prev, late = (int(c["fresh"] or 0), int(c["already"] or 0),
+                                               int(c["collision"] or 0), int(c["late"] or 0))
+        n_in, bad, dup_in_batch, coll_batch = int(q["n"] or 0), int(q["bad"] or 0), int(dup["d"] or 0), int(dup["cb"] or 0)
+        _fault("before_commit", batch_id)
+        if to_insert:
+            fresh = (joined.where(F.col("state") == "fresh")
+                     .drop("t_sha", "max_business_date", "state")
+                     .withColumn("event_time", F.to_timestamp("business_date"))
+                     .withColumn("processing_time", F.current_timestamp())
+                     .withColumn("consumer_batch_id", F.lit(batch_id)))
+            # one file per touched date partition per batch (bounded small-file growth)
+            (fresh.repartition("business_date").write.format("delta").mode("append").partitionBy("business_date")
+             .option("txnAppId", f"{query_id}-events").option("txnVersion", batch_id).save(str(events_path)))
+        rejected = bad + coll_batch + coll_prev
         if rejected:
+            collide = (ranked.where("digests > 1").select("event_id", "payload", "partition", "offset", "kafka_timestamp")
+                       .unionByName(joined.where(F.col("state") == "collision")
+                                    .select("event_id", "payload", "partition", "offset", "kafka_timestamp")))
+            quarantine = (checked.where(F.size("reasons") > 0)
+                          .select("raw_value", "partition", "offset", "kafka_timestamp", "reasons")
+                          .unionByName(collide.select(F.to_json(F.struct("event_id", "payload")).alias("raw_value"),
+                                                      "partition", "offset", "kafka_timestamp",
+                                                      F.array(F.lit("EVENT_ID_COLLISION")).alias("reasons")))
+                          .withColumn("consumer_batch_id", F.lit(batch_id)).withColumn("quarantined_at", F.current_timestamp()))
             _append(quarantine, q_path, f"{query_id}-quarantine", batch_id)
+        _fault("after_commit", batch_id)
+        valid = joined.where(F.col("state") != "collision").groupBy("store_id", "product_id").agg(
+            F.max("business_date").alias("max_business_date"))
+        if (w_path / "_delta_log").is_dir():
+            view = f"stokora_replay_wm_{batch_id}"
+            valid.createOrReplaceTempView(view)
+            try:
+                session.sql(f"MERGE INTO delta.`{w_path}` t USING {view} s ON t.store_id = s.store_id AND "
+                            "t.product_id = s.product_id WHEN MATCHED AND s.max_business_date > t.max_business_date "
+                            "THEN UPDATE SET t.max_business_date = s.max_business_date WHEN NOT MATCHED THEN INSERT *")
+            finally:
+                session.catalog.dropTempView(view)
+        elif to_insert or already:
+            valid.write.format("delta").mode("append").save(str(w_path))
         offs = raw.groupBy("partition").agg(F.min("offset").alias("lo"), F.max("offset").alias("hi")).collect()
-        n_in = raw.count()
-        row = [(batch_id, n_in, int(to_insert), int(rejected), int(dup_in_batch), int(already), int(late),
+        row = [(batch_id, n_in, to_insert, rejected, dup_in_batch, already, late,
                 json.dumps({int(r["partition"]): [int(r["lo"]), int(r["hi"])] for r in offs}, sort_keys=True),
-                round(time.perf_counter() - t0, 3))]
-        schema = "batch_id long, input long, inserted long, rejected long, duplicates_in_batch long, " \
-                 "already_committed long, late_arrivals long, offsets string, seconds double"
+                round(time.perf_counter() - t0, 3), len(dates))]
+        schema = ("batch_id long, input long, inserted long, rejected long, duplicates_in_batch long, "
+                  "already_committed long, late_arrivals long, offsets string, seconds double, date_partitions_read long")
         _append(spark.createDataFrame(row, schema).withColumn("processed_at", F.current_timestamp()),
                 b_path, f"{query_id}-batches", batch_id)
-        for df in (raw, checked, fresh):
+        for df in (raw, checked, joined):
             df.unpersist()
 
     return handle
 
 
+class ConcurrentConsumer(RuntimeError):
+    pass
+
+
+def single_writer(out: Path):
+    """Exclusive, crash-safe consumer lock: a kernel flock is released automatically when the process dies, so a
+    killed consumer never blocks its own recovery, while a second live consumer on the same output is refused."""
+    import fcntl
+    out.mkdir(parents=True, exist_ok=True)
+    handle = open(out / "_consumer.lock", "a+")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise ConcurrentConsumer(f"another replay consumer holds {out}") from None
+    return handle
+
+
 def consume(spark: SparkSession, opts: dict, out: Path, *, max_offsets: int, query_id: str) -> dict:
     t0 = time.perf_counter()
+    lock = single_writer(out)  # held for the whole query; released on exit or process death
     stream = (spark.readStream.format("kafka").options(**opts).option("subscribe", TOPIC)
               .option("startingOffsets", "earliest").option("maxOffsetsPerTrigger", str(max_offsets))
               .option("failOnDataLoss", "true").option("groupIdPrefix", GROUP_PREFIX).load())
     q = (stream.writeStream.foreachBatch(make_batch_handler(spark, out, query_id))
          .option("checkpointLocation", str(out / "_checkpoint")).trigger(availableNow=True).start())
-    q.awaitTermination()
-    if q.exception():
-        raise RuntimeError("replay consumer failed") from None
+    try:
+        q.awaitTermination()
+        if q.exception():
+            raise RuntimeError("replay consumer failed") from None
+    finally:
+        lock.close()
     return {"seconds": round(time.perf_counter() - t0, 3), "query_id": query_id}
 
 
