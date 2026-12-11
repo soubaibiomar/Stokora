@@ -135,7 +135,12 @@ class ContractTests(unittest.TestCase):
 class RegistryTests(unittest.TestCase):
     def test_only_gated_datasets_selectable(self):
         registry = dataset_registry.load()
-        self.assertEqual(dataset_registry.selectable_identities(registry), ["synthetic_demo"])
+        # FRN became selectable only through PASS gates bound to the approved RD2-SEC-01 clearance record.
+        self.assertEqual(dataset_registry.selectable_identities(registry), ["synthetic_demo", "freshretailnet_lt"])
+        frn_entry = next(d for d in registry["datasets"] if d["identity"] == "freshretailnet_lt")
+        blocked = copy.deepcopy(frn_entry)
+        blocked["gates"]["security_runtime"] = "BLOCKED"
+        self.assertFalse(dataset_registry.is_selectable(blocked, registry))
 
     def test_m5_archived_and_hidden(self):
         registry = dataset_registry.load()
@@ -150,7 +155,7 @@ class RegistryTests(unittest.TestCase):
     def test_declared_selectable_without_gates_rejected(self):
         registry = dataset_registry.load()
         tampered = copy.deepcopy(registry)
-        next(d for d in tampered["datasets"] if d["identity"] == "freshretailnet_lt")["selectable"] = True
+        next(d for d in tampered["datasets"] if d["identity"] == "rts_mendeley")["selectable"] = True  # gates not PASS
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "r.json"
             path.write_text(json.dumps(tampered))
@@ -165,24 +170,8 @@ class RegistryTests(unittest.TestCase):
 
 
 class LockedEvaluationTests(unittest.TestCase):
-    """The publisher eval split (70,000 rows) is the locked final test: no modelling code may read it."""
-
-    SCRIPTS = Path(__file__).resolve().parents[2] / "tools" / "real_data" / "scripts"
-
-    def test_model_selection_scripts_never_read_eval(self):
-        source = (self.SCRIPTS / "baseline_censoring_frn.py").read_text(encoding="utf-8")
-        code = source.split('"""', 2)[-1]  # ignore the module docstring that documents the rule
-        self.assertNotIn("eval.parquet", code)
-        self.assertNotIn("parquet/eval", code)
-
-    def test_reconciliation_reads_eval_keys_only(self):
-        source = (self.SCRIPTS / "reconcile_series_frn.py").read_text(encoding="utf-8")
-        eval_reads = [line for line in source.splitlines() if "{EVAL}" in line]
-        self.assertEqual(len(eval_reads), 2)
-        for line in eval_reads:
-            self.assertNotIn("*", line.split("FROM")[0])
-            self.assertNotIn("sale_amount", line)
-            self.assertNotIn("hours_sale", line)
+    """The publisher eval split (70,000 rows) is the locked final test: no modelling code may read it.
+    Source checks of tools/real_data/scripts (absent from the production image) are in tests/repository."""
 
     def test_gold_marts_exclude_eval(self):
         importer = (Path(__file__).resolve().parents[2] / "pipelines" / "batch" / "import_freshretailnet.py").read_text(encoding="utf-8")
