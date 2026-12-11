@@ -33,6 +33,7 @@ import type {
   SnapshotMeta,
   StockRiskResponse,
 } from "./types";
+import type { DatasetCatalogue, FrnDaily, FrnForecasts, FrnOverview, FrnRankings } from "./frn-types";
 
 export class ApiClientError extends Error {
   status: number;
@@ -440,5 +441,26 @@ export const apiClient = {
       `/api/proxy/api/v1/decisions/${encodeURIComponent(decisionId)}/audit`,
       { signal, bypassCache: true }
     );
+  },
+
+  /* FreshRetailNet-LT (real data): server-gated, hash-pinned Gold snapshot */
+  getFrnOverview(signal?: AbortSignal): Promise<FrnOverview> {
+    return fetchJson<FrnOverview>("/api/proxy/api/v1/frn/overview", { signal });
+  },
+
+  getFrnDaily(filter: { first_category_id?: number | null; city_id?: number | null }, signal?: AbortSignal): Promise<FrnDaily> {
+    return fetchJson<FrnDaily>(`/api/proxy/api/v1/frn/sales/daily${buildQuery(filter)}`, { signal });
+  },
+
+  getFrnRankings(signal?: AbortSignal): Promise<FrnRankings> {
+    return fetchJson<FrnRankings>("/api/proxy/api/v1/frn/rankings", { signal });
+  },
+
+  getFrnForecasts(signal?: AbortSignal): Promise<FrnForecasts> {
+    return fetchJson<FrnForecasts>("/api/proxy/api/v1/frn/forecasts", { signal });
+  },
+
+  getDatasetCatalogue(signal?: AbortSignal): Promise<DatasetCatalogue> {
+    return fetchJson<DatasetCatalogue>("/api/proxy/api/v1/datasets/capabilities", { signal, bypassCache: true });
   },
 };

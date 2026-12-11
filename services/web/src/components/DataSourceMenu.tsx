@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Check, Database, FlaskConical, Lock } from "lucide-react";
-import { CAPABILITY_LABEL, DATA_SOURCES, activeDataSource, fetchDataSources, type CatalogueOrigin, type DataSource } from "@/lib/data-sources";
+import { CAPABILITY_LABEL, activeDataSource, conservativeFallback, fetchDataSources, type CatalogueOrigin, type DataSource } from "@/lib/data-sources";
 import { cx } from "./ui/primitives";
 import { DUR, EASE, STAGGER, gsap, prefersReducedMotion } from "@/lib/motion";
 
@@ -12,7 +13,7 @@ import { DUR, EASE, STAGGER, gsap, prefersReducedMotion } from "@/lib/motion";
  */
 export function DataSourceMenu() {
   const [open, setOpen] = useState(false);
-  const [catalogue, setCatalogue] = useState<{ sources: DataSource[]; origin: CatalogueOrigin | "loading" }>({ sources: DATA_SOURCES, origin: "loading" });
+  const [catalogue, setCatalogue] = useState<{ sources: DataSource[]; origin: CatalogueOrigin | "loading" }>({ sources: conservativeFallback(), origin: "loading" });
   const sources = catalogue.sources;
   const active = activeDataSource(sources);
 
@@ -92,7 +93,7 @@ export function DataSourceMenu() {
           </div>
           <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain">
             {sources.map((s) => (
-              <SourceItem key={s.identity} source={s} active={s.identity === active?.identity} />
+              <SourceItem key={s.identity} source={s} active={s.identity === active?.identity} confirmed={catalogue.origin === "server"} />
             ))}
           </ul>
         </div>
@@ -101,7 +102,7 @@ export function DataSourceMenu() {
   );
 }
 
-function SourceItem({ source, active }: { source: DataSource; active: boolean }) {
+function SourceItem({ source, active, confirmed }: { source: DataSource; active: boolean; confirmed: boolean }) {
   const Icon = source.isSimulated ? FlaskConical : Database;
   return (
     <li data-source-item className={cx("px-4 py-3", !source.selectable && "bg-surface")} aria-disabled={!source.selectable}>
@@ -141,6 +142,15 @@ function SourceItem({ source, active }: { source: DataSource; active: boolean })
             <p className="mt-1 text-[10.5px] text-ink-3">
               {source.attribution} — licence {source.license}
             </p>
+          )}
+          {confirmed && source.selectable && !source.isSimulated && (
+            <Link
+              href="/donnees-reelles"
+              data-real-data-link
+              className="mt-2 inline-flex items-center rounded-lg border border-line px-2.5 py-1 text-[12px] font-semibold text-indigo-strong hover:bg-lavender focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo"
+            >
+              Consulter les données réelles validées
+            </Link>
           )}
         </div>
       </div>

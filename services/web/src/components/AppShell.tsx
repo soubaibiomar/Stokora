@@ -12,6 +12,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ClipboardCheck,
+  Database,
   Clock3,
   LayoutDashboard,
   LogOut,
@@ -49,6 +50,7 @@ export const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { href: "/ruptures-surstocks", label: "Ruptures et surstocks", icon: AlertTriangle, code: "A01" },
       { href: "/ventes", label: "Ventes", icon: BarChart3, code: "A02" },
       { href: "/saisonnalite-evenements", label: "Saisonnalité et événements", icon: CalendarRange, code: "A02" },
+      { href: "/donnees-reelles", label: "Données réelles", icon: Database },
     ],
   },
   {

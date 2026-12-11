@@ -54,7 +54,7 @@ try {
     await page.screenshot({ path: path.join(outDir, `data_source_menu_${vp.name}.png`) });
     const info = await page.evaluate(() => {
       const panel = document.querySelector("#data-source-menu");
-      const items = [...panel.querySelectorAll("[data-source-item]")].map((li) => ({ text: li.innerText, disabled: li.getAttribute("aria-disabled") === "true" }));
+      const items = [...panel.querySelectorAll("[data-source-item]")].map((li) => ({ text: li.innerText, disabled: li.getAttribute("aria-disabled") === "true", realLink: li.querySelector("[data-real-data-link]")?.getAttribute("href") ?? null }));
       const r = panel.getBoundingClientRect();
       const origin = panel.querySelector("[data-catalogue-origin]")?.getAttribute("data-catalogue-origin");
       return { items, origin, text: panel.innerText, right: r.right, left: r.left, vw: window.innerWidth, overflowX: document.documentElement.scrollWidth - window.innerWidth };
@@ -68,9 +68,18 @@ try {
     }
     check(`${vp.name}: no local path or secret-like text`, !/[A-Za-z]:\\|\/data\/|\/home\/|\/opt\/|secret|token|password/i.test(info.text));
     check(`${vp.name}: three sources listed`, info.items.length === 3, String(info.items.length));
-    check(`${vp.name}: only synthetic selectable`, info.items.filter((i) => !i.disabled).length === 1 && /synthétiques/.test(info.items.find((i) => !i.disabled).text));
+    const selectable = info.items.filter((i) => !i.disabled).map((i) => (/synthétiques/.test(i.text) ? "synthetic" : /FreshRetailNet/.test(i.text) ? "frn" : "other"));
+    if (vp.failCatalogue) {
+      // Without server confirmation no real source is selectable or linked (conservative fallback).
+      check(`${vp.name}: only synthetic selectable without server confirmation`, selectable.join() === "synthetic", selectable.join());
+      check(`${vp.name}: no real-data link without server confirmation`, info.items.every((i) => i.realLink === null));
+    } else {
+      // FRN is selectable only because the server says so (gates bound to the RD2-SEC-01 clearance record).
+      check(`${vp.name}: synthetic and FreshRetailNet-LT selectable (server)`, selectable.join() === "synthetic,frn", selectable.join());
+      check(`${vp.name}: FreshRetailNet-LT links to /donnees-reelles`, info.items.find((i) => /FreshRetailNet/.test(i.text))?.realLink === "/donnees-reelles");
+    }
     check(`${vp.name}: M5 absent`, !/M5/.test(info.text));
-    check(`${vp.name}: real sources carry a blocker`, info.items.filter((i) => i.disabled).every((i) => /bloqu|refus/i.test(i.text)));
+    check(`${vp.name}: every non-selectable source carries a blocker`, info.items.filter((i) => i.disabled).length >= 1 && info.items.filter((i) => i.disabled).every((i) => /bloqu|refus|non confirmée/i.test(i.text)));
     const frn = info.items.find((i) => /FreshRetailNet/.test(i.text)).text;
     check(`${vp.name}: FreshRetailNet-LT sales normalized, money unavailable`, /normalisées/.test(frn) && /Montants : Indisponible/.test(frn));
     check(`${vp.name}: CC BY attribution shown`, /Dingdong/.test(frn) && /CC BY 4\.0/.test(frn));

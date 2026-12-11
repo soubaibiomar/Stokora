@@ -43,11 +43,9 @@ export const DATA_SOURCES: DataSource[] = [
     label: "FreshRetailNet-LT — Données réelles",
     kind: "real_anonymized",
     isSimulated: false,
-    selectable: false,
-    lifecycle: "PROFILED",
-    statusLabel: "Profilée — ingestion bloquée",
-    blocker:
-      "Le runtime Spark/API actif (0 critique, 24 élevées) n'est autorisé que pour des données synthétiques ; le candidat corrigé (0 critique, 2 élevées, Jetty de Spark) attend la décision du propriétaire. Aucune donnée réelle n'est chargée dans l'application.",
+    selectable: true,
+    lifecycle: "ACTIVE_REAL_DATA_CANDIDATE",
+    statusLabel: "Données réelles validées (Bronze, Silver, Gold, prévisions)",
     license: "CC BY 4.0",
     attribution: "Dingdong Inc., FreshRetailNet-LT (Hugging Face), révision dcf72462",
     units: { sales: "Ventes normalisées (coefficient éditeur inconnu)", money: "Indisponible" },
@@ -58,7 +56,7 @@ export const DATA_SOURCES: DataSource[] = [
       { label: "Produits · séries", value: "576 · 22 939" },
       { label: "Ruptures observées", value: "Statut horaire (1 = rupture)" },
     ],
-    capabilities: { A01: "PARTIAL", A02: "PARTIAL", P01: "PARTIAL", P02: "PARTIAL", D01: "UNAVAILABLE" },
+    capabilities: { A01: "PARTIAL", A02: "PARTIAL", P01: "AVAILABLE", P02: "PARTIAL", D01: "UNAVAILABLE" },
   },
   {
     identity: "rts_mendeley",
@@ -139,5 +137,14 @@ export async function fetchDataSources(signal?: AbortSignal): Promise<{ sources:
   } catch {
     // fall through to the labelled fallback; never treat it as confirmed
   }
-  return { sources: DATA_SOURCES, origin: "static" };
+  // Fallback: never advertise a real source as usable without server confirmation.
+  return { sources: conservativeFallback(), origin: "static" };
+}
+
+export function conservativeFallback(local: DataSource[] = DATA_SOURCES): DataSource[] {
+  return local.map((s) =>
+    s.isSimulated
+      ? s
+      : { ...s, selectable: false, blocker: s.blocker ?? "Disponibilité non confirmée par le serveur : aucune donnée réelle n'est affichée." }
+  );
 }
