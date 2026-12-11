@@ -1,76 +1,76 @@
 @import "tailwindcss";
 
 /*
- * STOKORA — Design tokens (UI redesign v2).
- * Anchors: approved brand token file (07_REFERENCES/branding/stokora-design-tokens.css):
- *   navy #0B153B · violet #6B39D3 · blue #267CF6 · sky #24C5F6 · surface #F7F8FC · text #121A36.
- * Refinement: the logo's box face was sampled at ≈ #4030B0–#5040E0, giving the primary interactive
- * indigo #4B3BD0 (white text 7.0:1). Bars sampled at ≈ #1080F0–#2080F0 confirm the approved blue.
- * Text pairings below were chosen for WCAG 2.2 AA contrast on their intended surfaces.
+ * STOKORA — Design tokens (visual redesign V2).
+ * Direction: white surfaces, soft lavender canvas, deep midnight type, controlled violet accent.
+ * Brand anchors sampled from the original logo (box face ≈ #4030B0–#5040E0, bars ≈ #1080F0–#2080F0):
+ *   primary violet #6035e7 · deep violet #4b25c8 · soft violet #a78bfa · lavender #f1edff · canvas #f8f7fc.
+ * Text pairings were chosen for WCAG 2.2 AA contrast on their intended surfaces (see docs/evidence/ui-redesign-v2/functional).
+ * All colours, radii, shadows and motion parameters are centralised here; Tailwind aliases are in @theme below.
  */
 :root {
-  /* Brand */
-  --stk-midnight: #0b153b;          /* approved navy */
-  --stk-midnight-2: #16214f;
-  --stk-indigo: #4b3bd0;            /* logo box face (sampled) — primary action */
-  --stk-indigo-strong: #3a2bb5;
-  --stk-violet: #6b39d3;            /* approved violet — accent */
-  --stk-blue: #267cf6;              /* approved blue — data accent */
+  /* Brand — token names kept stable so every page inherits the new palette */
+  --stk-midnight: #10152f;          /* primary text / dark surfaces */
+  --stk-midnight-2: #1b2150;
+  --stk-indigo: #6035e7;            /* primary violet (actions, active state) */
+  --stk-indigo-strong: #4b25c8;     /* deep violet (hover, text on lavender: 7.4:1) */
+  --stk-violet: #a78bfa;            /* soft violet (decorative series, rings) */
+  --stk-blue: #2f80f5;              /* logo bars — data accent */
   --stk-blue-ink: #1a5fc7;          /* blue usable for text on white (5.3:1) */
-  --stk-sky: #24c5f6;               /* approved sky — highlight on dark only */
-  --stk-lavender: #eae7fc;
-  --stk-lavender-2: #f4f2fe;
+  --stk-sky: #6cc4ff;               /* highlight on dark surfaces only */
+  --stk-lavender: #f1edff;
+  --stk-lavender-2: #f7f5ff;
 
   /* Surfaces */
-  --stk-canvas: #f5f6fa;
+  --stk-canvas: #f8f7fc;
   --stk-surface: #ffffff;
-  --stk-surface-2: #f9fafc;
-  --stk-sunken: #eef0f6;
+  --stk-surface-2: #fbfaff;
+  --stk-sunken: #f1eff8;
 
   /* Ink */
-  --stk-ink: #121a36;               /* approved text */
-  --stk-ink-2: #39415f;
-  --stk-ink-3: #5a6280;             /* 5.8:1 on white */
-  --stk-ink-4: #8a90a8;             /* decorative / disabled only */
+  --stk-ink: #10152f;
+  --stk-ink-2: #3a4160;
+  --stk-ink-3: #58607a;             /* 6.2:1 on white, 4.85:1 on the strongest backdrop lavender (230,223,252) */
+  --stk-ink-4: #8d93aa;             /* decorative / disabled only */
 
   /* Lines */
-  --stk-line: #e6e8f0;
-  --stk-line-2: #d5d9e6;
+  --stk-line: #e9e6f2;
+  --stk-line-2: #dcd8ea;
 
   /* Semantic */
   --stk-healthy: #16866d;
   --stk-healthy-ink: #0f6652;
-  --stk-healthy-soft: #e6f4ef;
-  --stk-warning: #c58a26;
-  --stk-warning-ink: #85560a;
-  --stk-warning-soft: #fbf2e1;
-  --stk-critical: #cb4457;
-  --stk-critical-ink: #a32a3d;
-  --stk-critical-soft: #fbe9ec;
+  --stk-healthy-soft: #e5f4ef;
+  --stk-warning: #d97706;
+  --stk-warning-ink: #8a4b04;
+  --stk-warning-soft: #fdf1df;
+  --stk-critical: #e5485d;
+  --stk-critical-ink: #b3243a;
+  --stk-critical-soft: #fde9ec;
 
   /* Charts — ordered categorical */
-  --stk-chart-1: #4b3bd0;
-  --stk-chart-2: #267cf6;
-  --stk-chart-3: #16866d;
-  --stk-chart-4: #c58a26;
-  --stk-chart-5: #cb4457;
-  --stk-chart-6: #8a90a8;
-  --stk-chart-grid: #eceef5;
+  --stk-chart-1: #6035e7;
+  --stk-chart-2: #a78bfa;
+  --stk-chart-3: #2f80f5;
+  --stk-chart-4: #16866d;
+  --stk-chart-5: #d97706;
+  --stk-chart-6: #e5485d;
+  --stk-chart-grid: #eeebf7;
 
   /* Radii */
-  --stk-radius-xs: 6px;
-  --stk-radius-sm: 10px;
-  --stk-radius-md: 14px;
-  --stk-radius-lg: 20px;
+  --stk-radius-xs: 8px;
+  --stk-radius-sm: 12px;
+  --stk-radius-md: 16px;
+  --stk-radius-lg: 22px;
   --stk-radius-xl: 28px;
 
   /* Elevation */
-  --stk-shadow-1: 0 1px 2px rgba(11, 21, 59, 0.05);
-  --stk-shadow-2: 0 1px 2px rgba(11, 21, 59, 0.04), 0 10px 28px -14px rgba(11, 21, 59, 0.16);
-  --stk-shadow-3: 0 28px 70px -28px rgba(11, 21, 59, 0.45);
+  --stk-shadow-1: 0 1px 2px rgba(31, 22, 92, 0.04);
+  --stk-shadow-2: 0 1px 2px rgba(31, 22, 92, 0.04), 0 14px 34px -18px rgba(75, 37, 200, 0.22);
+  --stk-shadow-3: 0 30px 70px -28px rgba(16, 21, 47, 0.42);
 
   /* Focus */
-  --stk-focus: #267cf6;
+  --stk-focus: #6035e7;
 
   /* Motion (mirrored in src/lib/motion.ts) */
   --stk-dur-micro: 150ms;
@@ -80,12 +80,13 @@
 
   /* Layout */
   --stk-sidebar: 264px;
-  --stk-sidebar-collapsed: 80px;
-  --stk-topbar: 64px;
+  --stk-sidebar-collapsed: 84px;
+  --stk-topbar: 72px;
+  --stk-bottom-nav: 68px;
 }
 
 @theme inline {
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --color-midnight: var(--stk-midnight);
   --color-indigo: var(--stk-indigo);
   --color-indigo-strong: var(--stk-indigo-strong);
@@ -149,137 +150,310 @@
 
 /* Component classes live in the components layer so Tailwind utilities (w-*, pl-*, …) can override them. */
 @layer components {
-/* Numerals: tabular figures for every analytical / financial value */
-.num {
-  font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: "tnum" 1, "lnum" 1;
-}
+  /* Numerals: tabular figures for every analytical / financial value */
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
 
-/* Surfaces */
-.panel {
-  background: var(--stk-surface);
-  border: 1px solid var(--stk-line);
-  border-radius: var(--stk-radius-lg);
-  box-shadow: var(--stk-shadow-1);
-}
-.panel-quiet {
-  background: var(--stk-surface-2);
-  border: 1px solid var(--stk-line);
-  border-radius: var(--stk-radius-md);
-}
-.eyebrow {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
+  /* Surfaces */
+  .panel {
+    background: var(--stk-surface);
+    border: 1px solid var(--stk-line);
+    border-radius: var(--stk-radius-lg);
+    box-shadow: var(--stk-shadow-2);
+  }
+  .panel-quiet {
+    background: var(--stk-surface-2);
+    border: 1px solid var(--stk-line);
+    border-radius: var(--stk-radius-md);
+  }
+  .eyebrow {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
 
-/* Inputs */
-.field {
-  display: block;
-  width: 100%;
-  min-height: 40px;
-  border-radius: var(--stk-radius-sm);
-  border: 1px solid var(--stk-line-2);
-  background-color: var(--stk-surface);
-  padding: 0 12px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--stk-ink);
-  transition: border-color var(--stk-dur-micro) var(--stk-ease-out), box-shadow var(--stk-dur-micro) var(--stk-ease-out);
-}
-.field:hover {
-  border-color: #b9bfd3;
-}
-.field:focus,
-.field:focus-visible {
-  outline: none;
-  border-color: var(--stk-indigo);
-  box-shadow: 0 0 0 3px rgba(75, 59, 208, 0.18);
-}
-.field[aria-invalid="true"] {
-  border-color: var(--stk-critical);
-}
-.field-select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 34px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6280' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 11px center;
-  cursor: pointer;
-  text-overflow: ellipsis;
-}
+  /* Application backdrop: lavender wash + faint brand curves (decorative, aria-hidden) */
+  .app-backdrop {
+    background:
+      radial-gradient(1100px 420px at 100% -8%, rgba(167, 139, 250, 0.22), transparent 62%),
+      radial-gradient(760px 360px at 0% 0%, rgba(96, 53, 231, 0.07), transparent 60%),
+      var(--stk-canvas);
+  }
 
-/* Data tables */
-.data-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 0.8125rem;
-}
-.data-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--stk-surface-2);
-  color: var(--stk-ink-3);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-align: left;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--stk-line);
-}
-.data-table tbody td {
-  white-space: nowrap;
-  border-bottom: 1px solid var(--stk-line);
-  color: var(--stk-ink-2);
-  vertical-align: middle;
-}
-.data-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-.data-table tbody tr {
-  transition: background-color var(--stk-dur-micro) var(--stk-ease-out);
-}
-.data-table tbody tr:hover {
-  background: #fafaff;
-}
-.data-table th,
-.data-table td {
-  padding: 12px 16px;
-}
-.data-table[data-density="compact"] th,
-.data-table[data-density="compact"] td {
-  padding: 7px 14px;
-}
+  /* Subtle multicolour diffusion for highlighted summary cards (violet · blue · lavender) */
+  .diffuse {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: var(--stk-surface);
+  }
+  .diffuse::before {
+    content: "";
+    position: absolute;
+    inset: -30% -10% auto 20%;
+    height: 150%;
+    z-index: -1;
+    background:
+      radial-gradient(closest-side at 70% 40%, rgba(96, 53, 231, 0.2), transparent 70%),
+      radial-gradient(closest-side at 35% 60%, rgba(47, 128, 245, 0.16), transparent 72%),
+      radial-gradient(closest-side at 90% 75%, rgba(167, 139, 250, 0.28), transparent 70%);
+    filter: blur(18px);
+    pointer-events: none;
+  }
 
-.scroll-area {
-  scrollbar-width: thin;
-  scrollbar-color: #cfd4e3 transparent;
-}
+  /* Inputs */
+  .field {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    border-radius: var(--stk-radius-sm);
+    border: 1px solid var(--stk-line-2);
+    background-color: var(--stk-surface);
+    padding: 0 14px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--stk-ink);
+    transition: border-color var(--stk-dur-micro) var(--stk-ease-out), box-shadow var(--stk-dur-micro) var(--stk-ease-out);
+  }
+  .field:hover {
+    border-color: #c3bcdf;
+  }
+  .field:focus,
+  .field:focus-visible {
+    outline: none;
+    border-color: var(--stk-indigo);
+    box-shadow: 0 0 0 4px rgba(96, 53, 231, 0.14);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--stk-critical);
+  }
+  .field-select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23626b85' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
 
-/* Recharts typography alignment */
-.recharts-text,
-.recharts-cartesian-axis-tick-value {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-}
-.recharts-wrapper,
-.recharts-surface,
-.recharts-tooltip-wrapper {
-  outline: none;
-}
+  /* Data tables (Orbix-style: quiet header, hairline rows, no heavy borders) */
+  .data-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.8125rem;
+  }
+  .data-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--stk-surface);
+    color: var(--stk-ink-3);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    text-align: left;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--stk-line);
+  }
+  .data-table tbody td {
+    white-space: nowrap;
+    border-bottom: 1px solid var(--stk-line);
+    color: var(--stk-ink-2);
+    vertical-align: middle;
+  }
+  .data-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .data-table tbody tr {
+    transition: background-color var(--stk-dur-micro) var(--stk-ease-out);
+  }
+  .data-table tbody tr:hover {
+    background: var(--stk-lavender-2);
+  }
+  .data-table th,
+  .data-table td {
+    padding: 14px 12px;
+  }
+  .data-table thead th {
+    white-space: normal;
+    line-height: 1.25;
+    vertical-align: bottom;
+  }
+  .data-table th:first-child,
+  .data-table td:first-child {
+    padding-left: 20px;
+  }
+  .data-table th:last-child,
+  .data-table td:last-child {
+    padding-right: 20px;
+  }
+  .data-table[data-density="compact"] th,
+  .data-table[data-density="compact"] td {
+    padding: 10px 12px;
+  }
+  .data-table[data-density="compact"] thead th {
+    white-space: normal;
+    line-height: 1.25;
+    vertical-align: bottom;
+  }
+  .data-table[data-density="compact"] th:first-child,
+  .data-table[data-density="compact"] td:first-child {
+    padding-left: 20px;
+  }
+  .data-table[data-density="compact"] th:last-child,
+  .data-table[data-density="compact"] td:last-child {
+    padding-right: 20px;
+  }
 
-/* Login brand stage grid texture (decorative, aria-hidden) */
-.brand-grid {
-  background-image: linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 44px 44px;
-}
+  /*
+   * Mobile card presentation for tables (≤ 639px): add data-stack on the <table> and data-label on each <td>.
+   * Each row becomes a labelled card — every value and control stays present. A <td> without data-label is the
+   * card heading (full width). data-stack="sortable" keeps the header row as a horizontally scrollable strip of
+   * sort chips (the only localized scroll); plain data-stack hides the redundant header visually only.
+   */
+  @media (max-width: 639px) {
+    /* No nested vertical scroll box around stacked cards: the page scrolls. */
+    .scroll-area:has(> .data-table[data-stack]) {
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    .data-table[data-stack] {
+      min-width: 0 !important;
+      display: block;
+    }
+    .data-table[data-stack] thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    .data-table[data-stack="sortable"] thead {
+      position: relative;
+      display: block;
+      width: auto;
+      height: auto;
+      clip: auto;
+      overflow-x: auto;
+      background: var(--stk-surface);
+      border-bottom: 1px solid var(--stk-line);
+      scrollbar-width: none;
+    }
+    .data-table[data-stack="sortable"] thead tr {
+      display: flex;
+      gap: 6px;
+      padding: 10px 14px;
+      width: max-content;
+    }
+    .data-table[data-stack="sortable"] thead th,
+    .data-table[data-stack="sortable"] thead th:first-child,
+    .data-table[data-stack="sortable"] thead th:last-child {
+      position: static;
+      display: block;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      white-space: nowrap;
+    }
+    .data-table[data-stack="sortable"] thead th button {
+      min-height: 34px;
+      border: 1px solid var(--stk-line);
+      border-radius: 999px;
+      padding: 0 12px;
+      background: var(--stk-surface);
+      font-size: 11px;
+    }
+    .data-table[data-stack] tbody {
+      display: block;
+      padding: 10px 12px 2px;
+    }
+    .data-table[data-stack] tbody tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 14px;
+      row-gap: 2px;
+      margin-bottom: 10px;
+      padding: 12px 14px;
+      border: 1px solid var(--stk-line);
+      border-radius: 16px;
+      background: var(--stk-surface);
+      box-shadow: var(--stk-shadow-1);
+    }
+    .data-table[data-stack] tbody td,
+    .data-table[data-stack] tbody td:first-child,
+    .data-table[data-stack] tbody td:last-child,
+    .data-table[data-stack] tbody tr:last-child td {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-start;
+      gap: 2px;
+      padding: 6px 0;
+      border: 0;
+      /* !important: beats the per-cell text-right / whitespace-nowrap / max-w utilities (utilities layer) */
+      text-align: left !important;
+      white-space: normal !important;
+      max-width: none !important;
+      overflow-wrap: anywhere;
+    }
+    .data-table[data-stack] tbody td[data-label]::before {
+      content: attr(data-label);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--stk-ink-3);
+    }
+    .data-table[data-stack] tbody td:not([data-label]),
+    .data-table[data-stack] tbody td[data-wide] {
+      grid-column: 1 / -1;
+    }
+    .data-table[data-stack] tbody td:not([data-label]) {
+      order: -1;
+      padding-top: 0;
+      padding-bottom: 8px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--stk-line);
+    }
+  }
 
+  .scroll-area {
+    scrollbar-width: thin;
+    scrollbar-color: #d2cde6 transparent;
+  }
+
+  /* Recharts typography alignment */
+  .recharts-text,
+  .recharts-cartesian-axis-tick-value {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .recharts-wrapper,
+  .recharts-surface,
+  .recharts-tooltip-wrapper {
+    outline: none;
+  }
+
+  /* Login scene texture (decorative, aria-hidden) */
+  .scene-stars {
+    background-image:
+      radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.55), transparent),
+      radial-gradient(1px 1px at 78% 12%, rgba(255, 255, 255, 0.45), transparent),
+      radial-gradient(1.5px 1.5px at 34% 72%, rgba(255, 255, 255, 0.35), transparent),
+      radial-gradient(1px 1px at 88% 64%, rgba(255, 255, 255, 0.5), transparent),
+      radial-gradient(1px 1px at 52% 34%, rgba(255, 255, 255, 0.4), transparent),
+      radial-gradient(1.5px 1.5px at 8% 88%, rgba(255, 255, 255, 0.4), transparent),
+      radial-gradient(1px 1px at 66% 90%, rgba(255, 255, 255, 0.35), transparent);
+  }
 } /* end @layer components */
 
 @media (prefers-reduced-motion: reduce) {

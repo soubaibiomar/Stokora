@@ -118,7 +118,10 @@ async function postWithCsrf(page, url, body) {
 async function runWizard(page, allocKey, shot) {
   await page.goto(`${BASE}/reapprovisionnement`, { waitUntil: "load" });
   await page.waitForSelector("#d01-key", { timeout: 20000 });
-  await page.click("#d01-key", { clickCount: 3 });
+  // Replace the pre-filled demo key entirely so test decisions are clearly distinguishable (prefix "uitest-").
+  await page.focus("#d01-key");
+  await page.$eval("#d01-key", (el) => el.select());
+  await page.keyboard.press("Backspace");
   await page.type("#d01-key", allocKey);
   await clickText(page, "Continuer");
   await waitText(page, "Valeurs de démonstration à vérifier");
@@ -178,7 +181,7 @@ try {
       check("D01: reusing 3 pending decisions created by the previous run of this script (no new optimisation)", true, reuse.join(","));
     } else
     for (let i = 1; i <= 3; i++) {
-      const id = await runWizard(page, `ui-redesign-${ts}-${i}`, i === 1);
+      const id = await runWizard(page, `uitest-${ts}-${i}`, i === 1);
       created.push(id);
       check(`D01: optimisation ${i} creates a pending decision`, /^dec-/.test(id), id);
       if (i === 1) {

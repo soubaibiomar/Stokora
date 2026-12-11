@@ -7,11 +7,16 @@
  */
 
 const LOCALE = "fr-FR";
-const intFmt = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
-const dec2Fmt = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const dec1Fmt = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const dec4Fmt = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-const compactFmt = new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 1 });
+/** fr-FR groups digits with U+202F, which several UI fonts lack; normalise to U+00A0 so thousands separators always render. */
+const nf = (o: Intl.NumberFormatOptions) => {
+  const inner = new Intl.NumberFormat(LOCALE, o);
+  return { format: (n: number) => inner.format(n).replace(/ /g, " ") };
+};
+const intFmt = nf({ maximumFractionDigits: 0 });
+const dec2Fmt = nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dec1Fmt = nf({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const dec4Fmt = nf({ minimumFractionDigits: 4, maximumFractionDigits: 4 });
+const compactFmt = nf({ notation: "compact", maximumFractionDigits: 1 });
 
 export const UNAVAILABLE = "Indisponible";
 

@@ -101,7 +101,9 @@ export default function ForecastPage() {
         provenance={
           weekly.data
             ? { dataset: weekly.data.dataset, snapshot_id: weekly.data.snapshot_id, is_simulated: weekly.data.is_simulated, tenant_id: session?.tenant_id }
-            : null
+            : weekly.error
+              ? null
+              : undefined
         }
         scope={scopeLabel(session?.tenant_id, site)}
         businessDate={org ? formatBusinessDate(org) : undefined}

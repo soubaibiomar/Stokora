@@ -22,7 +22,7 @@ import { ApiClientError, apiClient } from "@/lib/api-client";
 import { formatBusinessDate, formatCurrency, formatDecimal, formatInt, formatIsoDateTimeFr, shortHash } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { PRIORITY_LABELS, approvalStatus, eligibilityLabel, siteLabel, solverStatus } from "@/lib/labels";
-import { DUR, EASE, gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
+import { DUR, EASE, STAGGER, gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
 import type { ForecastWeeklyItem, OperationalProductInput, OptimizeDecisionResponse } from "@/lib/types";
 
 const MONEY_RE = /^\d+(\.\d{1,2})?$/;
@@ -237,7 +237,7 @@ export default function ReplenishmentPage() {
               <LoadingBlock className="mx-5 mb-5 h-[300px] border-0 shadow-none" />
             ) : (
               <div className="scroll-area overflow-x-auto">
-                <table className="data-table min-w-[1080px]">
+                <table className="data-table min-w-[1080px]" data-stack>
                   <caption className="sr-only">Contraintes opérationnelles par produit</caption>
                   <thead>
                     <tr>
@@ -277,8 +277,8 @@ export default function ReplenishmentPage() {
                             {f && <span className="block text-[11px] text-ink-3">{eligibilityLabel(f.eligibility_status)}</span>}
                             {errs.length > 0 && <span className="block text-[11px] font-semibold text-critical-ink">À corriger : {errs.join(", ")}</span>}
                           </td>
-                          <td className="num text-right font-semibold">{f ? `${formatDecimal(f.predicted_7d_quantity, 1)} u` : "—"}</td>
-                          <td>
+                          <td data-label="Prévision 7 j" className="num text-right font-semibold">{f ? `${formatDecimal(f.predicted_7d_quantity, 1)} u` : "—"}</td>
+                          <td data-label="Coût unitaire (MAD)">
                             <input
                               inputMode="decimal"
                               aria-label={`Coût unitaire — ${p.product_id}`}
@@ -288,13 +288,13 @@ export default function ReplenishmentPage() {
                               onChange={(e) => update(i, { unit_acquisition_cost: e.target.value })}
                             />
                           </td>
-                          <td>{num("available_inventory", "Stock disponible")}</td>
-                          <td>{num("expected_receipts", "Réceptions attendues")}</td>
-                          <td>{num("safety_stock_units", "Stock de sécurité")}</td>
-                          <td>{num("lead_time_days", "Délai")}</td>
-                          <td>{num("moq_units", "MOQ")}</td>
-                          <td>{num("order_multiple", "Multiple de commande", 1)}</td>
-                          <td>
+                          <td data-label="Stock dispo.">{num("available_inventory", "Stock disponible")}</td>
+                          <td data-label="Réceptions">{num("expected_receipts", "Réceptions attendues")}</td>
+                          <td data-label="Stock sécurité">{num("safety_stock_units", "Stock de sécurité")}</td>
+                          <td data-label="Délai (j)">{num("lead_time_days", "Délai")}</td>
+                          <td data-label="MOQ">{num("moq_units", "MOQ")}</td>
+                          <td data-label="Multiple">{num("order_multiple", "Multiple de commande", 1)}</td>
+                          <td data-label="Priorité">
                             <select
                               aria-label={`Priorité — ${p.product_id}`}
                               className="field field-select h-9 w-32 py-0"
@@ -308,7 +308,7 @@ export default function ReplenishmentPage() {
                               ))}
                             </select>
                           </td>
-                          <td>
+                          <td data-label="Inclus">
                             <input
                               type="checkbox"
                               aria-label={`Inclure ${p.product_id}`}
@@ -524,6 +524,18 @@ function Recommendations({ decision, stale, onBack, onNext }: { decision: Optimi
   const res = decision.result;
   const st = solverStatus(res.status);
   const spentRatio = Number(res.total_budget) > 0 ? Number(res.total_expenditure) / Number(res.total_budget) : 0;
+  const tableRef = useRef<HTMLDivElement>(null);
+  useGSAP(
+    () => {
+      if (!tableRef.current || prefersReducedMotion()) return;
+      gsap.fromTo(
+        tableRef.current.querySelectorAll("tbody tr"),
+        { opacity: 0, y: 8 },
+        { opacity: 1, y: 0, duration: DUR.component, ease: EASE.out, stagger: STAGGER.tight, delay: 0.15, clearProps: "transform,opacity" }
+      );
+    },
+    { scope: tableRef, dependencies: [decision.decision_id] }
+  );
   return (
     <Panel title="4 · Recommandations" subtitle={`Décision ${decision.decision_id} · ${formatInt(res.recommendations.length)} produits`}>
       {stale && (
@@ -557,8 +569,8 @@ function Recommendations({ decision, stale, onBack, onNext }: { decision: Optimi
         <span>· {res.solver_name}</span>
       </div>
 
-      <div className="scroll-area mt-6 overflow-x-auto">
-        <table className="data-table min-w-[960px]">
+      <div ref={tableRef} className="scroll-area mt-6 overflow-x-auto">
+        <table className="data-table min-w-[960px]" data-stack>
           <caption className="sr-only">Recommandations de commande par produit</caption>
           <thead>
             <tr>
@@ -578,7 +590,7 @@ function Recommendations({ decision, stale, onBack, onNext }: { decision: Optimi
               .sort((a, b) => a.priority_rank - b.priority_rank)
               .map((r) => (
                 <tr key={r.product_id}>
-                  <td className="num font-bold text-ink-3">#{r.priority_rank}</td>
+                  <td data-label="Rang" className="num font-bold text-ink-3">#{r.priority_rank}</td>
                   <td>
                     <span className="font-semibold text-ink">{r.product_id}</span>
                     <span className="block text-[11px] text-ink-3">{PRIORITY_LABELS[r.priority_tier] ?? r.priority_tier}</span>
@@ -588,12 +600,12 @@ function Recommendations({ decision, stale, onBack, onNext }: { decision: Optimi
                       </span>
                     )}
                   </td>
-                  <td className="num text-right">{formatDecimal(r.forecast_demand_units, 1)}</td>
-                  <td className="num text-right">{formatInt(r.net_requirement_units)}</td>
-                  <td className="num text-right text-[15px] font-bold text-midnight">{formatInt(r.recommended_order_qty)}</td>
-                  <td className={cx("num text-right", r.remaining_uncovered_units > 0 && "font-semibold text-critical-ink")}>{formatInt(r.remaining_uncovered_units)}</td>
-                  <td className="num whitespace-nowrap text-right">{formatCurrency(r.estimated_line_cost, r.currency)}</td>
-                  <td className="max-w-[320px]">
+                  <td data-label="Prévision" className="num text-right">{formatDecimal(r.forecast_demand_units, 1)}</td>
+                  <td data-label="Besoin net" className="num text-right">{formatInt(r.net_requirement_units)}</td>
+                  <td data-label="Quantité recommandée" className="num text-right text-[15px] font-bold text-midnight">{formatInt(r.recommended_order_qty)}</td>
+                  <td data-label="Non couvert" className={cx("num text-right", r.remaining_uncovered_units > 0 && "font-semibold text-critical-ink")}>{formatInt(r.remaining_uncovered_units)}</td>
+                  <td data-label="Coût de ligne" className="num whitespace-nowrap text-right">{formatCurrency(r.estimated_line_cost, r.currency)}</td>
+                  <td data-label="Explications" data-wide className="max-w-[320px]">
                     <ul className="space-y-0.5 text-[11.5px] leading-snug text-ink-3">
                       {r.constraint_explanations.slice(0, 3).map((x, i) => (
                         <li key={i}>{x}</li>

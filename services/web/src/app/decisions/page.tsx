@@ -177,7 +177,7 @@ export default function DecisionsPage() {
                         </span>
                         <span className="num shrink-0 font-semibold text-ink-2">{formatMinor(item.total_expenditure_minor)}</span>
                       </span>
-                      <span className="mt-0.5 block text-[11.5px] text-ink-4">
+                      <span className="mt-0.5 block text-[11.5px] text-ink-3">
                         {formatIsoDateTimeFr(item.created_at)} · {item.created_by}
                       </span>
                     </button>
@@ -266,9 +266,23 @@ function ReviewPanel({ d, canApprove, onAction }: { d: DecisionDetailResponse; c
             sur {formatMinor(d.total_budget_minor)} · reste {formatMinor(d.remaining_budget_minor)}
           </p>
         </div>
-        <Metric size="md" label="Unités recommandées" value={formatInt(d.total_recommended_units)} />
+        <Metric size="md" label="Quantité" value={formatInt(d.total_recommended_units)} unit="u" />
         <Metric size="md" label="Non couvert" value={formatInt(d.total_uncovered_units)} unit="u" tone={d.total_uncovered_units > 0 ? "critical" : "healthy"} />
       </div>
+
+      <Notice
+        tone="warning"
+        className="mt-5"
+        title={d.result.is_simulated ? "Recommandation simulée — hypothèses de démonstration" : "Recommandation sans données opérationnelles vérifiées"}
+      >
+        <span data-decision-provenance>
+          Prévisions du jeu <span className="font-mono">{d.dataset}</span>
+          {d.result.is_simulated ? " (données synthétiques)" : ""}. Coûts d&apos;acquisition, stocks disponibles, réceptions attendues, délais,
+          minimums de commande et budget sont des <strong>hypothèses saisies dans le scénario</strong>, pas des données opérationnelles réelles.
+          Aucune commande fournisseur n&apos;est transmise. Les décisions ne sont pas disponibles pour FreshRetailNet-LT : ce jeu ne contient ni stock,
+          ni coût, ni fournisseur.
+        </span>
+      </Notice>
 
       <div className="mt-5 rounded-[12px] border border-line bg-surface-2 p-4">
         <p className="flex items-center gap-2 text-[12.5px] font-bold text-midnight">
@@ -279,7 +293,7 @@ function ReviewPanel({ d, canApprove, onAction }: { d: DecisionDetailResponse; c
       </div>
 
       <div className="scroll-area mt-5 overflow-x-auto">
-        <table className="data-table min-w-[720px]">
+        <table className="data-table min-w-[720px]" data-stack>
           <caption className="sr-only">Lignes de la recommandation</caption>
           <thead>
             <tr>
@@ -298,11 +312,11 @@ function ReviewPanel({ d, canApprove, onAction }: { d: DecisionDetailResponse; c
               .map((r) => (
                 <tr key={r.product_id}>
                   <td className="font-semibold text-ink">{r.product_id}</td>
-                  <td>{PRIORITY_LABELS[r.priority_tier] ?? r.priority_tier}</td>
-                  <td className="num text-right">{formatInt(r.net_requirement_units)}</td>
-                  <td className="num text-right font-bold text-midnight">{formatInt(r.recommended_order_qty)}</td>
-                  <td className={cx("num text-right", r.remaining_uncovered_units > 0 && "font-semibold text-critical-ink")}>{formatInt(r.remaining_uncovered_units)}</td>
-                  <td className="num whitespace-nowrap text-right">
+                  <td data-label="Priorité">{PRIORITY_LABELS[r.priority_tier] ?? r.priority_tier}</td>
+                  <td data-label="Besoin net" className="num text-right">{formatInt(r.net_requirement_units)}</td>
+                  <td data-label="Quantité" className="num text-right font-bold text-midnight">{formatInt(r.recommended_order_qty)}</td>
+                  <td data-label="Non couvert" className={cx("num text-right", r.remaining_uncovered_units > 0 && "font-semibold text-critical-ink")}>{formatInt(r.remaining_uncovered_units)}</td>
+                  <td data-label="Coût de ligne" className="num whitespace-nowrap text-right">
                     {r.estimated_line_cost} {r.currency}
                   </td>
                 </tr>
@@ -488,7 +502,7 @@ function AuditTimeline({ items }: { items: DecisionAuditItem[] }) {
                   {a.actor_roles.length > 0 && <span className="text-ink-3"> ({a.actor_roles.map(roleLabel).join(", ")})</span>}
                   {a.reason ? <span> — « {a.reason} »</span> : null}
                 </p>
-                <p className="mt-1 flex flex-wrap gap-x-4 font-mono text-[11px] text-ink-4">
+                <p className="mt-1 flex flex-wrap gap-x-4 font-mono text-[11px] text-ink-3">
                   <span>empreinte {shortHash(a.recommendation_digest, 12)}</span>
                   <span>corrélation {shortHash(a.correlation_id, 12)}</span>
                 </p>

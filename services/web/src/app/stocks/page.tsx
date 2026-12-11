@@ -45,8 +45,10 @@ export default function StocksPage() {
   // Every filter/sort change returns to the first page in the same render (one request, not two).
   const [siteId, setSiteIdRaw] = useState("");
   const [categoryId, setCategoryIdRaw] = useState("");
-  const [productId, setProductIdRaw] = useState("");
-  const [search, setSearch] = useState("");
+  // Deep link from the global header search (?produit=SKU_xxx) — still validated against authorised products by the API.
+  const initialProduct = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("produit") ?? "") : "";
+  const [productId, setProductIdRaw] = useState(initialProduct);
+  const [search, setSearch] = useState(initialProduct);
   const [monthFrom, setMonthFromRaw] = useState("");
   const [monthTo, setMonthToRaw] = useState("");
   const [sortBy, setSortByRaw] = useState<InventorySortKey>("period_month");
@@ -153,7 +155,7 @@ export default function StocksPage() {
       <PageHeader
         eyebrow="Analytique"
         code="A01"
-        title="Stocks"
+        title="Gestion des stocks"
         description="Disponibilité, ruptures, surstocks et rotation par produit, site et mois."
       />
 
@@ -176,7 +178,7 @@ export default function StocksPage() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") applySearch(search);
                 }}
-                placeholder="Rechercher un SKU (ex. SKU_004)"
+                placeholder="Rechercher un SKU"
                 className="field pl-9"
                 autoComplete="off"
               />
@@ -202,7 +204,7 @@ export default function StocksPage() {
         </div>
       </div>
 
-      <DataContext provenance={metrics.data} scope={scopeLabel(session?.tenant_id, siteId, categoryId ? categoryLabel(categoryId) : undefined)} />
+      <DataContext provenance={metrics.error ? null : (metrics.data ?? undefined)} scope={scopeLabel(session?.tenant_id, siteId, categoryId ? categoryLabel(categoryId) : undefined)} />
 
       {/* Population summary */}
       <div data-reveal className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -254,7 +256,7 @@ export default function StocksPage() {
         ) : (
           <>
             <div ref={tableRef} aria-busy={metrics.loading} className={cx("scroll-area max-h-[620px] overflow-auto", metrics.loading && "opacity-60")}>
-              <table className="data-table" data-density={density}>
+              <table className="data-table" data-density={density} data-stack="sortable">
                 <caption className="sr-only">Mesures de stock par produit, site et mois, triées par {sortBy}</caption>
                 <thead>
                   <tr>
@@ -277,7 +279,7 @@ export default function StocksPage() {
                       className="cursor-pointer"
                       onClick={() => setDetail(r)}
                     >
-                      <td className="whitespace-nowrap">{formatMonth(r.period_month, "short")}</td>
+                      <td data-label="Mois" className="whitespace-nowrap">{formatMonth(r.period_month, "short")}</td>
                       <td>
                         <button
                           type="button"
@@ -291,14 +293,14 @@ export default function StocksPage() {
                         </button>
                         <span className="block text-[11.5px] text-ink-3">{categoryLabel(r.category_id)}</span>
                       </td>
-                      <td className="whitespace-nowrap">{siteLabel(r.site_id)}</td>
-                      <td className="num text-right">{formatRatePct(r.availability_rate, 1)}</td>
-                      <td className={cx("num text-right", r.stockout_rate > 0 && "font-semibold text-critical-ink")}>{formatRatePct(r.stockout_rate, 1)}</td>
-                      <td className={cx("num text-right", r.overstock_rate > 0 && "font-semibold text-warning-ink")}>{formatRatePct(r.overstock_rate, 1)}</td>
-                      <td className="num text-right">{formatTurnover(r.inventory_turnover, r.kpi_status)}</td>
-                      <td className="num whitespace-nowrap text-right">{formatCurrency(r.avg_inventory_value_at_cost, r.currency)}</td>
-                      <td className="num text-right">{formatInt(r.units_sold_total)}</td>
-                      <td className="num text-right">{formatRatePct(r.completeness_rate, 1)}</td>
+                      <td data-label="Site" className="whitespace-nowrap">{siteLabel(r.site_id)}</td>
+                      <td data-label="Disponibilité" className="num text-right">{formatRatePct(r.availability_rate, 1)}</td>
+                      <td data-label="Rupture" className={cx("num text-right", r.stockout_rate > 0 && "font-semibold text-critical-ink")}>{formatRatePct(r.stockout_rate, 1)}</td>
+                      <td data-label="Surstock" className={cx("num text-right", r.overstock_rate > 0 && "font-semibold text-warning-ink")}>{formatRatePct(r.overstock_rate, 1)}</td>
+                      <td data-label="Rotation" className="num text-right">{formatTurnover(r.inventory_turnover, r.kpi_status)}</td>
+                      <td data-label="Stock moyen au coût" className="num whitespace-nowrap text-right">{formatCurrency(r.avg_inventory_value_at_cost, r.currency)}</td>
+                      <td data-label="Unités vendues" className="num text-right">{formatInt(r.units_sold_total)}</td>
+                      <td data-label="Complétude" className="num text-right">{formatRatePct(r.completeness_rate, 1)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -14,12 +14,12 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "success" | "danger" | "dark";
 const BTN: Record<ButtonVariant, string> = {
-  primary: "bg-indigo text-white hover:bg-indigo-strong shadow-[0_6px_16px_-8px_rgba(75,59,208,0.7)]",
-  dark: "bg-midnight text-white hover:bg-[#16214f]",
-  secondary: "bg-surface text-ink border border-line-2 hover:border-[#b9bfd3] hover:bg-surface-2",
-  ghost: "text-ink-2 hover:bg-sunken",
+  primary: "bg-indigo text-white hover:bg-indigo-strong shadow-[0_10px_22px_-12px_rgba(96,53,231,0.85)]",
+  dark: "bg-midnight text-white hover:bg-[#1b2150]",
+  secondary: "bg-surface text-ink border border-line-2 hover:border-[#c3bcdf] hover:bg-lavender-2",
+  ghost: "text-ink-2 hover:bg-lavender",
   success: "bg-healthy text-white hover:bg-healthy-ink",
-  danger: "bg-surface text-critical-ink border border-[#efc4cb] hover:bg-critical-soft",
+  danger: "bg-surface text-critical-ink border border-[#f5c6cd] hover:bg-critical-soft",
 };
 
 export function Button({
@@ -34,10 +34,10 @@ export function Button({
       type="button"
       {...rest}
       className={cx(
-        "inline-flex select-none items-center justify-center gap-2 rounded-[10px] font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
-        size === "sm" && "h-8 px-3 text-xs",
-        size === "md" && "h-10 px-4 text-[13px]",
-        size === "lg" && "h-12 px-5 text-sm",
+        "inline-flex select-none items-center justify-center gap-2 rounded-[12px] font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
+        size === "sm" && "h-9 px-3.5 text-xs",
+        size === "md" && "h-11 px-4.5 text-[13px]",
+        size === "lg" && "h-12 px-6 text-sm",
         BTN[variant],
         className
       )}
@@ -63,25 +63,24 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <header data-reveal className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-      <div className="min-w-0 max-w-3xl">
+    <header data-reveal className="relative flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+      <svg aria-hidden="true" viewBox="0 0 520 160" className="pointer-events-none absolute -right-6 -top-10 -z-10 hidden h-[190px] w-[560px] opacity-80 lg:block" fill="none">
+        <path d="M0 150 C 120 40, 260 140, 520 20" stroke="#a78bfa" strokeOpacity="0.28" strokeWidth="1.5" />
+        <path d="M40 160 C 160 70, 300 150, 520 60" stroke="#6035e7" strokeOpacity="0.14" strokeWidth="1.5" />
+        <circle cx="470" cy="46" r="34" stroke="#a78bfa" strokeOpacity="0.22" strokeWidth="1.5" />
+        <circle cx="470" cy="46" r="12" fill="#a78bfa" fillOpacity="0.18" />
+      </svg>
+      <div className="min-w-0 max-w-3xl xl:flex-1">
         <div className="flex items-center gap-2.5">
           <span className="eyebrow text-indigo">{eyebrow}</span>
-          {code ? (
-            <span
-              className="rounded-md bg-lavender px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-indigo-strong"
-              title="Identifiant du besoin métier (cahier des charges)"
-            >
-              {code}
-            </span>
-          ) : null}
+          {/* Internal requirement codes (A01…D01) are intentionally not shown: they live in reports and the audit trail. */}
         </div>
-        <h1 className="mt-2 text-[28px] font-extrabold leading-[1.1] tracking-[-0.025em] text-midnight sm:text-[34px]">
+        <h1 className="mt-2 text-[30px] font-extrabold leading-[1.08] tracking-[-0.03em] text-midnight sm:text-[38px]">
           {title}
         </h1>
-        {description ? <p className="mt-2.5 text-[15px] leading-relaxed text-ink-3">{description}</p> : null}
+        {description ? <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-ink-3">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-end gap-2.5">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-end gap-3 xl:shrink-0 xl:flex-nowrap">{actions}</div> : null}
     </header>
   );
 }
@@ -117,16 +116,16 @@ export function Panel({
       id={id}
       aria-labelledby={title ? headingId : undefined}
       className={cx(
-        dark ? "rounded-[20px] bg-midnight text-white shadow-[var(--stk-shadow-2)]" : "panel",
+        dark ? "rounded-[22px] bg-midnight text-white shadow-[var(--stk-shadow-2)]" : "panel",
         "min-w-0",
         className
       )}
     >
       {title || actions ? (
-        <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-7 sm:pt-6">
           <div className="min-w-0">
             {title ? (
-              <h2 id={headingId} className={cx("text-[15px] font-bold tracking-[-0.01em]", dark ? "text-white" : "text-midnight")}>
+              <h2 id={headingId} className={cx("text-[16px] font-bold tracking-[-0.015em]", dark ? "text-white" : "text-midnight")}>
                 {title}
               </h2>
             ) : null}
@@ -134,10 +133,10 @@ export function Panel({
               <p className={cx("mt-1 text-[13px] leading-snug", dark ? "text-white/65" : "text-ink-3")}>{subtitle}</p>
             ) : null}
           </div>
-          {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+          {actions ? <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
       ) : null}
-      <div className={cx(title || actions ? "px-5 pb-5 pt-4 sm:px-6" : "p-5 sm:p-6", bodyClassName)}>{children}</div>
+      <div className={cx(title || actions ? "px-5 pb-5 pt-4 sm:px-7 sm:pb-6" : "p-5 sm:p-7", bodyClassName)}>{children}</div>
     </As>
   );
 }
@@ -150,7 +149,7 @@ const PILL: Record<Tone, string> = {
   critical: "bg-critical-soft text-critical-ink",
   neutral: "bg-sunken text-ink-2",
   brand: "bg-lavender text-indigo-strong",
-  info: "bg-[#e7f0fe] text-blue-ink",
+  info: "bg-[#e8f1fe] text-blue-ink",
 };
 const DOT: Record<Tone, string> = {
   healthy: "bg-healthy",
@@ -199,7 +198,7 @@ export function Metric({
 }) {
   const valueCls =
     size === "xl"
-      ? "text-[44px] sm:text-[54px] leading-[0.95] font-extrabold tracking-[-0.035em]"
+      ? "text-[34px] sm:text-[42px] leading-[1] font-extrabold tracking-[-0.035em] [overflow-wrap:anywhere]"
       : size === "lg"
         ? "text-[32px] leading-none font-extrabold tracking-[-0.03em]"
         : size === "md"
@@ -253,7 +252,7 @@ export function FilterSelect({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="field field-select w-full min-w-[148px]"
+        className="field field-select w-full min-w-[168px]"
       >
         {allLabel !== undefined ? <option value="">{allLabel}</option> : null}
         {options.map((o) => (
@@ -283,7 +282,7 @@ export function ActiveFilters({
           key={it.key}
           type="button"
           onClick={it.onClear}
-          className="inline-flex h-7 items-center gap-1.5 rounded-full bg-lavender px-3 text-[12px] font-semibold text-indigo-strong transition-colors hover:bg-[#ddd8fb]"
+          className="inline-flex h-7 items-center gap-1.5 rounded-full bg-lavender px-3 text-[12px] font-semibold text-indigo-strong transition-colors hover:bg-[#e6dfff]"
           aria-label={`Retirer le filtre ${it.label}`}
         >
           {it.label}
@@ -351,12 +350,12 @@ export function SegmentedControl<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKey}
-      className={cx("relative inline-flex rounded-[12px] bg-sunken p-1", size === "sm" ? "h-9" : "h-11")}
+      className={cx("relative inline-flex max-w-full overflow-x-auto rounded-full bg-sunken p-1 [scrollbar-width:none]", size === "sm" ? "h-10" : "h-12")}
     >
       <span
         ref={indRef}
         aria-hidden="true"
-        className="absolute left-0 top-1 bottom-1 rounded-[9px] bg-surface shadow-[0_1px_3px_rgba(11,21,59,0.12)]"
+        className="absolute left-0 top-1 bottom-1 rounded-full bg-surface shadow-[0_2px_8px_-2px_rgba(75,37,200,0.28)]"
         style={{ width: 0 }}
       />
       {options.map((o) => {
@@ -373,9 +372,9 @@ export function SegmentedControl<T extends string>({
             data-value={o.value}
             onClick={() => onChange(o.value)}
             className={cx(
-              "relative z-[1] inline-flex items-center gap-2 whitespace-nowrap rounded-[9px] font-semibold transition-colors duration-150",
-              size === "sm" ? "px-3 text-[12.5px]" : "px-4 text-[13px]",
-              active ? "text-midnight" : "text-ink-3 hover:text-ink"
+              "relative z-[1] inline-flex items-center gap-2 whitespace-nowrap rounded-full font-semibold transition-colors duration-150",
+              size === "sm" ? "px-3.5 text-[12.5px]" : "px-5 text-[13px]",
+              active ? "text-indigo-strong" : "text-ink-3 hover:text-ink"
             )}
           >
             {o.tone ? <span aria-hidden="true" className={cx("h-2 w-2 rounded-full", DOT[o.tone])} /> : null}
@@ -484,10 +483,10 @@ export function Notice({
       ? "border-[#f0dcb3] bg-warning-soft text-[#5c3d07]"
       : tone === "brand"
         ? "border-[#dcd6fa] bg-lavender-2 text-[#2b2185]"
-        : "border-[#d5e3fb] bg-[#f1f6fe] text-[#173f7d]";
+        : "border-[#e4defa] bg-lavender-2 text-[#2b2185]";
   const Icon = tone === "warning" ? TriangleAlert : Info;
   return (
-    <div role="note" className={cx("flex items-start gap-3 rounded-[14px] border px-4 py-3 text-[13px] leading-relaxed", style, className)}>
+    <div role="note" className={cx("flex items-start gap-3 rounded-[16px] border px-4 py-3 text-[13px] leading-relaxed", style, className)}>
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0">
         {title ? <p className="font-bold">{title}</p> : null}
@@ -604,5 +603,55 @@ export function KeyValue({ items, columns = 2 }: { items: Array<{ k: string; v: 
         </div>
       ))}
     </dl>
+  );
+}
+
+/* ------------------------------------------------------------------ KPI card (approved dashboard direction) */
+
+export function KpiCard({
+  label,
+  value,
+  unit,
+  caption,
+  icon,
+  tone = "brand",
+  className,
+  featured = false,
+  children,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  caption?: React.ReactNode;
+  icon: React.ReactNode;
+  tone?: Tone;
+  className?: string;
+  /** Subtle violet/blue/lavender diffusion for the card the page wants to emphasise. */
+  featured?: boolean;
+  children?: React.ReactNode;
+}) {
+  const ICON: Record<Tone, string> = {
+    healthy: "bg-healthy-soft text-healthy-ink",
+    warning: "bg-warning-soft text-warning-ink",
+    critical: "bg-critical-soft text-critical-ink",
+    neutral: "bg-sunken text-ink-2",
+    brand: "bg-lavender text-indigo",
+    info: "bg-[#e8f1fe] text-blue-ink",
+  };
+  return (
+    <div data-reveal className={cx("panel min-w-0 p-5 sm:p-6", featured && "diffuse", className)}>
+      <div className="flex items-center gap-3.5">
+        <span aria-hidden="true" className={cx("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl", ICON[tone])}>
+          {icon}
+        </span>
+        <p className="min-w-0 text-[13.5px] font-semibold leading-snug text-ink-3">{label}</p>
+      </div>
+      <p className="num mt-5 text-[34px] font-extrabold leading-none tracking-[-0.035em] text-midnight sm:text-[38px]">
+        {value}
+        {unit ? <span className="ml-1.5 text-[0.4em] font-bold tracking-normal text-ink-3">{unit}</span> : null}
+      </p>
+      {caption ? <p className="mt-3 text-[12.5px] leading-snug text-ink-3">{caption}</p> : null}
+      {children}
+    </div>
   );
 }

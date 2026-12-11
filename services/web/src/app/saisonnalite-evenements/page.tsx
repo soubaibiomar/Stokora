@@ -97,7 +97,7 @@ export default function EventsPage() {
         </span>
       </div>
 
-      <DataContext provenance={events.data} scope={scopeLabel(session?.tenant_id, siteId, eventType ? eventTypeLabel(eventType) : undefined)} />
+      <DataContext provenance={events.error ? null : (events.data ?? undefined)} scope={scopeLabel(session?.tenant_id, siteId, eventType ? eventTypeLabel(eventType) : undefined)} />
 
       {events.error ? (
         <ErrorState status={events.error.status} message={events.error.message} onRetry={events.reload} />
@@ -168,7 +168,7 @@ export default function EventsPage() {
 
           <Panel title="Toutes les associations" subtitle={`${formatInt(items.length)} combinaisons site × catégorie × type de jour.`} bodyClassName="p-0">
             <div className="scroll-area max-h-[560px] overflow-auto">
-              <table className="data-table">
+              <table className="data-table" data-density="compact">
                 <caption className="sr-only">Ventes par événement, catégorie et site</caption>
                 <thead>
                   <tr>
@@ -234,7 +234,7 @@ export default function EventsPage() {
                   <ol className="mt-3 space-y-2">
                     {list.map((r) => (
                       <li key={r.product_id} className="flex items-center gap-2.5 text-[13px]">
-                        <span className="num w-5 text-xs font-bold text-ink-4">{r.seasonal_rank}</span>
+                        <span className="num w-5 text-xs font-bold text-ink-3">{r.seasonal_rank}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-semibold text-ink">{r.product_id}</span>
                           <span className="block truncate text-[11px] text-ink-3">{categoryLabel(r.category_id)}</span>

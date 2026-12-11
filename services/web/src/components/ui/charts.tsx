@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import { Table2 } from "lucide-react";
 import { cx } from "./primitives";
+import { DUR, gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
 
 /**
  * STOKORA chart kit — shared Recharts styling.
@@ -11,22 +12,23 @@ import { cx } from "./primitives";
  */
 
 export const CHART = {
-  indigo: "#4b3bd0",
-  blue: "#267cf6",
-  sky: "#24c5f6",
-  violet: "#6b39d3",
-  midnight: "#0b153b",
-  stockout: "#cb4457",
-  overstock: "#c58a26",
+  indigo: "#6035e7",
+  blue: "#2f80f5",
+  sky: "#6cc4ff",
+  violet: "#a78bfa",
+  lavender: "#d9d0fb",
+  midnight: "#10152f",
+  stockout: "#e5485d",
+  overstock: "#d97706",
   healthy: "#16866d",
-  grid: "#e7e9f1",
-  axis: "#6b7290",
-  muted: "#b8bdd0",
-  series: ["#4b3bd0", "#267cf6", "#24c5f6", "#6b39d3", "#0b153b", "#8f96b3"],
+  grid: "#eeebf7",
+  axis: "#626b85",
+  muted: "#c3bcdf",
+  series: ["#6035e7", "#a78bfa", "#2f80f5", "#16866d", "#d97706", "#e5485d"],
 } as const;
 
 export const axisProps = {
-  tick: { fill: CHART.axis, fontSize: 11, fontFamily: "var(--font-manrope), system-ui, sans-serif" },
+  tick: { fill: CHART.axis, fontSize: 11, fontFamily: "var(--font-jakarta), system-ui, sans-serif" },
   tickLine: false,
   axisLine: { stroke: CHART.grid },
 } as const;
@@ -64,7 +66,7 @@ export function ChartTooltip({
   if (!active || !payload || payload.length === 0) return null;
   const list = rows(payload);
   return (
-    <div className="min-w-44 rounded-[10px] border border-line bg-surface px-3 py-2.5 text-xs shadow-[var(--stk-shadow-3)]">
+    <div className="min-w-44 rounded-[14px] border border-line bg-surface px-3.5 py-3 text-xs shadow-[var(--stk-shadow-3)]">
       <p className="mb-1.5 font-semibold text-ink">{title ? title(label, payload) : String(label ?? "")}</p>
       <ul className="space-y-1">
         {list.map((r) => (
@@ -123,6 +125,19 @@ export function ChartFrame({
 }) {
   const [showTable, setShowTable] = useState(false);
   const id = useId();
+  const plot = useRef<HTMLDivElement>(null);
+  // One-time left→right wipe when the chart first mounts with data (not replayed on filter refreshes).
+  useGSAP(
+    () => {
+      if (!plot.current || prefersReducedMotion()) return;
+      gsap.fromTo(
+        plot.current,
+        { clipPath: "inset(0% 100% 0% 0%)" },
+        { clipPath: "inset(0% 0% 0% 0%)", duration: DUR.route + 0.3, ease: "power2.out", clearProps: "clipPath" }
+      );
+    },
+    { scope: plot }
+  );
   return (
     <figure className={cx("min-w-0", className)} aria-labelledby={`${id}-cap`}>
       <figcaption id={`${id}-cap`} className="sr-only">
@@ -141,7 +156,7 @@ export function ChartFrame({
           {showTable ? "Afficher le graphique" : "Voir les données"}
         </button>
       </div>
-      <div aria-hidden={showTable} className={cx(showTable && "hidden")} style={{ height }}>
+      <div ref={plot} aria-hidden={showTable} className={cx(showTable && "hidden")} style={{ height }}>
         {children}
       </div>
       <div id={`${id}-tbl`} className={cx(showTable ? "scroll-area max-h-[360px] overflow-auto" : "sr-only")}>

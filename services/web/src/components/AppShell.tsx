@@ -1,79 +1,89 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BarChart3,
-  CalendarDays,
   CalendarRange,
-  ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   ClipboardCheck,
   Database,
-  Clock3,
+  Home,
   LayoutDashboard,
   LogOut,
   MapPin,
   Menu,
   Package,
+  Search,
   Settings,
   ShoppingCart,
   Sparkles,
   TrendingUp,
+  UserRound,
   X,
 } from "lucide-react";
 import { useSession } from "./SessionContext";
 import { useWorkspace } from "./WorkspaceContext";
 import { useModal } from "./ui/overlays";
 import { cx } from "./ui/primitives";
-import { formatBusinessDate, formatIsoDateTimeFr } from "@/lib/format";
+import { StokoraLogo } from "./brand/StokoraLogo";
+import { DataSourceMenu } from "./DataSourceMenu";
+import { apiClient } from "@/lib/api-client";
+import { formatIsoDateTimeFr } from "@/lib/format";
 import { roleLabel, siteLabel, sitesScopeLabel } from "@/lib/labels";
 import { DUR, EASE, STAGGER, gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
 
 interface NavItem {
   href: string;
   label: string;
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>;
-  /** Internal business requirement code — shown as quiet metadata only. */
-  code?: string;
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true"; strokeWidth?: number }>;
 }
 
-export const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
-  { title: "Pilotage", items: [{ href: "/", label: "Vue d'ensemble", icon: LayoutDashboard }] },
+/** Eleven destinations (ten business pages + validated real data), separated into four quiet groups (no group titles — hairline separators only). */
+export const NAV_GROUPS: Array<{ id: string; items: NavItem[] }> = [
   {
-    title: "Analytique",
+    id: "pilotage",
     items: [
-      { href: "/stocks", label: "Stocks", icon: Package, code: "A01" },
-      { href: "/ruptures-surstocks", label: "Ruptures et surstocks", icon: AlertTriangle, code: "A01" },
-      { href: "/ventes", label: "Ventes", icon: BarChart3, code: "A02" },
-      { href: "/saisonnalite-evenements", label: "Saisonnalité et événements", icon: CalendarRange, code: "A02" },
+      { href: "/", label: "Vue d'ensemble", icon: LayoutDashboard },
+      { href: "/stocks", label: "Gestion des stocks", icon: Package },
+      { href: "/ruptures-surstocks", label: "Ruptures et surstocks", icon: AlertTriangle },
+      { href: "/ventes", label: "Analyse des ventes", icon: BarChart3 },
+      { href: "/saisonnalite-evenements", label: "Saisonnalité & événements", icon: CalendarRange },
       { href: "/donnees-reelles", label: "Données réelles", icon: Database },
     ],
   },
   {
-    title: "Intelligence prédictive",
+    id: "previsions",
     items: [
-      { href: "/previsions", label: "Prévisions 7 jours", icon: TrendingUp, code: "P01" },
-      { href: "/previsions-saisonnieres", label: "Prévisions saisonnières", icon: Sparkles, code: "P02" },
+      { href: "/previsions", label: "Prévisions 7 jours", icon: TrendingUp },
+      { href: "/previsions-saisonnieres", label: "Prévisions saisonnières", icon: Sparkles },
     ],
   },
   {
-    title: "Décisions",
+    id: "decisions",
     items: [
-      { href: "/reapprovisionnement", label: "Réapprovisionnement", icon: ShoppingCart, code: "D01" },
-      { href: "/decisions", label: "Validations et audit", icon: ClipboardCheck, code: "D01" },
+      { href: "/reapprovisionnement", label: "Réapprovisionnement", icon: ShoppingCart },
+      { href: "/decisions", label: "Validations & audit", icon: ClipboardCheck },
     ],
   },
-  { title: "Espace utilisateur", items: [{ href: "/parametres", label: "Paramètres", icon: Settings }] },
+  { id: "compte", items: [{ href: "/parametres", label: "Profil et paramètres", icon: Settings }] },
+];
+
+const BOTTOM_NAV: NavItem[] = [
+  { href: "/", label: "Accueil", icon: Home },
+  { href: "/stocks", label: "Stocks", icon: Package },
+  { href: "/previsions", label: "Prévisions", icon: TrendingUp },
+  { href: "/decisions", label: "Décisions", icon: ClipboardCheck },
+  { href: "/parametres", label: "Profil", icon: UserRound },
 ];
 
 function findRoute(pathname: string) {
   for (const g of NAV_GROUPS) {
     const item = g.items.find((i) => i.href === pathname);
-    if (item) return { group: g.title, item };
+    if (item) return item;
   }
   return null;
 }
@@ -111,8 +121,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (next || prefersReducedMotion() || !sidebarRef.current) return;
       gsap.fromTo(
         sidebarRef.current.querySelectorAll("[data-nav-label]"),
-        { opacity: 0, x: -6 },
-        { opacity: 1, x: 0, duration: DUR.component, ease: EASE.out, stagger: 0.012, clearProps: "transform,opacity" }
+        { opacity: 0, x: -8 },
+        { opacity: 1, x: 0, duration: DUR.component, ease: EASE.out, stagger: 0.014, clearProps: "transform,opacity" }
       );
     });
   };
@@ -123,7 +133,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (!mainRef.current || prefersReducedMotion()) return;
       gsap.fromTo(
         mainRef.current,
-        { opacity: 0, y: 8 },
+        { opacity: 0, y: 10 },
         { opacity: 1, y: 0, duration: DUR.route, ease: EASE.out, clearProps: "transform,opacity" }
       );
     },
@@ -132,58 +142,67 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (pathname === "/connexion") return <>{children}</>;
 
-  const route = findRoute(pathname);
-
   return (
-    <div className="flex min-h-screen w-full bg-canvas">
+    <div className="app-backdrop flex min-h-screen w-full">
       <a
         href="#contenu"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-xl focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-lg"
       >
         Aller au contenu
       </a>
 
-      {/* Desktop sidebar: the outer column stretches to the page height (midnight background), the inner panel stays sticky. */}
-      <div className={cx("hidden shrink-0 bg-midnight lg:block", collapsed ? "w-[var(--stk-sidebar-collapsed)]" : "w-[var(--stk-sidebar)]")}>
-      <aside
-        ref={sidebarRef}
-        aria-label="Navigation principale"
-        className="sticky top-0 flex h-screen w-full flex-col text-white"
+      {/* Desktop sidebar: light, spacious, sticky. The outer column stretches to the page height. */}
+      <div
+        className={cx(
+          "hidden shrink-0 border-r border-line bg-surface lg:block",
+          collapsed ? "w-[var(--stk-sidebar-collapsed)]" : "w-[var(--stk-sidebar)]"
+        )}
       >
-        <div className={cx("flex h-16 shrink-0 items-center border-b border-white/8", collapsed ? "justify-center px-2" : "px-5")}>
-          <Link href="/" aria-label="STOKORA — vue d'ensemble" className="flex min-w-0 items-center rounded-lg">
-            <BrandMark compact={collapsed} />
-          </Link>
-        </div>
-        <SidebarNav pathname={pathname} collapsed={collapsed} />
-        <div className={cx("shrink-0 border-t border-white/8 p-3", collapsed && "flex justify-center")}>
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? "Déplier la navigation" : "Replier la navigation"}
-            className={cx(
-              "flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-white/60 hover:bg-white/8 hover:text-white",
-              !collapsed && "w-full"
-            )}
-          >
-            {collapsed ? <ChevronsRight className="h-4 w-4" aria-hidden /> : <ChevronsLeft className="h-4 w-4" aria-hidden />}
-            {!collapsed && <span data-nav-label>Replier</span>}
-          </button>
-        </div>
-      </aside>
+        <aside ref={sidebarRef} aria-label="Navigation principale" className="sticky top-0 flex h-screen w-full flex-col overflow-hidden">
+          <div className={cx("flex shrink-0 items-center", collapsed ? "h-[88px] justify-center" : "h-[100px] px-6")}>
+            <Link href="/" aria-label="STOKORA — vue d'ensemble" className="flex min-w-0 items-center rounded-xl">
+              {collapsed ? <StokoraLogo symbolOnly height={44} /> : <StokoraLogo height={52} />}
+            </Link>
+          </div>
+
+          <SidebarNav pathname={pathname} collapsed={collapsed} />
+
+          {/* Decorative lavender geometry (aria-hidden) */}
+          <SidebarGeometry />
+
+          <div className={cx("relative shrink-0 p-3", collapsed && "flex flex-col items-center gap-2")}>
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? "Déplier la navigation" : "Replier la navigation"}
+              className={cx(
+                "mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-ink-3 transition-colors hover:bg-lavender hover:text-indigo-strong",
+                !collapsed && "w-full"
+              )}
+            >
+              {collapsed ? <ChevronsRight className="h-4 w-4" aria-hidden /> : <ChevronsLeft className="h-4 w-4" aria-hidden />}
+              {!collapsed && <span data-nav-label>Replier la navigation</span>}
+            </button>
+          </div>
+        </aside>
       </div>
 
       <MobileNav open={mobileOpen} onClose={() => setMobileOpen(false)} pathname={pathname} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar route={route} onOpenMenu={() => setMobileOpen(true)} />
+        <TopBar onOpenMenu={() => setMobileOpen(true)} />
         <main id="contenu" tabIndex={-1} className="w-full flex-1 focus:outline-none">
-          <div ref={mainRef} className="mx-auto w-full max-w-[1520px] px-4 pb-14 pt-6 sm:px-6 lg:px-8 lg:pt-8">
+          <div
+            ref={mainRef}
+            className="mx-auto w-full max-w-[1560px] px-4 pb-[calc(var(--stk-bottom-nav)+28px)] pt-5 sm:px-6 lg:px-9 lg:pb-14 lg:pt-8"
+          >
             {session ? children : <ShellPlaceholder />}
           </div>
         </main>
       </div>
+
+      <BottomNav pathname={pathname} />
     </div>
   );
 }
@@ -192,100 +211,148 @@ function ShellPlaceholder() {
   return (
     <div aria-busy="true" aria-live="polite" className="space-y-4">
       <span className="sr-only">Vérification de la session</span>
-      <div className="h-8 w-64 animate-pulse rounded-lg bg-sunken" />
-      <div className="h-28 animate-pulse rounded-[18px] bg-sunken" />
+      <div className="h-8 w-64 animate-pulse rounded-xl bg-sunken" />
+      <div className="h-28 animate-pulse rounded-[22px] bg-sunken" />
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="h-40 animate-pulse rounded-[18px] bg-sunken" />
-        <div className="h-40 animate-pulse rounded-[18px] bg-sunken md:col-span-2" />
+        <div className="h-40 animate-pulse rounded-[22px] bg-sunken" />
+        <div className="h-40 animate-pulse rounded-[22px] bg-sunken md:col-span-2" />
       </div>
     </div>
   );
 }
 
-export function BrandMark({ compact = false }: { compact?: boolean }) {
-  // Approved logo asset (07_REFERENCES/branding), shown on a white plate so its original colours stay intact on midnight.
+/* ---------------------------------------------------------------- Sidebar */
+
+function SidebarGeometry() {
   return (
-    <span
-      className={cx(
-        "flex shrink-0 items-center overflow-hidden rounded-[10px] bg-white",
-        compact ? "h-10 w-10 justify-start px-1" : "h-10 px-2"
+    <div aria-hidden="true" className="pointer-events-none relative -mb-2 h-[132px] shrink-0">
+      <svg viewBox="0 0 272 132" className="absolute inset-x-0 bottom-0 h-full w-full" preserveAspectRatio="xMidYMax slice">
+        <defs>
+          <linearGradient id="sb-g1" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#c4b5fd" stopOpacity="0.42" />
+            <stop offset="1" stopColor="#ede9fe" stopOpacity="0.1" />
+          </linearGradient>
+          <linearGradient id="sb-g2" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stopColor="#a78bfa" stopOpacity="0.22" />
+            <stop offset="1" stopColor="#a78bfa" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="M-20 132 L-20 40 C40 60 90 120 300 70 L300 132 Z" fill="url(#sb-g1)" />
+        <path d="M-20 132 L-20 92 C70 70 150 130 300 104 L300 132 Z" fill="url(#sb-g2)" />
+      </svg>
+    </div>
+  );
+}
+
+function SidebarUser({ collapsed }: { collapsed: boolean }) {
+  const { session, logout } = useSession();
+  if (!session) return <div aria-hidden className={cx("rounded-2xl bg-lavender-2", collapsed ? "h-10 w-10" : "h-[60px]")} />;
+  const initials = session.sub.slice(0, 2).toUpperCase();
+  return (
+    <div className={cx("flex items-center gap-3 rounded-2xl bg-lavender-2 p-2.5", collapsed && "bg-transparent p-0")}>
+      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo text-[12px] font-bold text-white">
+        {initials}
+      </span>
+      {!collapsed && (
+        <>
+          <span data-nav-label className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-bold leading-tight text-midnight">{session.sub}</span>
+            <span className="block truncate text-[11.5px] leading-tight text-ink-3">{session.roles.map(roleLabel).join(", ")}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            aria-label="Se déconnecter"
+            title="Se déconnecter"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-3 transition-colors hover:bg-critical-soft hover:text-critical-ink"
+          >
+            <LogOut className="h-[18px] w-[18px]" aria-hidden />
+          </button>
+        </>
       )}
-    >
-      <img
-        src="/brand/stokora-logo-transparent-fidele.png"
-        alt={compact ? "STOKORA" : "STOKORA — Inventory Intelligence Platform"}
-        className="h-8 w-auto max-w-none object-contain"
-      />
-    </span>
+    </div>
   );
 }
 
 function SidebarNav({ pathname, collapsed, onNavigate }: { pathname: string; collapsed: boolean; onNavigate?: () => void }) {
+  const navRef = useRef<HTMLElement>(null);
+  const indRef = useRef<HTMLSpanElement>(null);
+  const firstRun = useRef(true);
+
+  // Sliding active indicator (GSAP). Position is derived from the live DOM so it survives collapse/expand.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const ind = indRef.current;
+    if (!nav || !ind) return;
+    const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!active) {
+      gsap.set(ind, { opacity: 0 });
+      return;
+    }
+    const nr = nav.getBoundingClientRect();
+    const ar = active.getBoundingClientRect();
+    const to = { y: ar.top - nr.top + nav.scrollTop, x: ar.left - nr.left, width: ar.width, height: ar.height, opacity: 1 };
+    if (firstRun.current || prefersReducedMotion()) {
+      gsap.set(ind, to);
+      firstRun.current = false;
+    } else {
+      gsap.to(ind, { ...to, duration: DUR.route * 0.8, ease: EASE.out, overwrite: "auto" });
+    }
+  }, [pathname, collapsed]);
+
   return (
-    <nav aria-label="Sections" className={cx("flex-1 px-3 py-4", collapsed ? "overflow-visible" : "overflow-y-auto")}>
-      <div className="space-y-5">
-        {NAV_GROUPS.map((group, gi) => (
-          <div key={group.title} role="group" aria-labelledby={`nav-g${gi}`}>
-            <p
-              id={`nav-g${gi}`}
-              className={cx(
-                "px-3 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-white/40",
-                collapsed && "sr-only"
-              )}
-            >
-              {group.title}
-            </p>
-            <ul className="space-y-0.5">
-              {group.items.map((item) => {
-                const active = pathname === item.href;
-                const Icon = item.icon;
-                return (
-                  <li key={item.href} className="group/nav relative">
-                    <Link
-                      href={item.href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      aria-label={collapsed ? item.label : undefined}
-                      className={cx(
-                        "relative flex items-center gap-3 rounded-[10px] text-[13.5px] font-medium transition-colors duration-150",
-                        collapsed ? "mx-auto h-10 w-10 justify-center" : "px-3 py-2",
-                        active ? "bg-white/[0.09] text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white"
-                      )}
-                    >
-                      {active && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-sky" />}
-                      <Icon className={cx("h-[18px] w-[18px] shrink-0", active ? "text-sky" : "text-white/55")} aria-hidden="true" />
-                      {!collapsed && (
-                        <>
-                          <span data-nav-label className="min-w-0 flex-1 truncate">
-                            {item.label}
-                          </span>
-                          {item.code && (
-                            <span data-nav-label className="text-[10px] font-semibold tracking-wide text-white/30">
-                              {item.code}
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </Link>
-                    {collapsed && (
-                      <span
-                        aria-hidden
-                        className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/nav:opacity-100 group-focus-within/nav:opacity-100"
-                      >
+    <nav ref={navRef} aria-label="Sections" className={cx("relative min-h-0 flex-1 px-2.5 pb-2", collapsed ? "overflow-visible" : "scroll-area overflow-y-auto")}>
+      <span
+        ref={indRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 top-0 rounded-[12px] bg-[linear-gradient(135deg,#6d4ff2_0%,#5530e0_100%)] shadow-[0_10px_22px_-10px_rgba(85,48,224,0.75)]"
+        style={{ opacity: 0 }}
+      />
+      {NAV_GROUPS.map((group, gi) => (
+        <div key={group.id} className={cx(gi > 0 && "mx-2 mt-3 border-t border-line pt-3")}>
+          <ul className={cx("space-y-1", gi > 0 && "-mx-2")}>
+            {group.items.map((item) => {
+              const active = pathname === item.href;
+              const Icon = item.icon;
+              return (
+                <li key={item.href} className="group/nav relative">
+                  <Link
+                    href={item.href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    aria-label={collapsed ? item.label : undefined}
+                    className={cx(
+                      "relative z-[1] flex items-center gap-3 rounded-[12px] text-[14px] font-medium transition-colors duration-150",
+                      collapsed ? "mx-auto h-11 w-11 justify-center" : "min-h-[46px] px-3.5 py-2.5",
+                      active ? "font-semibold text-white" : "text-ink hover:bg-lavender-2 hover:text-midnight"
+                    )}
+                  >
+                    <Icon className={cx("h-[20px] w-[20px] shrink-0", active ? "text-white" : "text-ink-2")} strokeWidth={1.8} aria-hidden="true" />
+                    {!collapsed && (
+                      <span data-nav-label className="min-w-0 flex-1 truncate">
                         {item.label}
-                        {item.code && <span className="ml-1.5 text-white/50">{item.code}</span>}
                       </span>
                     )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </div>
+                  </Link>
+                  {collapsed && (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-lg bg-midnight px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/nav:opacity-100 group-focus-within/nav:opacity-100"
+                    >
+                      {item.label}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }
+
+/* ---------------------------------------------------------------- Mobile */
 
 function MobileNav({ open, onClose, pathname }: { open: boolean; onClose: () => void; pathname: string }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -294,84 +361,134 @@ function MobileNav({ open, onClose, pathname }: { open: boolean; onClose: () => 
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
-      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-midnight/55" />
+      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-midnight/45 backdrop-blur-[2px]" />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Menu de navigation"
         tabIndex={-1}
-        className="absolute inset-y-0 left-0 flex w-[296px] max-w-[86vw] flex-col bg-midnight text-white shadow-2xl"
+        className="absolute inset-y-0 left-0 flex w-[308px] max-w-[88vw] flex-col bg-surface shadow-2xl"
       >
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/8 px-4">
-          <BrandMark />
+        <div className="flex h-[88px] shrink-0 items-center justify-between px-5">
+          <StokoraLogo height={52} />
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer le menu"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-ink-3 hover:bg-lavender hover:text-indigo-strong"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
         <SidebarNav pathname={pathname} collapsed={false} onNavigate={onClose} />
+        <div className="shrink-0 border-t border-line p-3">
+          <SidebarUser collapsed={false} />
+        </div>
       </div>
     </div>
   );
 }
 
-function TopBar({ route, onOpenMenu }: { route: ReturnType<typeof findRoute>; onOpenMenu: () => void }) {
-  const { session, selectedDataset, setSelectedDataset } = useSession();
-  const { snapshot, businessDate } = useWorkspace();
+function BottomNav({ pathname }: { pathname: string }) {
+  const ref = useRef<HTMLElement>(null);
+  const indRef = useRef<HTMLSpanElement>(null);
+  const first = useRef(true);
+  const activeHref = BOTTOM_NAV.find((i) => i.href === pathname)?.href ?? null;
+
+  useLayoutEffect(() => {
+    const nav = ref.current;
+    const ind = indRef.current;
+    if (!nav || !ind) return;
+    const el = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!el) {
+      gsap.set(ind, { opacity: 0 });
+      return;
+    }
+    const nr = nav.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const to = { x: r.left - nr.left, width: r.width, opacity: 1 };
+    if (first.current || prefersReducedMotion()) {
+      gsap.set(ind, to);
+      first.current = false;
+    } else {
+      gsap.to(ind, { ...to, duration: DUR.component, ease: EASE.out, overwrite: "auto" });
+    }
+  }, [activeHref]);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md">
-      <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+    <nav
+      ref={ref}
+      aria-label="Navigation mobile"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+    >
+      <span ref={indRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-1.5 h-[calc(var(--stk-bottom-nav)-14px)] rounded-2xl bg-lavender" style={{ opacity: 0 }} />
+      <ul className="relative grid h-[var(--stk-bottom-nav)] grid-cols-5 items-center">
+        {BOTTOM_NAV.map((item) => {
+          const active = item.href === activeHref;
+          const Icon = item.icon;
+          return (
+            <li key={item.href} className="flex justify-center">
+              <Link
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cx(
+                  "relative flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold transition-colors",
+                  active ? "text-indigo-strong" : "text-ink-3"
+                )}
+              >
+                <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.1 : 1.8} aria-hidden="true" />
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/* ---------------------------------------------------------------- Top bar */
+
+function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
+  const { session, selectedDataset, setSelectedDataset } = useSession();
+  const { snapshot } = useWorkspace();
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-line/80 bg-surface/80 backdrop-blur-xl">
+      <div className="flex h-[68px] items-center gap-3 px-4 sm:px-6 lg:h-[var(--stk-topbar)] lg:gap-4 lg:px-9">
         <button
           type="button"
           onClick={onOpenMenu}
           aria-label="Ouvrir le menu de navigation"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-line-2 text-ink hover:bg-sunken lg:hidden"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-ink hover:bg-lavender lg:hidden"
         >
           <Menu className="h-5 w-5" aria-hidden />
         </button>
+        <Link href="/" aria-label="STOKORA — vue d'ensemble" className="shrink-0 lg:hidden">
+          <StokoraLogo symbolOnly height={34} />
+        </Link>
 
-        <nav aria-label="Fil d'Ariane" className="min-w-0 flex-1">
-          <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
-            <li className="hidden shrink-0 text-ink-3 sm:block">{route?.group ?? "STOKORA"}</li>
-            <li aria-hidden className="hidden text-ink-4 sm:block">
-              <ChevronRight className="h-3.5 w-3.5" />
-            </li>
-            <li className="min-w-0 truncate font-semibold text-ink" aria-current="page">
-              {route?.item.label ?? ""}
-            </li>
-          </ol>
-        </nav>
+        <HeaderSearch />
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex min-h-[46px] shrink-0 items-center gap-2.5">
           {session && (
-            <span className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-ink-2 xl:inline-flex">
-              <span className="font-semibold text-ink">Espace {session.tenant_id}</span>
+            <span
+              className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-[12.5px] text-ink-2 xl:inline-flex"
+              title={`Espace de travail ${session.tenant_id}`}
+            >
+              <span className="font-bold text-midnight">Espace {session.tenant_id}</span>
               <span aria-hidden className="text-ink-4">·</span>
               <MapPin className="h-3.5 w-3.5 text-ink-3" aria-hidden />
               <span title={session.sites.map(siteLabel).join(", ") || undefined}>{sitesScopeLabel(session.sites)}</span>
             </span>
           )}
-          {businessDate && (
-            <span
-              className="hidden items-center gap-1.5 rounded-full bg-lavender px-3 py-1.5 text-xs text-indigo-strong md:inline-flex"
-              title="Dernière origine de prévision complète du jeu de données simulé"
-            >
-              <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-              <span>
-                Date métier simulée <strong className="font-semibold">{formatBusinessDate(businessDate)}</strong>
-              </span>
-            </span>
-          )}
+          <DataSourceMenu />
           {snapshot && (
-            <span className="hidden items-center gap-1.5 text-xs text-ink-3 2xl:inline-flex" title={`Snapshot ${snapshot.snapshot_id}`}>
-              <Clock3 className="h-3.5 w-3.5" aria-hidden />
-              Publié le {formatIsoDateTimeFr(snapshot.published_at)}
+            <span className="hidden text-[12px] leading-tight text-ink-3 2xl:block" title={`Snapshot ${snapshot.snapshot_id}`}>
+              Publié le
+              <br />
+              <strong className="font-semibold text-ink-2">{formatIsoDateTimeFr(snapshot.published_at)}</strong>
             </span>
           )}
           {session && session.datasets.length > 1 && (
@@ -380,7 +497,7 @@ function TopBar({ route, onOpenMenu }: { route: ReturnType<typeof findRoute>; on
               <select
                 value={selectedDataset}
                 onChange={(e) => setSelectedDataset(e.target.value)}
-                className="field field-select h-8 max-w-[180px] py-0 text-xs"
+                className="field field-select h-9 max-w-[180px] py-0 text-xs"
               >
                 {session.datasets.map((ds) => (
                   <option key={ds} value={ds}>
@@ -394,6 +511,73 @@ function TopBar({ route, onOpenMenu }: { route: ReturnType<typeof findRoute>; on
         </div>
       </div>
     </header>
+  );
+}
+
+/** Global product search — resolves only against the products the session is authorised to see. */
+function HeaderSearch() {
+  const router = useRouter();
+  const { session, selectedDataset } = useSession();
+  const [q, setQ] = useState("");
+  const [miss, setMiss] = useState(false);
+  const [products, setProducts] = useState<string[]>([]);
+  const [listId] = useState(() => `hs-${Math.random().toString(36).slice(2, 8)}`);
+
+  useEffect(() => {
+    if (!session) return;
+    const ctrl = new AbortController();
+    apiClient
+      .getFilters(selectedDataset || undefined, ctrl.signal)
+      .then((f) => !ctrl.signal.aborted && setProducts(f.products ?? []))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [session, selectedDataset]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = q.trim().toUpperCase();
+    if (!v) return;
+    const hit = products.find((p) => p.toUpperCase() === v) ?? products.find((p) => p.toUpperCase().startsWith(v));
+    if (!hit) {
+      setMiss(true);
+      return;
+    }
+    setMiss(false);
+    setQ("");
+    router.push(`/stocks?produit=${encodeURIComponent(hit)}`);
+  };
+
+  return (
+    <form onSubmit={submit} role="search" className="relative hidden min-w-0 max-w-[560px] flex-1 sm:block">
+      <label htmlFor="global-search" className="sr-only">
+        Rechercher un produit autorisé
+      </label>
+      <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-4" aria-hidden />
+      <input
+        id="global-search"
+        type="search"
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setMiss(false);
+        }}
+        list={listId}
+        placeholder="Rechercher un SKU ou un produit…"
+        autoComplete="off"
+        aria-describedby={miss ? "global-search-miss" : undefined}
+        className="field h-11 rounded-full border-line bg-surface pl-11 pr-4 text-[13px] font-medium shadow-[var(--stk-shadow-1)] placeholder:text-ink-3"
+      />
+      <datalist id={listId}>
+        {products.slice(0, 200).map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
+      {miss ? (
+        <p id="global-search-miss" role="status" className="absolute left-4 top-[calc(100%+6px)] z-10 rounded-lg bg-midnight px-3 py-1.5 text-xs text-white shadow-lg">
+          Aucun produit autorisé ne correspond à « {q.trim()} ».
+        </p>
+      ) : null}
+    </form>
   );
 }
 
@@ -427,6 +611,7 @@ function ProfileMenu() {
     };
   }, [open]);
 
+  const roles = useMemo(() => (session ? session.roles.map(roleLabel).join(", ") : ""), [session]);
   if (!session) return null;
   const initials = session.sub.slice(0, 2).toUpperCase();
 
@@ -439,26 +624,26 @@ function ProfileMenu() {
         aria-expanded={open}
         aria-controls="profile-menu"
         aria-label={`Profil ${session.sub} — ouvrir le menu`}
-        className="flex items-center gap-2 rounded-full border border-line bg-surface py-1 pl-1 pr-1 hover:border-line-2 hover:bg-surface-2 sm:pr-2.5"
+        className="flex items-center gap-2.5 rounded-full border border-line bg-surface py-1 pl-1 pr-1 hover:border-line-2 hover:bg-lavender-2 sm:pr-3.5"
       >
-        <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo text-[11px] font-bold text-white">
+        <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo text-[12px] font-bold text-white">
           {initials}
         </span>
         <span aria-hidden className="hidden text-left sm:block">
-          <span className="block max-w-[120px] truncate text-xs font-semibold leading-tight text-ink">{session.sub}</span>
-          <span className="block text-[11px] leading-tight text-ink-3">{session.roles.map(roleLabel).join(", ")}</span>
+          <span className="block max-w-[120px] truncate text-[12.5px] font-bold leading-tight text-midnight">{session.sub}</span>
+          <span className="block text-[11px] leading-tight text-ink-3">{roles}</span>
         </span>
       </button>
       {open && (
         <div
           ref={menuRef}
           id="profile-menu"
-          className="absolute right-0 top-[calc(100%+8px)] z-50 w-72 overflow-hidden rounded-[14px] border border-line bg-surface shadow-[var(--stk-shadow-3)]"
+          className="absolute right-0 top-[calc(100%+10px)] z-50 w-72 overflow-hidden rounded-[18px] border border-line bg-surface shadow-[var(--stk-shadow-3)]"
         >
-          <div data-menu-item className="border-b border-line px-4 py-3">
-            <p className="text-sm font-semibold text-ink">{session.sub}</p>
+          <div data-menu-item className="border-b border-line bg-lavender-2 px-4 py-3.5">
+            <p className="text-sm font-bold text-midnight">{session.sub}</p>
             <p className="mt-0.5 text-xs text-ink-3">
-              {session.roles.map(roleLabel).join(", ")} · Espace {session.tenant_id}
+              {roles} · Espace {session.tenant_id}
             </p>
             <p className="mt-1 text-xs text-ink-3">Sites : {session.sites.length ? session.sites.map(siteLabel).join(", ") : "tous les sites de l’espace"}</p>
           </div>
@@ -467,10 +652,10 @@ function ProfileMenu() {
               data-menu-item
               href="/parametres"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-ink-2 hover:bg-sunken hover:text-ink"
+              className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-2 hover:bg-lavender hover:text-indigo-strong"
             >
               <Settings className="h-4 w-4 text-ink-3" aria-hidden />
-              Paramètres et session
+              Profil et paramètres
             </Link>
             <button
               data-menu-item
@@ -479,7 +664,7 @@ function ProfileMenu() {
                 setOpen(false);
                 void logout();
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-critical-ink hover:bg-critical-soft"
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-critical-ink hover:bg-critical-soft"
             >
               <LogOut className="h-4 w-4" aria-hidden />
               Se déconnecter

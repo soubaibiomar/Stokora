@@ -101,7 +101,7 @@ export default function SeasonalForecastPage() {
       />
 
       <DataContext
-        provenance={seasonal.data ? { dataset: seasonal.data.dataset, snapshot_id: seasonal.data.snapshot_id, is_simulated: seasonal.data.is_simulated, tenant_id: session?.tenant_id } : null}
+        provenance={seasonal.data ? { dataset: seasonal.data.dataset, snapshot_id: seasonal.data.snapshot_id, is_simulated: seasonal.data.is_simulated, tenant_id: session?.tenant_id } : seasonal.error ? null : undefined}
         scope={scopeLabel(session?.tenant_id, siteId, season ? seasonLabel(season) : undefined)}
         extra={[{ k: "Exécution MLflow P02", v: forecastMeta?.p02_mlflow_run_id ?? "—" }]}
       />
@@ -206,7 +206,7 @@ export default function SeasonalForecastPage() {
             bodyClassName="p-0"
           >
             <div className="scroll-area max-h-[620px] overflow-auto">
-              <table className="data-table">
+              <table className="data-table" data-stack>
                 <caption className="sr-only">Prévisions saisonnières par produit, site et saison</caption>
                 <thead>
                   <tr>
@@ -229,25 +229,25 @@ export default function SeasonalForecastPage() {
                         <span className="font-semibold text-ink">{r.product_id}</span>
                         <span className="block text-[11.5px] text-ink-3">{categoryLabel(r.category_id)}</span>
                       </td>
-                      <td className="whitespace-nowrap">{siteLabel(r.site_id)}</td>
-                      <td className="whitespace-nowrap">
+                      <td data-label="Site" className="whitespace-nowrap">{siteLabel(r.site_id)}</td>
+                      <td data-label="Saison cible" className="whitespace-nowrap">
                         {seasonLabel(r.target_season)} {r.target_year}
                       </td>
-                      <td className="num text-right">{r.reference_demand_daily === null ? "—" : formatDecimal(r.reference_demand_daily, 2)}</td>
-                      <td className="num text-right">{r.predicted_seasonal_demand_daily === null ? "—" : formatDecimal(r.predicted_seasonal_demand_daily, 2)}</td>
-                      <td className="num text-right font-semibold">{formatSignedRatio(r.predicted_seasonal_uplift_pct)}</td>
-                      <td>
+                      <td data-label="Référence (u/j)" className="num text-right">{r.reference_demand_daily === null ? "—" : formatDecimal(r.reference_demand_daily, 2)}</td>
+                      <td data-label="Prévue (u/j)" className="num text-right">{r.predicted_seasonal_demand_daily === null ? "—" : formatDecimal(r.predicted_seasonal_demand_daily, 2)}</td>
+                      <td data-label="Hausse prévue" className="num text-right font-semibold">{formatSignedRatio(r.predicted_seasonal_uplift_pct)}</td>
+                      <td data-label="Régression">
                         <StatusPill tone={r.regression_derived_increase_flag ? "brand" : "neutral"}>{r.regression_derived_increase_flag ? "Hausse" : "Pas de hausse"}</StatusPill>
                       </td>
-                      <td>
+                      <td data-label="Classifieur">
                         {r.classification_increase_flag === null ? (
                           <StatusPill tone="neutral">Indisponible</StatusPill>
                         ) : (
                           <StatusPill tone={r.classification_increase_flag ? "brand" : "neutral"}>{r.classification_increase_flag ? "Hausse" : "Pas de hausse"}</StatusPill>
                         )}
                       </td>
-                      <td className="num text-right text-ink-2">{r.classification_raw_score === null ? "—" : formatDecimal(r.classification_raw_score, 4)}</td>
-                      <td>
+                      <td data-label="Score brut (non calibré)" className="num text-right text-ink-2">{r.classification_raw_score === null ? "—" : formatDecimal(r.classification_raw_score, 4)}</td>
+                      <td data-label="Accord">
                         {r.models_agree === null ? (
                           <span className="text-ink-3">—</span>
                         ) : r.models_agree ? (
@@ -328,7 +328,9 @@ function AgreementMatrix({ counts }: { counts: { both: number; regOnly: number; 
   );
   return (
     <div>
-      <table className="sr-only">
+      {/* sr-only on a wrapper: a <table> cannot shrink to the 1px sr-only box and would widen the page on phones. */}
+      <div className="sr-only">
+      <table>
         <caption>Tableau croisé des signaux de hausse</caption>
         <thead>
           <tr>
@@ -350,6 +352,7 @@ function AgreementMatrix({ counts }: { counts: { both: number; regOnly: number; 
           </tr>
         </tbody>
       </table>
+      </div>
       <div aria-hidden className="grid grid-cols-[auto_1fr_1fr] gap-2.5">
         <span />
         <p className="text-center text-[11px] font-bold uppercase tracking-[0.08em] text-ink-3">Classifieur : hausse</p>

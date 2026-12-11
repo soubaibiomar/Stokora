@@ -61,19 +61,19 @@ export default function SalesPage() {
       <PageHeader
         eyebrow="Analytique"
         code="A02"
-        title="Ventes"
+        title="Analyse des ventes"
         description="Chiffre d'affaires et volumes par saison, catégorie, site et produit — agrégés côté serveur sur toute la population filtrée."
         actions={
           <div className="flex flex-wrap items-end gap-2">
-            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
-            <FilterSelect label="Catégorie" value={categoryId} onChange={setCategoryId} allLabel="Toutes" options={(filters.data?.categories ?? []).map((c) => ({ value: c, label: categoryLabel(c) }))} />
-            <FilterSelect label="Saison" value={season} onChange={setSeason} allLabel="Toutes" options={SEASON_ORDER.map((s) => ({ value: s, label: seasonLabel(s) }))} />
+            <FilterSelect className="w-[184px]" label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect className="w-[184px]" label="Catégorie" value={categoryId} onChange={setCategoryId} allLabel="Toutes" options={(filters.data?.categories ?? []).map((c) => ({ value: c, label: categoryLabel(c) }))} />
+            <FilterSelect className="w-[184px]" label="Saison" value={season} onChange={setSeason} allLabel="Toutes" options={SEASON_ORDER.map((s) => ({ value: s, label: seasonLabel(s) }))} />
           </div>
         }
       />
       <ActiveFilters items={chips} onClearAll={() => { setSiteId(""); setCategoryId(""); setSeason(""); }} />
       <DataContext
-        provenance={d}
+        provenance={summary.error ? null : (d ?? undefined)}
         scope={scopeLabel(session?.tenant_id, siteId, [categoryId && categoryLabel(categoryId), season && seasonLabel(season)].filter(Boolean).join(" · ") || undefined)}
         extra={d ? [{ k: "Lignes agrégées", v: formatInt(d.source_row_count) }, { k: "Calendrier", v: d.calendar_source_type === "simulated" ? "simulé" : d.calendar_source_type }] : undefined}
       />
@@ -81,17 +81,20 @@ export default function SalesPage() {
       {summary.error ? (
         <ErrorState status={summary.error.status} message={summary.error.message} onRetry={summary.reload} />
       ) : !d ? (
-        <LoadingBlock className="h-[420px]" />
+        <div className="space-y-6">
+          <LoadingBlock className="h-[210px]" />
+          <LoadingBlock className="h-[445px]" />
+        </div>
       ) : d.source_row_count === 0 ? (
         <EmptyState title="Aucune vente pour ce périmètre" description="Retirez un filtre pour élargir l'analyse." />
       ) : (
         <div aria-busy={summary.loading} className={cx("space-y-6", summary.loading && "opacity-60")}>
           <div data-reveal className="grid gap-5 lg:grid-cols-12">
-            <div className="panel p-6 lg:col-span-5">
+            <div className="panel p-6 lg:col-span-6">
               <Metric size="xl" label="Chiffre d'affaires" value={formatCurrency(d.totals.revenue_total, d.currency)} />
               <p className="mt-3 text-[12.5px] text-ink-3">Somme exacte côté serveur sur {formatInt(d.source_row_count)} lignes produit × site × saison.</p>
             </div>
-            <div className="panel grid grid-cols-2 gap-5 p-6 lg:col-span-7 sm:grid-cols-3">
+            <div className="panel grid grid-cols-2 content-start gap-5 p-6 lg:col-span-6 sm:grid-cols-3">
               <Metric size="lg" label="Unités vendues" value={formatInt(d.totals.units_sold_total)} />
               <Metric size="lg" label="Moyenne journalière" value={formatDecimal(d.totals.avg_daily_units, 1)} unit="u / jour-SKU" />
               <Metric size="lg" label="Jours-SKU observés" value={formatInt(d.totals.observed_sku_days)} className="col-span-2 sm:col-span-1" />
@@ -102,14 +105,14 @@ export default function SalesPage() {
             <PeriodChart data={d} />
           </Panel>
 
-          <div className="grid gap-5 xl:grid-cols-3">
+          <div className="grid items-start gap-5 xl:grid-cols-3">
             <Breakdown title="Par catégorie" rows={d.by_category} label={(r) => categoryLabel(r.category_id)} currency={d.currency} total={Number(d.totals.revenue_total)} />
             <Breakdown title="Par site" rows={d.by_site} label={(r) => siteLabel(r.site_id)} currency={d.currency} total={Number(d.totals.revenue_total)} />
             <Panel title="Produits les plus contributeurs" subtitle="10 premiers par chiffre d'affaires." bodyClassName="p-0">
               <ol className="divide-y divide-line">
                 {d.top_products_by_revenue.map((r, i) => (
                   <li key={r.product_id} className="flex items-center gap-3 px-5 py-2.5 sm:px-6">
-                    <span className="num w-6 text-xs font-bold text-ink-4">{i + 1}</span>
+                    <span className="num w-6 text-xs font-bold text-ink-3">{i + 1}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-ink">{r.product_id}</span>
                       {r.category_id && <span className="block text-[11.5px] text-ink-3">{categoryLabel(r.category_id)}</span>}
@@ -133,7 +136,7 @@ export default function SalesPage() {
         ) : (
           <>
             <div aria-busy={detail.loading} className={cx("scroll-area max-h-[560px] overflow-auto", detail.loading && "opacity-60")}>
-              <table className="data-table">
+              <table className="data-table" data-density="compact">
                 <caption className="sr-only">Ventes saisonnières par produit et site</caption>
                 <thead>
                   <tr>

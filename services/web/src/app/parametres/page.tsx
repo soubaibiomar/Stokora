@@ -45,7 +45,7 @@ export default function SettingsPage() {
 
   return (
     <div ref={scope} className="space-y-6">
-      <PageHeader eyebrow="Espace utilisateur" title="Paramètres" description="Votre profil, votre périmètre d'accès, votre session et l'état des données servies." />
+      <PageHeader eyebrow="COMPTE ET ESPACE DE TRAVAIL" title="Profil et paramètres" description="Votre profil, votre périmètre d'accès, votre session et l'état des données servies." />
 
       <div className="grid items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav aria-label="Sections des paramètres" className="lg:sticky lg:top-[84px]">

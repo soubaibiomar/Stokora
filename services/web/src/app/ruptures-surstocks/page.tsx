@@ -99,7 +99,7 @@ function RiskPageInner() {
       </div>
 
       <DataContext
-        provenance={risk.data}
+        provenance={risk.error ? null : (risk.data ?? undefined)}
         scope={scopeLabel(session?.tenant_id, siteId, categoryId ? categoryLabel(categoryId) : undefined)}
         extra={risk.data ? [{ k: "Dimension de classement", v: risk.data.ranking_dimension }] : undefined}
       />

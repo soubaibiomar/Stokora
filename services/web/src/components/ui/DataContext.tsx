@@ -52,6 +52,8 @@ export function DataContext({
     });
   };
 
+  // While the payload is loading (undefined), hold the strip's footprint so the page does not shift when it arrives.
+  if (provenance === undefined) return <div aria-hidden className={cx("h-[57px] rounded-[18px] border border-line bg-surface/60", className)} />;
   if (!provenance) return null;
   const technical: Array<{ k: string; v: string }> = [
     { k: "Snapshot", v: provenance.snapshot_id ?? "—" },
@@ -64,24 +66,15 @@ export function DataContext({
   ];
 
   return (
-    <div data-reveal className={cx("rounded-[14px] border border-line bg-surface", className)}>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 text-[12.5px]">
+    <div data-reveal className={cx("rounded-[18px] border border-line bg-surface/80", className)}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-[12.5px]">
         {provenance.is_simulated ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-lavender px-2.5 py-1 font-semibold text-indigo-strong">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-lavender px-2.5 py-1 text-[11.5px] font-bold text-indigo-strong">
             <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
             Données simulées
           </span>
         ) : null}
-        {businessDate ? (
-          <span className="text-ink-3">
-            Date métier <strong className="font-semibold text-ink">{businessDate}</strong>
-          </span>
-        ) : null}
-        <span className="text-ink-3">
-          Publication{" "}
-          <strong className="font-semibold text-ink">{snapshot ? formatIsoDateTimeFr(snapshot.published_at) : "—"}</strong>
-        </span>
-        <span className="text-ink-3">
+        <span className="min-w-0 truncate text-ink-3">
           Périmètre <strong className="font-semibold text-ink">{scope ?? `Tenant ${provenance.tenant_id ?? "—"} · tous les sites autorisés`}</strong>
         </span>
         <button
@@ -89,16 +82,26 @@ export function DataContext({
           onClick={toggle}
           aria-expanded={open}
           aria-controls={id}
-          className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-semibold text-ink-3 hover:bg-sunken hover:text-ink"
+          className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold text-ink-3 hover:bg-lavender hover:text-indigo-strong"
         >
           <Database className="h-3.5 w-3.5" aria-hidden="true" />
-          Détails techniques
+          Provenance des données
           <ChevronDown className={cx("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")} aria-hidden="true" />
         </button>
       </div>
       {open ? (
-        <div ref={detailsRef} id={id} className="border-t border-line px-4 py-3">
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+        <div ref={detailsRef} id={id} className="border-t border-line px-4 py-3.5">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
+            {businessDate ? (
+              <div className="min-w-0">
+                <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">Date métier simulée</dt>
+                <dd className="mt-0.5 text-[12.5px] font-semibold text-ink">{businessDate}</dd>
+              </div>
+            ) : null}
+            <div className="min-w-0">
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">Publication</dt>
+              <dd className="mt-0.5 text-[12.5px] font-semibold text-ink">{snapshot ? formatIsoDateTimeFr(snapshot.published_at) : "—"}</dd>
+            </div>
             {technical.map((t) => (
               <div key={t.k} className="min-w-0">
                 <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">{t.k}</dt>
