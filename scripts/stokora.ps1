@@ -13,7 +13,8 @@ param(
     [string]$Action = "status",
     [string]$Profile = "",
     [string]$EnvFile = "$env:TEMP\stokora-step12-demo.env",
-    [string]$DataDir = "C:/Users/omar/Documents/STOKORA/docs/evidence/step-09/data"
+    [string]$DataDir = "C:/Users/omar/Documents/STOKORA/docs/evidence/step-09/data",
+    [string]$FrnServingDir = "C:/Users/omar/Documents/STOKORA/docs/evidence/frn-real-data-execution/serving"
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,6 +60,11 @@ function Ensure-EphemeralEnv {
             "STOKORA_DEMO_DATA_DIR=$DataDir"
         ) | Set-Content -Path $EnvFile -Encoding ASCII
         Write-Host "[STOKORA] Generated ephemeral runtime env at $EnvFile (outside Git)"
+    }
+    # Published FreshRetailNet-LT serving snapshots (read-only mount of the API); not a secret.
+    if (-not (Select-String -Path $EnvFile -Pattern '^STOKORA_FRN_SERVING_HOST_DIR=' -Quiet)) {
+        Add-Content -Path $EnvFile -Value "STOKORA_FRN_SERVING_HOST_DIR=$FrnServingDir" -Encoding ASCII
+        Write-Host "[STOKORA] Added STOKORA_FRN_SERVING_HOST_DIR to $EnvFile"
     }
 }
 

@@ -3,11 +3,11 @@
 #
 # DEFAULT OPERATIONAL SERVICES (Security-Eligible Isolated Core):
 #   - stokora-postgres (stokora-postgres:sec01-cycle05-f1 — 0 CRITICAL / 0 HIGH, persistent volume stokora_app_pgdata)
-#   - stokora-api      (stokora-api:ui-redesign-s1 — adds read-only /sales/summary, /inventory/trend, inventory sort; 0 CRITICAL / 24 HIGH (16 CVE IDs: jackson-core, jackson-databind, guava, jetty, jline in inherited Spark JVM jars), identical CVE set to step11-s1 (Trivy 0.77.0); rollback: stokora-api:step11-s1)
+#   - stokora-api      (stokora-api:rd2-sec01-d2 sha256:35a7faf44501… — qualified runtime, 0 CRITICAL / 0 HIGH (RD2-SEC-01 Option D); application code = this checkout mounted read-only at /app (the image's baked code is older and must not run alone); published FreshRetailNet-LT serving snapshot mounted read-only; rollback: stokora-api:ui-redesign-s1 (24 HIGH, without the 84e74cb pool fix — emergency only))
 #   - stokora-web      (stokora-web:final-r2 sha256:97c17038919e… — enforced nonce CSP, responsive decision filters, custom 404; source commit 016f29af, manifest 971dac5f…; 0 CRITICAL / 0 HIGH (Trivy 0.77.0, DB 2026-12-11); bound to 127.0.0.1:3012; rollback: stokora-web:final-r1, then real-data-v1, ui-redesign-v3)
 #
 # PROFILED ON-DEMAND SERVICES (same project `stokora`, never started by default):
-#   - spark: stokora-spark (stokora-spark:step09-s1)
+#   - spark: stokora-spark (stokora-spark:rd2-sec01-d2 sha256:2b9e13ad… — qualified runtime; real-data jobs run through the hardened launcher with exact image ID and source manifest)
 #   - cdc:   stokora-kafka (stokora-kafka:sec01-cycle05-f1), stokora-connect (stokora-connect:sec01-cycle05-f1)
 #
 # SECURITY-BLOCKED OPTIONAL PROFILES (refused by scripts/stokora.ps1 under zero-CRITICAL/zero-HIGH policy):
@@ -90,7 +90,7 @@ services:
       - stokora-net
 
   api:
-    image: stokora-api:ui-redesign-s1
+    image: stokora-api:rd2-sec01-d2
     container_name: stokora-api
     user: "1002:1002"
     read_only: true
@@ -112,8 +112,14 @@ services:
       STOKORA_DECISION_DB_NAME: stokora_step09
       STOKORA_DECISION_DB_USER: stokora_api_user
       STOKORA_DECISION_DB_PASSWORD: ${STOKORA_DEMO_DB_APP_PW}
+      STOKORA_FRN_SERVING_DIR: /frn-serving
+      PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - ${STOKORA_DEMO_DATA_DIR}:/data:ro
+      # Reviewed application source of this checkout, read-only (qualified runtime pattern: image + mounted source).
+      - ../..:/app:ro
+      # Published FreshRetailNet-LT serving snapshots (content-addressed, atomically published), read-only.
+      - ${STOKORA_FRN_SERVING_HOST_DIR:?STOKORA_FRN_SERVING_HOST_DIR must point to the published serving snapshots}:/frn-serving:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -158,10 +164,11 @@ services:
       retries: 15
     networks:
       - stokora-net
+      - stokora-edge
 
   # --- On-demand Spark & CDC profiles (same `stokora` project, not started by default) ---
   spark:
-    image: stokora-spark:step09-s1
+    image: stokora-spark:rd2-sec01-d2
     container_name: stokora-spark
     profiles: ["spark"]
     read_only: true
@@ -240,5 +247,11 @@ volumes:
     name: stokora_app_pgdata
 
 networks:
+  # Internal-only network: PostgreSQL, API and on-demand services have no route outside the host bridge
+  # (no egress, and a stopped dependency fails fast instead of falling through to external DNS).
   stokora-net:
+    driver: bridge
+    internal: true
+  # Edge network: only the web container joins it, to publish 127.0.0.1:3012.
+  stokora-edge:
     driver: bridge
