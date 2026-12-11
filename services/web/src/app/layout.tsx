@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "@/components/SessionContext";
@@ -24,7 +25,10 @@ export const viewport: Viewport = {
   themeColor: "#f8f7fc",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Render per request: the CSP nonce is generated per request in proxy.ts and Next.js can only stamp it on
+  // server-rendered HTML (a prerendered page would carry no nonce and its scripts would be blocked).
+  await connection();
   return (
     <html lang="fr" className={jakarta.variable}>
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
