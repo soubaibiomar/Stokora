@@ -1,10 +1,10 @@
 {
   "subject": "FreshRetailNet-LT locked publisher evaluation split (70,000 rows, 2025-07-14..2025-07-20) - package v2 (issued v1 and reproducible refit v2 frozen side by side)",
-  "status": "PENDING_OWNER_AUTHORIZATION",
-  "authorized_by": null,
-  "authorization_date": null,
-  "reference": null,
-  "package_sha256": null,
+  "status": "AUTHORIZED",
+  "authorized_by": "Omar Soubaibi (project owner)",
+  "authorization_date": "2026-12-11",
+  "reference": "Owner authorization given in the 2026-12-11 final-release session, after reviewing the v2 package digest, model, forecast versions, code, runtime and the absence of a predefined acceptance criterion; the locked split had not been opened",
+  "package_sha256": "f0a9ab89368fb0b8adce20f72fa0ffa100d2e541fa0b88733a03691cde6151cf",
   "rules": [
     "Only the owner may set status to AUTHORIZED, with authorized_by, authorization_date, reference and the exact package_sha256 of _final_evaluation_package_v2.json.",
     "Any change to the frozen forecasts, the model reference, the evaluation code or the runtime changes or invalidates the package and the authorization.",

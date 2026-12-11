@@ -29,11 +29,18 @@ class FinalEvaluationV2LockTests(unittest.TestCase):
         return mock.patch.multiple(fe, spark_session=mock.Mock(side_effect=AssertionError("locked split touched")),
                                    _file_sha_streaming=mock.Mock(side_effect=AssertionError("locked file read")))
 
-    def test_committed_record_is_pending(self):
+    AUTHORIZED_V2 = "f0a9ab89368fb0b8adce20f72fa0ffa100d2e541fa0b88733a03691cde6151cf"
+
+    def test_committed_record_is_bound_to_the_reviewed_v2_package(self):
+        # PENDING until the owner authorized the reviewed digest (2026-12-11); never bound to any other package.
         auth = json.loads(fe.AUTH.read_text(encoding="utf-8"))
-        self.assertEqual(auth["status"], "PENDING_OWNER_AUTHORIZATION")
+        self.assertIn(auth["status"], ("PENDING_OWNER_AUTHORIZATION", "AUTHORIZED"))
         with self.assertRaises(PermissionError):
             fe.authorization("0" * 64)
+        if auth["status"] == "AUTHORIZED":
+            self.assertEqual(auth["package_sha256"], self.AUTHORIZED_V2)
+            self.assertTrue(auth["authorized_by"] and auth["authorization_date"] and auth["reference"])
+            self.assertEqual(fe.authorization(self.AUTHORIZED_V2)["package_sha256"], self.AUTHORIZED_V2)
 
     def test_v1_package_record_stays_pending(self):
         from pipelines.ml import frn_final_evaluation as v1
