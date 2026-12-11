@@ -121,6 +121,21 @@
       ],
       "java_db_required": true,
       "forbidden_result_types": []
+    },
+    "web": {
+      "os_family": "alpine",
+      "result_types": [
+        "alpine",
+        "node-pkg"
+      ],
+      "sbom_purl_types": [
+        "apk",
+        "npm"
+      ],
+      "java_db_required": false,
+      "forbidden_result_types": [
+        "jar"
+      ]
     }
   },
   "embedded_sbom": {
