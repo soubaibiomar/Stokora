@@ -22,6 +22,23 @@ class DecisionStoreError(RuntimeError):
     """Raised on injected or transactional persistence failures."""
 
 
+# SQLSTATE classes meaning the server or the link went away (connection exception, operator intervention).
+_DEPENDENCY_SQLSTATE_PREFIXES = ("08", "57P")
+
+
+def _is_connection_failure(exc: BaseException) -> bool:
+    """True when an error means the database link is unusable rather than the statement being wrong."""
+    if isinstance(exc, (pg_dbapi.InterfaceError, OSError)):
+        return True
+    if isinstance(exc, pg_dbapi.DatabaseError) and exc.args and isinstance(exc.args[0], dict):
+        code = str(exc.args[0].get("C", ""))
+        return code.startswith(_DEPENDENCY_SQLSTATE_PREFIXES)
+    return False
+
+
+_UNREACHABLE = {"code": "decision_store_unreachable", "message": "Decision database unreachable"}
+
+
 class DecisionStore:
     """Bounded connection-pooled PostgreSQL store enforcing ACID approvals and shared-budget locking."""
 
@@ -93,29 +110,38 @@ class DecisionStore:
                 try:
                     conn = self._open_conn()
                 except Exception:  # unreachable/refused/authentication: a dependency outage, not an internal error
-                    raise HTTPException(status_code=503, detail={"code": "decision_store_unreachable",
-                                                                 "message": "Decision database unreachable"}) from None
-            cur = conn.cursor()
+                    raise HTTPException(status_code=503, detail=dict(_UNREACHABLE)) from None
+            cur = None
             try:
+                cur = conn.cursor()
                 yield conn, cur
                 conn.commit()
                 self.metrics["tx_commits"] += 1
-            except Exception:
-                try:
-                    conn.rollback()
-                    self.metrics["tx_rollbacks"] += 1
-                except Exception:
+            except Exception as exc:
+                broken = _is_connection_failure(exc)
+                if not broken:
                     try:
-                        conn.close()
-                    except Exception:
-                        pass
+                        conn.rollback()
+                        self.metrics["tx_rollbacks"] += 1
+                    except Exception as rb_exc:
+                        broken = True
+                        if not _is_connection_failure(rb_exc):
+                            raise
+                if broken:
+                    # A dead link (server restart, network cut) poisons every idle pooled connection opened
+                    # before it: discard this one and drain the pool so the next request reconnects.
+                    self._discard(conn)
                     conn = None
+                    self._drain_pool()
+                    if _is_connection_failure(exc):
+                        raise HTTPException(status_code=503, detail=dict(_UNREACHABLE)) from None
                 raise
             finally:
-                try:
-                    cur.close()
-                except Exception:
-                    pass
+                if cur is not None:
+                    try:
+                        cur.close()
+                    except Exception:
+                        pass
         finally:
             if conn is not None:
                 try:
@@ -126,6 +152,16 @@ class DecisionStore:
                     except Exception:
                         pass
             self._sem.release()
+
+    @staticmethod
+    def _discard(conn) -> None:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    def _drain_pool(self) -> None:
+        self.close()
 
     def close(self):
         while True:
