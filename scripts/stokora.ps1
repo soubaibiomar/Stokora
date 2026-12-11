@@ -29,6 +29,19 @@ $BlockedProfiles = @(
     "monitoring", "orchestration", "bi"
 )
 
+# One-shot jobs run only on the qualified API runtime (0 CRITICAL / 0 HIGH), addressed by its exact image ID.
+$QualifiedApiImage = "stokora-api:rd2-sec01-d2"
+$QualifiedApiImageId = "sha256:35a7faf44501dfddb338cc5b39a823c1469bc9a09ec049fba2cb3ad126612dc6"
+
+function Assert-QualifiedImage {
+    param([string]$Image, [string]$ExpectedId)
+    $actual = (& docker image inspect $Image --format "{{.Id}}" 2>$null)
+    if ($LASTEXITCODE -ne 0 -or "$actual".Trim() -ne $ExpectedId) {
+        Write-Host "[SECURITY BLOCK] '$Image' is missing or is not the qualified image $ExpectedId (found: '$actual'). Refusing to run an unqualified runtime." -ForegroundColor Red
+        exit 2
+    }
+}
+
 if ($Profile -and ($BlockedProfiles -contains $Profile.ToLower())) {
     Write-Host "[SECURITY BLOCK] Profile '$Profile' is BLOCKED under the zero-CRITICAL/zero-HIGH supply-chain policy. Refusing to launch unqualified image." -ForegroundColor Red
     exit 2
@@ -181,9 +194,13 @@ switch ($Action) {
         Ensure-EphemeralEnv
         $envMap = @{}
         Get-Content $EnvFile | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { $envMap[$matches[1]] = $matches[2] } }
+        Assert-QualifiedImage -Image $QualifiedApiImage -ExpectedId $QualifiedApiImageId
         Invoke-DockerStrict -StepName "refresh-reporting" -DockerArgs @(
             "run", "--rm", "--entrypoint", "python", "--network", "stokora_stokora-net",
-            "-v", "${RepoRoot}\pipelines:/app/pipelines:ro",
+            "--user", "1002:1002", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+            "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=512m",
+            "-e", "HOME=/tmp", "-e", "JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1",
+            "-v", "${RepoRoot}:/app:ro",
             "-v", "${DataDir}:/data:ro",
             "-e", "STOKORA_REPORTING_DB_HOST=postgres",
             "-e", "STOKORA_REPORTING_DB_PORT=5432",
@@ -197,7 +214,7 @@ switch ($Action) {
             "-e", "STOKORA_DECISION_DB_PASSWORD=$($envMap['STOKORA_DEMO_DB_APP_PW'])",
             "-e", "STOKORA_GOLD_ROOT=/data/business_gold",
             "-e", "STOKORA_FORECAST_ROOT=/data/forecasts",
-            "stokora-api:step11-s1", "/app/pipelines/reporting/project_to_postgres.py"
+            $QualifiedApiImageId, "/app/pipelines/reporting/project_to_postgres.py"
         )
     }
     "backup" {

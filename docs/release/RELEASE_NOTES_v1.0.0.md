@@ -54,6 +54,8 @@ certifiée pour la production. Rapports de référence : `reports/audits/STOKORA
   PostgreSQL, Kafka et Connect `sec01-cycle05-f1`.
 - Content-Security-Policy bloquante à nonce par requête (sans `unsafe-eval` ni `strict-dynamic`), en-têtes de sécurité,
   cookies de session, CSRF, liste d'autorisation du proxy BFF. Exception documentée : `style-src-attr 'unsafe-inline'`.
+- Lanceur : les tâches ponctuelles (`refresh-reporting`) s'exécutent uniquement sur l'image API qualifiée, désignée par
+  son identifiant exact ; toute autre image est refusée (code 2).
 - Runtime lié à un commit propre (manifeste de source), conteneurs non-root, en lecture seule, sans capacités, réseau de
   données interne sans sortie.
 
@@ -64,4 +66,3 @@ certifiée pour la production. Rapports de référence : `reports/audits/STOKORA
 - Profils Airflow, Superset, Prometheus et Grafana bloqués par la politique de vulnérabilités.
 - Comptes de démonstration synthétiques générés localement ; pas de fournisseur d'identité.
 - Injection d'événements invalides et de collisions qualifiée sur les charges A et B, pas sur tout le rejeu complet.
-- Action `refresh-reporting` du lanceur encore liée à l'image historique `stokora-api:step11-s1` (non requalifiée).

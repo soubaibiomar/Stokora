@@ -56,6 +56,13 @@ publiés), `stokora-edge` pour le seul port web `127.0.0.1:3012`.
   `python scripts/security/check_runtime_clearance.py --role spark --source-manifest <fichier> <id>` ; sans manifeste
   valide, la barrière de données réelles refuse l'exécution.
 
+## 4 bis. Projection de reporting
+
+`.\scripts\stokora.ps1 -Action refresh-reporting` projette Gold et prévisions synthétiques vers `stokora_reporting`
+(réconciliation `all_match` affichée). Le lanceur vérifie que `stokora-api:rd2-sec01-d2` a exactement l'identifiant
+qualifié avant d'exécuter, puis lance par identifiant, non-root, en lecture seule, sans capacités, code de ce checkout
+monté en lecture seule. Image absente ou différente : `[SECURITY BLOCK]`, code 2, rien n'est exécuté.
+
 ## 5. Authentification
 
 Comptes synthétiques lus dans `STOKORA_DEMO_USERS_JSON` (générés aléatoirement par le lanceur). Consultation locale :
