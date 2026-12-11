@@ -5,9 +5,11 @@ It is never read from an environment variable and never granted by an image tag.
 
 1. the record is APPROVED, not revoked, bound to RD2-SEC-01, and its policy is 0 CRITICAL / 0 HIGH / no suppression;
 2. the scan recorded for the matching runtime reports 0 CRITICAL and 0 HIGH with no suppression;
-3. the *measured* identity of the running container equals the approved fingerprint: SHA-256 of every JVM
-   classpath file (/opt/spark/jars, /opt/bronze-jars, /opt/kafka-jars, /opt/kafka-client), of the remediation provenance files,
-   and of every Python distribution RECORD (per-file hashes) under /opt/{gx,api,mlflow}.
+3. the *measured* identity of the running container equals the approved fingerprint (scheme v2): SHA-256 of the
+   actual content of every file, and the target of every symlink, under /opt (Spark distribution and jars, the
+   remediation provenance, the Kafka client, and the Python environments /opt/{gx,api,mlflow}), the JVM
+   (/usr/lib/jvm) and the Python standard library. v1 hashed Python distribution RECORD metadata only, so an
+   edited .py file with an unchanged RECORD kept the fingerprint, and the JVM and stdlib were not measured.
 
 Any missing file, parse error, mismatch or revocation raises SECURITY_BLOCKED. The exact image ID is checked on the
 host by `scripts/security/check_runtime_clearance.py` before a container is started (a container cannot read its
@@ -27,7 +29,10 @@ JAR_DIRS = ("/opt/spark/jars", "/opt/bronze-jars", "/opt/kafka-jars", "/opt/kafk
 PROVENANCE_FILES = ("/opt/spark/STOKORA-jar-remediation.json", "/opt/spark/STOKORA-jars.sha256",
                     "/opt/spark/STOKORA-upstream-linkage-gaps.json")
 PYTHON_ROOTS = ("/opt/gx", "/opt/api", "/opt/mlflow")
-FINGERPRINT_SCHEME = "stokora-runtime-fingerprint-v1"
+# Content trees measured file by file (v2). The application source (/app, or the reviewed /src mount) is not part
+# of the runtime identity: it is bound per run by its source commit.
+CONTENT_TREES = ("/opt", "/usr/lib/jvm", "/usr/lib64/python3.12")
+FINGERPRINT_SCHEME = "stokora-runtime-fingerprint-v2"
 
 
 class ClearanceError(RuntimeError):
@@ -43,26 +48,32 @@ def _sha256(path: Path) -> str:
 
 
 def measure_runtime(base: str = "/") -> dict:
-    """Content inventory of the running image (paths relative to `base`, for tests)."""
+    """Content inventory of the running image (paths relative to `base`, for tests). Fails closed on any unreadable
+    file: every regular file is hashed by content, every symlink is recorded by its target (never followed)."""
+    import os
     root = Path(base)
     entries = []
-    for directory in JAR_DIRS:
-        d = root / directory.lstrip("/")
-        if d.is_dir():
-            for f in sorted(p for p in d.iterdir() if p.is_file()):
-                entries.append((f"{directory}/{f.name}", _sha256(f)))
-    for name in PROVENANCE_FILES:
-        f = root / name.lstrip("/")
-        if f.is_file():
-            entries.append((name, _sha256(f)))
-    for directory in PYTHON_ROOTS:
-        d = root / directory.lstrip("/")
-        if d.is_dir():
-            for rec in sorted(d.rglob("*.dist-info/RECORD")):
-                entries.append((f"{directory}/{rec.relative_to(d).as_posix()}", _sha256(rec)))
-    jars = sum(1 for path, _ in entries if path.endswith(".jar"))
+    for tree in CONTENT_TREES:
+        top = root / tree.lstrip("/")
+        if not top.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(top, followlinks=False):
+            dirnames.sort()
+            here = Path(dirpath)
+            for name in sorted(filenames) + sorted(d for d in dirnames if (here / d).is_symlink()):
+                f = here / name
+                rel = "/" + f.relative_to(root).as_posix()
+                try:
+                    if f.is_symlink():
+                        entries.append((rel, "symlink:" + os.readlink(f)))
+                    elif f.is_file():
+                        entries.append((rel, _sha256(f)))
+                except OSError as error:
+                    raise ClearanceError(f"Runtime content unreadable ({type(error).__name__}): {rel}") from None
+    jars = sum(1 for path, _ in entries if path.endswith(".jar") and any(path.startswith(d + "/") for d in JAR_DIRS))
     if jars == 0:
         raise ClearanceError("No JVM runtime found: not a STOKORA Spark/API runtime.")
+    entries.sort()
     digest = hashlib.sha256("\n".join(f"{p}\t{h}" for p, h in entries).encode()).hexdigest()
     return {"scheme": FINGERPRINT_SCHEME, "fingerprint": digest, "files": len(entries), "jars": jars}
 

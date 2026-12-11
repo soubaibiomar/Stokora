@@ -26,7 +26,7 @@
       "role": "spark",
       "candidate": "rd2-sec01-d2",
       "image_id": "sha256:2b9e13adfe9fb4d80b445d62ae9cacfddce307189d1c5913eb05dbd735d692b7",
-      "fingerprint": "ebe424cd1e4aacb2fa739e5d54d877d478788f8d929dc6d047c1bff41a1f5c19",
+      "fingerprint": "de31d6e63c51276f92f330f8c9b032ad352c5dc85e11d104536dc0688fcb96fd",
       "scan": {
         "tool": "trivy 0.77.0",
         "date": "2026-12-10T14:41:34Z",
@@ -37,13 +37,14 @@
         "suppressions": 0,
         "sbom_components": 573,
         "sbom_sha256": "3d2a8ea5ce68614378210c26b598e085db9ecd646866c42d0b912f6488fdd3ff"
-      }
+      },
+      "fingerprint_v1_superseded": "ebe424cd1e4aacb2fa739e5d54d877d478788f8d929dc6d047c1bff41a1f5c19"
     },
     {
       "role": "api",
       "candidate": "rd2-sec01-d2",
       "image_id": "sha256:35a7faf44501dfddb338cc5b39a823c1469bc9a09ec049fba2cb3ad126612dc6",
-      "fingerprint": "f6c38e7c7865954655d54e5d0b71e11ffcd9095eb197ff118c7abc37fab66829",
+      "fingerprint": "d1f52e737cb53dbf1905e93a0400a8deee6489db02aa08cd55b6667f8436d7bc",
       "scan": {
         "tool": "trivy 0.77.0",
         "date": "2026-12-10T14:42:15Z",
@@ -54,20 +55,55 @@
         "suppressions": 0,
         "sbom_components": 552,
         "sbom_sha256": "86cebf8fffea00a1f3c511e7375a724d6aa49024be2846d520e7fc7cc73b8d6f"
-      }
+      },
+      "fingerprint_v1_superseded": "f6c38e7c7865954655d54e5d0b71e11ffcd9095eb197ff118c7abc37fab66829"
     }
   ],
   "tracked_medium_debt": [
-    {"cve": "CVE-2025-48924", "package": "commons-lang:commons-lang", "installed": "2.6", "fixed": null},
-    {"cve": "CVE-2026-45205", "package": "org.apache.commons:commons-configuration2", "installed": "2.10.1", "fixed": "2.15.0"},
-    {"cve": "CVE-2026-49844", "package": "org.apache.logging.log4j:log4j-api", "installed": "2.25.4", "fixed": "2.25.5, 2.26.1"},
-    {"cve": "CVE-2026-57914", "package": "org.apache.kerby:kerby-asn1", "installed": "2.0.3", "fixed": "2.1.2"},
-    {"cve": "CVE-2026-6860", "package": "io.vertx:vertx-core", "installed": "4.5.26", "fixed": "4.5.27, 5.0.12"}
+    {
+      "cve": "CVE-2025-48924",
+      "package": "commons-lang:commons-lang",
+      "installed": "2.6",
+      "fixed": null
+    },
+    {
+      "cve": "CVE-2026-45205",
+      "package": "org.apache.commons:commons-configuration2",
+      "installed": "2.10.1",
+      "fixed": "2.15.0"
+    },
+    {
+      "cve": "CVE-2026-49844",
+      "package": "org.apache.logging.log4j:log4j-api",
+      "installed": "2.25.4",
+      "fixed": "2.25.5, 2.26.1"
+    },
+    {
+      "cve": "CVE-2026-57914",
+      "package": "org.apache.kerby:kerby-asn1",
+      "installed": "2.0.3",
+      "fixed": "2.1.2"
+    },
+    {
+      "cve": "CVE-2026-6860",
+      "package": "io.vertx:vertx-core",
+      "installed": "4.5.26",
+      "fixed": "4.5.27, 5.0.12"
+    }
   ],
   "final_verification_evidence": {
     "supply_chain": "docs/evidence/frn-real-data-execution/supply-chain/ (main worktree)",
     "delta_retention": "docs/evidence/frn-real-data-execution/delta-retention/",
     "cdc_chain": "docs/evidence/frn-real-data-execution/cdc/",
     "fingerprints": "docs/evidence/frn-real-data-execution/clearance/fingerprints.txt"
-  }
+  },
+  "fingerprint_scheme": "stokora-runtime-fingerprint-v2",
+  "amendments": [
+    {
+      "date": "2026-12-11",
+      "type": "re-measurement of the same approved image IDs (no new approval, no new image)",
+      "reason": "v1 hashed Python dist-info RECORD metadata only and did not measure the JVM or the Python stdlib; v2 hashes the content of every file and symlink under /opt, /usr/lib/jvm and /usr/lib64/python3.12.",
+      "evidence": "docs/evidence/frn-real-data-execution/clearance/fingerprints_v2.txt (deterministic over two runs per image)"
+    }
+  ]
 }

@@ -86,6 +86,57 @@ class DecisionTests(unittest.TestCase):
         self.assertNotEqual(before["fingerprint"], after["fingerprint"])
         self.assertNotEqual(before["fingerprint"], added["fingerprint"])
 
+    def test_fingerprint_detects_python_jvm_and_symlink_changes(self):
+        """v2 regression: v1 hashed only dist-info RECORD metadata, so an edited .py with an unchanged RECORD (and
+        any JVM or stdlib change) kept the approved fingerprint (found on 2026-12-11)."""
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "opt/spark/jars").mkdir(parents=True)
+            Path(d, "opt/spark/jars/a.jar").write_bytes(b"jar")
+            pkg = Path(d, "opt/mlflow/mlflow")
+            pkg.mkdir(parents=True)
+            Path(d, "opt/mlflow/mlflow-1.dist-info").mkdir()
+            Path(d, "opt/mlflow/mlflow-1.dist-info/RECORD").write_text("mlflow/__init__.py,sha256=x,1\n")
+            (pkg / "__init__.py").write_text("SAFE = True\n")
+            jvm = Path(d, "usr/lib/jvm/java-21/lib")
+            jvm.mkdir(parents=True)
+            (jvm / "modules").write_bytes(b"jvm")
+            std = Path(d, "usr/lib64/python3.12")
+            std.mkdir(parents=True)
+            (std / "json.py").write_text("x = 1\n")
+            base = rc.measure_runtime(d)
+            (pkg / "__init__.py").write_text("SAFE = False\n")  # RECORD untouched
+            edited_py = rc.measure_runtime(d)
+            (pkg / "__init__.py").write_text("SAFE = True\n")
+            (jvm / "modules").write_bytes(b"jvm2")
+            edited_jvm = rc.measure_runtime(d)
+            (jvm / "modules").write_bytes(b"jvm")
+            (std / "json.py").write_text("x = 2\n")
+            edited_std = rc.measure_runtime(d)
+            (std / "json.py").write_text("x = 1\n")
+            self.assertEqual(rc.measure_runtime(d), base)
+            if hasattr(os, "symlink"):
+                try:
+                    os.symlink("a.jar", Path(d, "opt/spark/jars/link.jar"))
+                    linked = rc.measure_runtime(d)
+                    os.remove(Path(d, "opt/spark/jars/link.jar"))
+                    os.symlink("elsewhere.jar", Path(d, "opt/spark/jars/link.jar"))
+                    relinked = rc.measure_runtime(d)
+                    self.assertNotEqual(linked["fingerprint"], relinked["fingerprint"])
+                except (OSError, NotImplementedError):
+                    pass  # symlink creation not permitted on this host
+        for changed in (edited_py, edited_jvm, edited_std):
+            self.assertNotEqual(base["fingerprint"], changed["fingerprint"])
+        self.assertEqual(base["scheme"], "stokora-runtime-fingerprint-v2")
+
+    def test_unreadable_runtime_file_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "opt/spark/jars").mkdir(parents=True)
+            Path(d, "opt/spark/jars/a.jar").write_bytes(b"jar")
+            with mock.patch.object(rc, "_sha256", side_effect=PermissionError("denied")):
+                with self.assertRaises(rc.ClearanceError):
+                    rc.measure_runtime(d)
+
     def test_no_jvm_runtime_blocked(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(rc.ClearanceError):
