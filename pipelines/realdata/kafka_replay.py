@@ -29,7 +29,10 @@ from pipelines.adapters import freshretailnet as frn
 from pipelines.batch import import_freshretailnet as imp
 from pipelines.realdata import replay as rp
 
-TOPIC = "stokora.frn.historical.replay.v1"
+# One topic per qualified workload so reconciliations never mix workloads (default: workload A topic).
+TOPIC = os.environ.get("STOKORA_REPLAY_TOPIC", "stokora.frn.historical.replay.v1")
+if not TOPIC.startswith("stokora.frn.historical.replay.v1"):
+    raise ValueError("replay topic outside the historical replay namespace")
 GROUP_PREFIX = "stokora-frn-replay"
 EVENTS, QUARANTINE, BATCHES = "replay_events", "replay_quarantine", "replay_batches"
 KIND_INDEX = {k: i for i, k in enumerate(rp.KINDS)}
@@ -239,11 +242,13 @@ def end_offsets(spark: SparkSession, opts: dict) -> dict:
 
 
 def checkpoint_offsets(out: Path) -> dict:
-    d = out / "_checkpoint" / "offsets"
-    files = sorted((p for p in d.iterdir() if p.name.isdigit()), key=lambda p: int(p.name)) if d.is_dir() else []
-    if not files:
+    """End offsets of the last COMMITTED micro-batch (an offsets/N file without commits/N is only planned)."""
+    cp = out / "_checkpoint"
+    commits = [int(p.name) for p in (cp / "commits").iterdir() if p.name.isdigit()] if (cp / "commits").is_dir() else []
+    if not commits:
         return {}
-    return {int(k): int(v) for k, v in json.loads(files[-1].read_text().splitlines()[-1])[TOPIC].items()}
+    last = cp / "offsets" / str(max(commits))
+    return {int(k): int(v) for k, v in json.loads(last.read_text().splitlines()[-1])[TOPIC].items()}
 
 
 def reconcile(spark: SparkSession, out: Path, silver_path: Path, published: dict, ends: dict) -> dict:
