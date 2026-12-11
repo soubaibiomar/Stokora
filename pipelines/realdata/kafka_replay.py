@@ -104,9 +104,13 @@ def build_events(silver: DataFrame) -> DataFrame:
                      value.alias("value"), "event_id", "sequence", "store_id", "product_id", "business_date", "kind")
 
 
-def publish(spark: SparkSession, silver_path: Path, opts: dict, *, partitions: int = 4) -> dict:
+def publish(spark: SparkSession, silver_path: Path, opts: dict, *, partitions: int = 4, max_sequence: int | None = None) -> dict:
+    """Publish the replay events (optionally only sequence <= max_sequence: a bounded re-publication subset)."""
     t0 = time.perf_counter()
-    events = build_events(spark.read.format("delta").load(str(silver_path))).cache()
+    events = build_events(spark.read.format("delta").load(str(silver_path)))
+    if max_sequence is not None:
+        events = events.where(F.col("sequence") <= max_sequence)
+    events = events.cache()
     n = events.count()
     (events.repartition(partitions, "key").sortWithinPartitions("sequence").select("key", "value")
         .write.format("kafka").options(**opts).option("topic", TOPIC)
@@ -384,19 +388,21 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--client", type=Path, required=True, help="Kafka client properties (role-scoped)")
     parser.add_argument("--max-offsets", type=int, default=50000)
+    parser.add_argument("--max-sequence", type=int, default=None, help="publish only events with sequence <= N")
     parser.add_argument("--query-id", default="frn-replay")
     parser.add_argument("--label", required=True)
     args = parser.parse_args(argv)
     clearance = frn.require_real_data_runtime_clearance()
     opts = client_options(args.client)
-    spark = spark_session(f"stokora-frn-replay-{args.action}-{args.label}", append_only=False,
+    spark = spark_session(f"stokora-frn-replay-{args.action}-{args.label}", driver_memory="3g", append_only=False,
                           extra_jars=os.environ.get("STOKORA_KAFKA_JARS", ""),
                           conf={"spark.redaction.regex": "(?i)secret|password|token|jaas|access[.]key"})
     args.out.mkdir(parents=True, exist_ok=True)
     log = args.out / "_publications.json"
     try:
         if args.action == "publish":
-            res = publish(spark, args.workload / imp.SILVER, opts)
+            res = publish(spark, args.workload / imp.SILVER, opts, max_sequence=args.max_sequence)
+            res["max_sequence"] = args.max_sequence
             history = json.loads(log.read_text()) if log.exists() else []
             history.append(res)
             log.write_text(json.dumps(history, indent=2))
