@@ -16,6 +16,10 @@ What (and what not):
   respects the retention policy. It never runs after every micro-batch; it is a periodic job (see docs).
 - `verify` proves that two versions hold exactly the same rows (multiset of full-row digests, both directions), the same
   event ids and the same per-partition counts, and that the SetTransaction state is preserved.
+- `maintain` is the operational entry point (manual or scheduled): exclusive maintenance lock, plan, compact, verify
+  the before/after versions, atomic JSON report under `<out>/_maintenance/`, non-zero exit if rows or SetTransaction
+  state differ. The consumer's own lock is not taken: running beside the live consumer is qualified (blind appends do
+  not conflict with OPTIMIZE); two maintenance runs on one table are refused. Procedure: docs/data/REPLAY_DELTA_MAINTENANCE.md.
 """
 
 from __future__ import annotations
@@ -160,11 +164,67 @@ def verify(spark: SparkSession, path: Path, before: int, after: int) -> dict:
     return res
 
 
+class MaintenanceRunning(RuntimeError):
+    """Another maintenance run holds the table's maintenance lock."""
+
+
+def maintenance_lock(table: Path):
+    """Exclusive, crash-safe maintenance lock beside the table (kernel flock, released when the process dies)."""
+    import fcntl
+    handle = open(table.parent / "_maintenance.lock", "a+")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise MaintenanceRunning(f"another maintenance run holds {table.parent / '_maintenance.lock'}") from None
+    return handle
+
+
+def maintain(spark: SparkSession, table: Path, *, min_files: int = 2, partitions_per_commit: int = 100,
+             max_partitions: int | None = None, report_dir: Path | None = None) -> dict:
+    """Lock, compact eligible partitions, verify the result, write an atomic report. Never VACUUM, never RESTORE."""
+    lock = maintenance_lock(table)
+    try:
+        started = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        before_v, txn_before, lay_before = current_version(spark, table), set_transactions(spark, table), layout(spark, table)
+        res = {"started_utc": started, "table": str(table), "before_version": before_v, "before": lay_before}
+        res.update(compact(spark, table, min_files=min_files, partitions_per_commit=partitions_per_commit,
+                           max_partitions=max_partitions))
+        after_v = current_version(spark, table)
+        res["after_version"], res["after"] = after_v, layout(spark, table)
+        txn_after = set_transactions(spark, table)
+        # OPTIMIZE never writes SetTransaction actions; a live consumer may advance its own. Preserved = no application
+        # id lost and none moved backwards (an idempotent append can therefore never be replayed twice).
+        res["set_transactions_preserved"] = all(txn_after.get(k, -1) >= v for k, v in txn_before.items())
+        res["set_transactions"] = {"before": txn_before, "after": txn_after}
+        if res["commits"]:
+            # the consumer may have appended between the two versions: compare only what maintenance touched by
+            # verifying the rows of `before_v` against the same rows at `after_v` (consumer appends are new event ids).
+            check = verify(spark, table, before_v, after_v)
+            appended = check["after"]["rows"] - check["before"]["rows"]
+            res["verify"] = check
+            res["concurrent_appends_rows"] = appended
+            # every row of the pre-maintenance version is still present; extra rows can only be concurrent appends
+            res["exact"] = bool(check["rows_missing_after"] == 0 and check["rows_extra_after"] == appended
+                                and check["duplicate_event_ids_after"] == 0 and (appended > 0 or check["identical"]))
+        else:
+            res["verify"], res["exact"], res["concurrent_appends_rows"] = None, True, 0
+        res["status"] = "PASS" if res["exact"] and res["set_transactions_preserved"] else "FAIL"
+        if report_dir is not None:
+            report_dir.mkdir(parents=True, exist_ok=True)
+            tmp = report_dir / f".{started}.json.tmp"
+            tmp.write_text(json.dumps(res, indent=2, default=str), encoding="utf-8")
+            tmp.replace(report_dir / f"{started}.json")
+        return res
+    finally:
+        lock.close()
+
+
 def main(argv=None):
     from pipelines.adapters import freshretailnet as frn
     from pipelines.batch.frn_real import spark_session
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=("inspect", "plan", "compact", "verify"))
+    p.add_argument("action", choices=("inspect", "plan", "compact", "verify", "maintain"))
     p.add_argument("--table", type=Path, required=True)
     p.add_argument("--min-files", type=int, default=2)
     p.add_argument("--partitions-per-commit", type=int, default=100)
@@ -190,6 +250,9 @@ def main(argv=None):
             res["after"] = layout(spark, a.table)
             res["set_transactions_preserved"] = set_transactions(spark, a.table) == txn_before
             res["before_version"], res["after_version"] = before_v, current_version(spark, a.table)
+        elif a.action == "maintain":
+            res = maintain(spark, a.table, min_files=a.min_files, partitions_per_commit=a.partitions_per_commit,
+                           max_partitions=a.max_partitions, report_dir=a.table.parent / "_maintenance")
         else:
             res = verify(spark, a.table, a.before, a.after)
             res["set_transactions"] = set_transactions(spark, a.table)
@@ -199,7 +262,7 @@ def main(argv=None):
             a.report.write_text(text, encoding="utf-8")
         print("MAINTENANCE_RESULT " + json.dumps({"action": a.action, "sha256": hashlib.sha256(text.encode()).hexdigest()}), flush=True)
         print(text)
-        return 0
+        return 0 if res.get("status", "PASS") == "PASS" else 1
     finally:
         spark.stop()
 

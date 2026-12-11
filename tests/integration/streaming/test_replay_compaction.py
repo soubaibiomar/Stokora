@@ -168,6 +168,44 @@ class ReplayCompactionTests(unittest.TestCase):
         self.assertEqual(self.batches()[-1]["already_committed"], 10)
         self.assertLessEqual(rm.layout(self.spark, self.events)["files_per_partition_percentiles_0_50_90_100"][-1], 2)
 
+    def test_operational_maintain_lock_report_and_concurrent_consumer(self):
+        v = self.values
+        for i in range(3):
+            self.put([x for k, x in enumerate(v[:36]) if k % 3 == i])
+        self.run_stream()
+        # a second maintenance run on the same table is refused while the lock is held
+        held = rm.maintenance_lock(self.events)
+        with self.assertRaises(rm.MaintenanceRunning):
+            rm.maintain(self.spark, self.events, report_dir=self.out / "_maintenance")
+        held.close()
+        # maintenance beside a live consumer appending new events: originals exact, appends accounted for
+        self.put(v[36:])
+        result, err = {}, []
+
+        def run():
+            try:
+                result.update(rm.maintain(self.spark, self.events, min_files=2, partitions_per_commit=1,
+                                          report_dir=self.out / "_maintenance"))
+            except Exception as exc:  # surfaced through err
+                err.append(repr(exc))
+        t = threading.Thread(target=run)
+        t.start()
+        self.run_stream()
+        t.join()
+        self.assertEqual(err, [])
+        self.assertEqual(result["status"], "PASS", result.get("verify"))
+        self.assertTrue(result["set_transactions_preserved"])
+        self.assertGreater(result["commits"], 0)
+        self.assertEqual(result["vacuum"], "not executed (replaced files kept for time travel and readers)")
+        reports = sorted((self.out / "_maintenance").glob("*.json"))
+        self.assertEqual(len(reports), 1)
+        self.assertEqual(json.loads(reports[0].read_text())["status"], "PASS")
+        self.assert_exact()
+        # idempotent: a later run on the compacted table finds little or nothing to do and stays exact
+        again = rm.maintain(self.spark, self.events, min_files=2)
+        self.assertEqual(again["status"], "PASS")
+        self.assert_exact()
+
     def test_min_files_guard_and_noop(self):
         self.put(self.values[0:24])
         self.run_stream()
