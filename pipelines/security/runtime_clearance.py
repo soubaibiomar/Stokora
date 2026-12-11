@@ -90,8 +90,69 @@ def load_record(path: Path = RECORD_PATH) -> dict:
         raise ClearanceError(f"Clearance record unreadable: {type(error).__name__}") from None
 
 
-def evaluate(record: dict, measured: dict) -> dict:
-    """Pure decision function. Returns the matched runtime entry or raises ClearanceError."""
+# --------------------------------------------------------------------------------------------- role, source, config
+SOURCE_ROOTS = ("pipelines", "services/api", "contracts")
+SOURCE_SUFFIXES = (".py", ".json")
+SOURCE_MANIFEST = Path("/run/stokora/source_manifest.json")
+SOURCE_SCHEME = "stokora-source-manifest-v1"
+APP_ROOT = Path(__file__).resolve().parents[2]
+
+
+def source_files(root: Path) -> dict:
+    """{relative path: sha256} of the executable application source under SOURCE_ROOTS (caches excluded)."""
+    out = {}
+    for top in SOURCE_ROOTS:
+        base = root / top
+        if not base.is_dir():
+            continue
+        for f in sorted(base.rglob("*")):
+            if f.is_file() and f.suffix in SOURCE_SUFFIXES and "__pycache__" not in f.parts:
+                out[f.relative_to(root).as_posix()] = _sha256(f)
+    return out
+
+
+def verify_source(manifest_path: Path = SOURCE_MANIFEST, root: Path = APP_ROOT) -> dict:
+    """The code actually executing must equal the host-issued manifest of a clean commit (no modified, extra or
+    missing file). A read-only mount only stops writes from inside the container; this binds it to reviewed source."""
+    try:
+        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ClearanceError(f"Source manifest unreadable: {type(error).__name__}") from None
+    if manifest.get("scheme") != SOURCE_SCHEME or not manifest.get("commit") or manifest.get("clean") is not True:
+        raise ClearanceError("Source manifest is not a clean-commit manifest.")
+    expected, actual = manifest.get("files") or {}, source_files(root)
+    if not expected:
+        raise ClearanceError("Source manifest lists no file.")
+    if actual != expected:
+        changed = sorted(k for k in set(actual) | set(expected) if actual.get(k) != expected.get(k))
+        raise ClearanceError(f"Executing source differs from the approved manifest ({len(changed)} file(s), e.g. {changed[0]}).")
+    digest = hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
+    return {"commit": manifest["commit"], "manifest_sha256": digest, "files": len(expected)}
+
+
+def measure_execution(proc: Path = Path("/proc")) -> dict:
+    """Container execution configuration as seen from inside (read-only rootfs, no_new_privs, capabilities, uid)."""
+    status = {}
+    try:
+        status_text, mounts_text = (proc / "self" / "status").read_text(), (proc / "mounts").read_text()
+    except OSError as error:
+        raise ClearanceError(f"Execution configuration unreadable ({type(error).__name__}).") from None
+    for line in status_text.splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            status[k.strip()] = v.strip()
+    root_opts = next((ln.split()[3] for ln in mounts_text.splitlines() if ln.split()[1:2] == ["/"]), "")
+    return {"read_only_rootfs": root_opts.split(",")[0] == "ro", "no_new_privileges": status.get("NoNewPrivs") == "1",
+            "no_capabilities": int(status.get("CapEff", "1"), 16) == 0,
+            "non_root": status.get("Uid", "0").split()[0] not in ("", "0")}  # real uid; absent line -> root (fail closed)
+
+
+def evaluate(record: dict, measured: dict, role: str = "spark", execution: dict | None = None) -> dict:
+    """Pure decision function. Returns the approved runtime entry for `role` or raises ClearanceError.
+
+    The measured content must match the entry of the REQUESTED role: a runtime whose filesystem happens to equal
+    another approved role (e.g. the Spark image with /opt/mlflow removed equals the API image) gets no clearance for
+    the requested role. The execution configuration must satisfy the record's execution policy."""
     if record.get("issue") != ISSUE:
         raise ClearanceError("Clearance record is not bound to RD2-SEC-01.")
     if record.get("status") != "APPROVED" or record.get("revoked") is not False:
@@ -105,24 +166,37 @@ def evaluate(record: dict, measured: dict) -> dict:
             raise ClearanceError(f"Clearance record lacks {field}.")
     if measured.get("scheme") != FINGERPRINT_SCHEME:
         raise ClearanceError("Unknown runtime fingerprint scheme.")
-    for runtime in record.get("runtimes") or []:
-        if runtime.get("fingerprint") != measured.get("fingerprint"):
-            continue
-        scan = runtime.get("scan") or {}
-        if scan.get("critical") != 0 or scan.get("high") != 0 or scan.get("suppressions") != 0:
-            raise ClearanceError("Recorded scan of this runtime is not 0 CRITICAL / 0 HIGH without suppression.")
-        if not str(runtime.get("image_id", "")).startswith("sha256:"):
-            raise ClearanceError("Approved runtime lacks an exact image ID.")
-        return runtime
-    raise ClearanceError("Running runtime does not match any approved runtime fingerprint.")
+    matches = [r for r in record.get("runtimes") or [] if r.get("fingerprint") == measured.get("fingerprint")]
+    runtime = next((r for r in matches if r.get("role") == role), None)
+    if runtime is None:
+        if matches:
+            raise ClearanceError(f"Running content matches the approved {matches[0].get('role')!r} runtime, "
+                                 f"not the requested {role!r} role.")
+        raise ClearanceError("Running runtime does not match any approved runtime fingerprint.")
+    scan = runtime.get("scan") or {}
+    if scan.get("critical") != 0 or scan.get("high") != 0 or scan.get("suppressions") != 0:
+        raise ClearanceError("Recorded scan of this runtime is not 0 CRITICAL / 0 HIGH without suppression.")
+    if not str(runtime.get("image_id", "")).startswith("sha256:"):
+        raise ClearanceError("Approved runtime lacks an exact image ID.")
+    required = record.get("execution_policy")
+    if not isinstance(required, dict) or not required:
+        raise ClearanceError("Clearance record lacks an execution policy.")
+    observed = execution or {}
+    unmet = sorted(k for k, v in required.items() if v is True and observed.get(k) is not True)
+    if unmet:
+        raise ClearanceError(f"Execution configuration not approved: {', '.join(unmet)}.")
+    return runtime
 
 
-def require_clearance(record_path: Path = RECORD_PATH) -> dict:
-    """Raise ClearanceError unless this exact runtime is cleared; return provenance for manifests."""
+def require_clearance(record_path: Path = RECORD_PATH, role: str = "spark",
+                      manifest_path: Path = SOURCE_MANIFEST) -> dict:
+    """Raise ClearanceError unless this exact runtime, role, execution configuration and source are cleared."""
     record = load_record(record_path)
-    runtime = evaluate(record, _measured())
+    runtime = evaluate(record, _measured(), role, measure_execution())
+    source = verify_source(manifest_path)
     return {"issue": ISSUE, "status": record["status"], "approval_date": record["approval_date"],
             "source_commit": record["source_commit"], "role": runtime.get("role"),
             "image_id": runtime["image_id"], "fingerprint": runtime["fingerprint"],
             "scan_date": (runtime.get("scan") or {}).get("date"),
-            "vulnerability_db": (runtime.get("scan") or {}).get("db")}
+            "vulnerability_db": (runtime.get("scan") or {}).get("db"),
+            "execution_source_commit": source["commit"], "execution_source_manifest_sha256": source["manifest_sha256"]}

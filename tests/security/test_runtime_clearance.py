@@ -15,18 +15,80 @@ RECORD = {
     "approved_by": "owner", "approval_date": "2026-12-10", "source_commit": "deadbeef",
     "policy": {"max_critical": 0, "max_high": 0, "suppressions_allowed": False},
     "runtimes": [{"role": "spark", "image_id": "sha256:" + "1" * 64, "fingerprint": FP,
+                  "scan": {"critical": 0, "high": 0, "medium": 5, "suppressions": 0, "date": "2026-12-10", "db": "x"}},
+                 {"role": "api", "image_id": "sha256:" + "2" * 64, "fingerprint": "c" * 64,
                   "scan": {"critical": 0, "high": 0, "medium": 5, "suppressions": 0, "date": "2026-12-10", "db": "x"}}],
+    "execution_policy": {"read_only_rootfs": True, "no_new_privileges": True, "no_capabilities": True, "non_root": True},
 }
 MEASURED = {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": FP}
+EXEC_OK = {"read_only_rootfs": True, "no_new_privileges": True, "no_capabilities": True, "non_root": True}
 
 
 class DecisionTests(unittest.TestCase):
     def refused(self, record, measured=MEASURED):
         with self.assertRaises(rc.ClearanceError):
-            rc.evaluate(record, measured)
+            rc.evaluate(record, measured, "spark", EXEC_OK)
 
     def test_exact_runtime_cleared(self):
-        self.assertEqual(rc.evaluate(RECORD, MEASURED)["role"], "spark")
+        self.assertEqual(rc.evaluate(RECORD, MEASURED, "spark", EXEC_OK)["role"], "spark")
+
+    def test_role_confusion_blocked(self):
+        """API-equivalent content (e.g. Spark image with /opt/mlflow removed) never gets the spark role."""
+        api_content = {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": "c" * 64}
+        with self.assertRaisesRegex(rc.ClearanceError, "matches the approved 'api' runtime"):
+            rc.evaluate(RECORD, api_content, "spark", EXEC_OK)
+        self.assertEqual(rc.evaluate(RECORD, api_content, "api", EXEC_OK)["role"], "api")
+        with self.assertRaisesRegex(rc.ClearanceError, "matches the approved 'spark' runtime"):
+            rc.evaluate(RECORD, MEASURED, "api", EXEC_OK)
+
+    def test_unapproved_execution_configuration_blocked(self):
+        for k in EXEC_OK:
+            with self.assertRaisesRegex(rc.ClearanceError, k):
+                rc.evaluate(RECORD, MEASURED, "spark", {**EXEC_OK, k: False})
+        with self.assertRaises(rc.ClearanceError):
+            rc.evaluate({k: v for k, v in RECORD.items() if k != "execution_policy"}, MEASURED, "spark", EXEC_OK)
+
+    def test_measure_execution_reads_proc(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "self").mkdir()
+            Path(d, "self/status").write_text("Uid:\t1002\t1002\t1002\t1002\nNoNewPrivs:\t1\nCapEff:\t0000000000000000\n")
+            Path(d, "mounts").write_text("overlay / overlay ro,relatime 0 0\nproc /proc proc rw 0 0\n")
+            got = rc.measure_execution(Path(d))
+            self.assertTrue(got["read_only_rootfs"] and got["no_new_privileges"] and got["no_capabilities"] and got["non_root"])
+            Path(d, "mounts").write_text("overlay / overlay rw,relatime 0 0\n")
+            Path(d, "self/status").write_text("Uid:\t0\t0\t0\t0\nNoNewPrivs:\t0\nCapEff:\t00000000a80425fb\n")
+            got = rc.measure_execution(Path(d))
+            self.assertFalse(got["read_only_rootfs"] or got["no_new_privileges"] or got["no_capabilities"] or got["non_root"])
+
+    def test_mounted_source_bound_to_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d, "app")
+            Path(root, "pipelines/x").mkdir(parents=True)
+            Path(root, "contracts").mkdir()
+            Path(root, "pipelines/x/job.py").write_text("RUN = 1\n")
+            Path(root, "contracts/registry.json").write_text("{}")
+            manifest = Path(d, "manifest.json")
+            write = lambda **kw: manifest.write_text(__import__("json").dumps({"scheme": rc.SOURCE_SCHEME, "commit": "abc",
+                                                                             "clean": True, "files": rc.source_files(root), **kw}))
+            write()
+            self.assertEqual(rc.verify_source(manifest, root)["commit"], "abc")
+            Path(root, "pipelines/x/job.py").write_text("RUN = 2\n")             # modified mounted file
+            with self.assertRaisesRegex(rc.ClearanceError, "differs"):
+                rc.verify_source(manifest, root)
+            Path(root, "pipelines/x/job.py").write_text("RUN = 1\n")
+            Path(root, "pipelines/x/extra.py").write_text("EVIL = 1\n")         # extra file
+            with self.assertRaisesRegex(rc.ClearanceError, "differs"):
+                rc.verify_source(manifest, root)
+            os.remove(Path(root, "pipelines/x/extra.py"))
+            os.remove(Path(root, "contracts/registry.json"))                     # missing file
+            with self.assertRaisesRegex(rc.ClearanceError, "differs"):
+                rc.verify_source(manifest, root)
+            Path(root, "contracts/registry.json").write_text("{}")
+            write(clean=False)                                                    # not a clean commit
+            with self.assertRaises(rc.ClearanceError):
+                rc.verify_source(manifest, root)
+            with self.assertRaises(rc.ClearanceError):                           # absent manifest
+                rc.verify_source(Path(d, "none.json"), root)
 
     def test_other_runtime_blocked(self):
         self.refused(RECORD, {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": "b" * 64})

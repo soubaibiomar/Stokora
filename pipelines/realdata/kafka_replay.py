@@ -86,9 +86,16 @@ def build_events(silver: DataFrame) -> DataFrame:
         F.col("stockout_hours_business").cast("int").alias("stockout_hours_business"),
         F.col("censoring_class")).alias("payload"))
     ev = sales.unionByName(avail).withColumn("event_id", event_id_expr(F.col("kind")))
-    kind_idx = F.when(F.col("kind") == rp.KIND_SALES, 0).otherwise(1)
-    order = Window.orderBy("business_date", "store_id", "product_id", kind_idx)
-    ev = ev.withColumn("sequence", F.row_number().over(order).cast("long"))
+    ev = ev.withColumn("kind_idx", F.when(F.col("kind") == rp.KIND_SALES, 0).otherwise(1))
+    # Global sequence over (business_date, store, product, kind) computed distributively: a per-date offset (prefix sum
+    # of the per-date counts, at most a few hundred rows) plus the row number within the date. Identical to an
+    # unpartitioned row_number, which would sort every event in one task (about 15.7M rows for the full workload).
+    counts = ev.groupBy("business_date").agg(F.count(F.lit(1)).alias("n"))
+    offsets = counts.withColumn("date_offset", (F.sum("n").over(Window.orderBy("business_date")) - F.col("n"))).drop("n")
+    within = Window.partitionBy("business_date").orderBy("store_id", "product_id", "kind_idx")
+    ev = (ev.join(F.broadcast(offsets), "business_date")
+          .withColumn("sequence", (F.col("date_offset") + F.row_number().over(within)).cast("long"))
+          .drop("date_offset", "kind_idx"))
     value = F.to_json(F.struct(F.lit(rp.ENVELOPE).alias("envelope"), F.lit(rp.ENVELOPE_VERSION).alias("version"),
                                F.lit(rp.OPERATION).alias("operation"), "dataset_identity", "source_revision",
                                "source_split", "store_id", "product_id", "business_date", "is_simulated", "kind",

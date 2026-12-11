@@ -84,8 +84,13 @@ class SparkFixtureTests(unittest.TestCase):
             job.main(["--source", "/nonexistent", "--output", str(self.out / "real")])
         self.assertEqual(ctx.exception.code, "SECURITY_BLOCKED")
         # inside the approved runtime: this entry point still refuses real data and never builds the fixture instead
-        approved = {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": rc.load_record()["runtimes"][0]["fingerprint"]}
-        with mock.patch.object(rc, "_measured", return_value=approved), self.assertRaises(frn.SourceError) as ctx:
+        spark = next(r for r in rc.load_record()["runtimes"] if r["role"] == "spark")
+        approved = {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": spark["fingerprint"]}
+        ok_exec = {k: True for k in rc.load_record()["execution_policy"]}
+        with mock.patch.object(rc, "_measured", return_value=approved), \
+             mock.patch.object(rc, "measure_execution", return_value=ok_exec), \
+             mock.patch.object(rc, "verify_source", return_value={"commit": "test", "manifest_sha256": "0" * 64, "files": 1}), \
+             self.assertRaises(frn.SourceError) as ctx:
             job.main(["--source", "/nonexistent", "--output", str(self.out / "real")])
         self.assertEqual(ctx.exception.code, "UNSUPPORTED_ENTRYPOINT")
         self.assertFalse((self.out / "real").exists())

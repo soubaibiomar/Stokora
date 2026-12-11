@@ -104,6 +104,29 @@
       "type": "re-measurement of the same approved image IDs (no new approval, no new image)",
       "reason": "v1 hashed Python dist-info RECORD metadata only and did not measure the JVM or the Python stdlib; v2 hashes the content of every file and symlink under /opt, /usr/lib/jvm and /usr/lib64/python3.12.",
       "evidence": "docs/evidence/frn-real-data-execution/clearance/fingerprints_v2.txt (deterministic over two runs per image)"
+    },
+    {
+      "date": "2026-12-11",
+      "type": "tightening (no new approval, no new image)",
+      "reason": "Bind clearance to the requested role (Spark-without-MLflow matched the API fingerprint), to the approved execution configuration and to a clean-commit manifest of the mounted application source.",
+      "evidence": "docs/evidence/frn-real-data-execution/clearance/role_source_binding_20261211.txt"
     }
-  ]
+  ],
+  "execution_policy": {
+    "read_only_rootfs": true,
+    "no_new_privileges": true,
+    "no_capabilities": true,
+    "non_root": true
+  },
+  "role_binding": "Real-data processing requests role 'spark'; the measured content must match the spark entry. Content equal to another role (e.g. the Spark image without /opt/mlflow equals the API image) gives no spark clearance.",
+  "source_binding": {
+    "roots": [
+      "pipelines",
+      "services/api",
+      "contracts"
+    ],
+    "manifest_mount": "/run/stokora/source_manifest.json",
+    "issued_by": "scripts/security/check_runtime_clearance.py --source-manifest (refuses uncommitted runtime source)",
+    "verified_by": "pipelines.security.runtime_clearance.verify_source (re-hashes the code actually executing)"
+  }
 }

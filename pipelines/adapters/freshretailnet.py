@@ -77,7 +77,7 @@ class SourceError(ValueError):
         self.code = code
 
 
-def require_real_data_runtime_clearance():
+def require_real_data_runtime_clearance(role: str = "spark"):
     """Fail-closed gate for real FreshRetailNet-LT processing in the Spark/API runtime (RD2-SEC-01).
 
     Lifting this gate is an owner security decision recorded in the issue register and in the committed record
@@ -88,7 +88,7 @@ def require_real_data_runtime_clearance():
     from pipelines.security.runtime_clearance import ClearanceError, require_clearance
 
     try:
-        return require_clearance()
+        return require_clearance(role=role)
     except ClearanceError as error:
         raise SourceError(f"Real-data Spark processing is blocked by the security gate: {error}",
                           code="SECURITY_BLOCKED") from None
