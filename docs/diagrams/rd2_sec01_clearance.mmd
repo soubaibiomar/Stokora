@@ -1,0 +1,12 @@
+%% RD2-SEC-01 — autorisation du runtime réel (fail-closed, révocable)
+flowchart TD
+  OWN["Décision propriétaire<br/>2026-12-10 (§1)"] --> VER{"Vérifications finales<br/>chaîne d'appro · rétention Delta · CDC complet"}
+  VER -- "PASS" --> REC[["contracts/security/runtime_clearance.json<br/>APPROVED · revoked=false<br/>image IDs exacts · empreintes · scan 0C/0H"]]
+  VER -- "échec" --> BLK["SECURITY_BLOCKED"]
+  RUN["Conteneur en exécution"] --> MEAS["measure_runtime()<br/>SHA-256 jars + provenance + RECORD Python"]
+  MEAS --> EVAL{"evaluate(record, mesure)"}
+  REC --> EVAL
+  EVAL -- "empreinte approuvée" --> OK["Traitement réel autorisé"]
+  EVAL -- "autre image · image modifiée · enregistrement révoqué/affaibli/absent" --> BLK
+  HOST["Hôte : check_runtime_clearance.py<br/>ID d'image exact (tag ignoré)"] --> EVAL2{"ID listé ?"} -- "oui" --> RUN
+  EVAL2 -- "non" --> BLK

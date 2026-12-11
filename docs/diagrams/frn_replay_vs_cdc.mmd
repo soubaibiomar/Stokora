@@ -1,0 +1,12 @@
+%% Rejeu historique ≠ CDC réel : deux chemins distincts de la couche vitesse (Lambda)
+flowchart TB
+  subgraph CDC["CDC réel (transactions synthétiques)"]
+    PG[("PostgreSQL<br/>WAL logique")] --> DBZ["Debezium<br/>(Kafka Connect mTLS)"] --> K1[["Kafka SASL_SSL<br/>topic CDC"]] --> SS1["Spark Structured Streaming<br/>merge Bronze"]
+  end
+  subgraph REPLAY["Rejeu historique FreshRetailNet-LT (enveloppe historical_observation v1, op = r)"]
+    SIL[("Silver FRN")] --> PUB["Producteur Spark<br/>event_id SHA-256 déterministe<br/>ordre par série · acks=all · idempotent"] --> K2[["Kafka SASL_SSL dédié<br/>réseau interne · ACL deny-by-default"]] --> CON["Consommateur Structured Streaming<br/>maxOffsetsPerTrigger · checkpoint"]
+    CON --> EVT[("replay_events<br/>MERGE insert-only sur event_id")]
+    CON --> RQ[("replay_quarantine")]
+  end
+  EVT -. "réconciliation clé par clé" .-> SIL
+  SS1 --> BATCH[("Couche batch")]

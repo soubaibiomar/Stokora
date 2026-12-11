@@ -1,0 +1,22 @@
+%% FreshRetailNet-LT — exécution réelle sur le runtime d2 autorisé (RD2-SEC-01)
+flowchart LR
+  subgraph SRC["Source vérifiée (Hugging Face, rév. dcf72462, CC BY 4.0)"]
+    TR["train.parquet<br/>7 869 549 lignes · SHA-256 e744c537…"]
+    EV["eval.parquet<br/>70 000 lignes · SHA-256 370ca7f9…<br/>(haché, jamais lu)"]
+  end
+  GATE{{"require_real_data_runtime_clearance()<br/>empreinte runtime mesurée = enregistrement APPROVED"}}
+  SEL["Sélection déterministe<br/>strates cycle de vie × rupture × zéros<br/>graine 20261210 · A=500 · B=1000 · C=complet"]
+  BR["Bronze (Delta, append-only)<br/>txnAppId/txnVersion idempotent<br/>rejeu = 0 doublon"]
+  SI["Silver<br/>états de vente · censure · cycle de vie<br/>chemins de catégories composites"]
+  QU["Quarantaine<br/>(codes de raison)"]
+  GO["Gold (instantanés recalculables)<br/>9 marts réconciliés à Silver"]
+  ML["Spark MLlib 7 j<br/>naïf · saisonnier · MM28 · GBT · RF<br/>plis A/B chronologiques"]
+  MF[("MLflow (magasin local privé)<br/>runs relus et vérifiés")]
+  SV["Instantané de service<br/>JSON borné, épinglé SHA-256"]
+  API["API /api/v1/frn/*<br/>garde registre + authentification"]
+  UI["Page /donnees-reelles"]
+  TR --> GATE --> SEL --> BR --> SI --> GO --> ML --> MF
+  SI --> QU
+  GO --> SV --> API --> UI
+  ML --> SV
+  EV -. "hash uniquement" .-> GATE
