@@ -1,0 +1,10 @@
+%% Évaluation externe contrôlée : paquet figé, autorisation liée au digest, exécution unique
+flowchart TD
+  R1["Prévision émise v1 (2026-12-10)<br/>modèle non persisté, sha b02f49a6…"] --> F
+  R2["Réentraînement reproductible v2<br/>MLflow run 16a7342b…, modèle ef19501f…, sha 851ef30a…"] --> F
+  B["Références : naïve, saisonnière naïve, moyenne 28 j"] --> F
+  F[["Paquet figé v2 : prévisions, références, code, contrat<br/>digest f0a9ab89… ; méthode principale déclarée : refit_v2<br/>aucun critère d'acceptation prédéfini"]] --> G{"Portail : digest, autorisation propriétaire,<br/>code, image runtime, absence de résultat antérieur"}
+  G -- "refus" --> Z["split verrouillé jamais lu"]
+  G -- "autorisé (une fois)" --> E["Lecture du split verrouillé (sha vérifié avant analyse)<br/>70 000 lignes, 10 000 séries"]
+  E --> M["Notation : couverture, MAE, RMSE, WAPE, MASE<br/>global, non censuré, cycle de vie, horizon"]
+  M --> L[("Registre des tentatives + résultat atomique<br/>26644902… ; premier résultat valide = définitif")]

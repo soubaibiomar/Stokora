@@ -4,7 +4,7 @@
 # DEFAULT OPERATIONAL SERVICES (Security-Eligible Isolated Core):
 #   - stokora-postgres (stokora-postgres:sec01-cycle05-f1 — 0 CRITICAL / 0 HIGH, persistent volume stokora_app_pgdata)
 #   - stokora-api      (stokora-api:ui-redesign-s1 — adds read-only /sales/summary, /inventory/trend, inventory sort; 0 CRITICAL / 24 HIGH (16 CVE IDs: jackson-core, jackson-databind, guava, jetty, jline in inherited Spark JVM jars), identical CVE set to step11-s1 (Trivy 0.77.0); rollback: stokora-api:step11-s1)
-#   - stokora-web      (stokora-web:ui-redesign-s1 — UI redesign; 0 CRITICAL / 0 HIGH (Trivy 0.77.0), bound to 127.0.0.1:3012; rollback: stokora-web:step10-s1)
+#   - stokora-web      (stokora-web:final-r1 sha256:161b46020518… — UI V2/V3 + decision provenance notice; source manifest fdea8ebb…; 0 CRITICAL / 0 HIGH (Trivy 0.77.0, DB 2026-12-11); bound to 127.0.0.1:3012; rollback: stokora-web:real-data-v1, then ui-redesign-v3, ui-redesign-v2, ui-redesign-s1)
 #
 # PROFILED ON-DEMAND SERVICES (same project `stokora`, never started by default):
 #   - spark: stokora-spark (stokora-spark:step09-s1)
@@ -126,7 +126,7 @@ services:
       - stokora-net
 
   web:
-    image: stokora-web:ui-redesign-s1
+    image: stokora-web:final-r1
     container_name: stokora-web
     read_only: true
     cap_drop: ["ALL"]

@@ -162,6 +162,41 @@ mêmes lots : 5 à 7 Mo lus par lot, indépendamment de la taille de la table ; 
 Requalification avec v2 : A (3 publications, 1 062 018 enregistrements) → 354 004 événements uniques, 708 008 doublons
 absorbés, 6 rejets, collision rejetée ; B → 696 772 ; arrêt du consommateur et panne du broker repris ; aucun écart avec Silver.
 
+### 5.2 Maintenance Delta : compactage ciblé (2026-12-11)
+
+Diagramme : `docs/diagrams/frn_replay_compaction.mmd`. Module `pipelines/realdata/replay_maintenance.py`.
+
+État mesuré de la table du rejeu complet C : **4 234 fichiers actifs** (1,444 Go, 770 partitions, 4 à 7 fichiers par
+partition, fichier médian 327 Ko) et 4 241 fichiers physiques : le chiffre « 4 241 » publié auparavant comptait aussi
+7 fichiers obsolètes. Journal Delta : 18,1 Mo, 79 commits.
+
+Stratégie : `OPTIMIZE` natif de Delta 4.0.1, restreint aux partitions de dates qui dépassent un seuil de fichiers, par lots
+de dates (un commit par lot). Aucune réécriture après chaque micro-lot, aucun `VACUUM` : les anciennes versions restent
+lisibles. Exécution sur des copies isolées ; la table acceptée `/work/replay/Cfull` n'est pas modifiée.
+
+| Mesure (copie compactée vs copie témoin, version la plus récente) | Avant | Après |
+|---|---|---|
+| Fichiers actifs | 4 234 | 770 |
+| Octets actifs | 1,444 Go | 1,344 Go |
+| Durée de maintenance | — | 162 – 171 s (8 commits) |
+| Planification de requête | 0,33 – 0,38 s | inchangée |
+| Recherche ciblée, 5 dates | 0,448 s | 0,439 s |
+| Recherche ciblée, 60 dates consécutives | 0,895 s, 334 fichiers | 0,610 s, 60 fichiers |
+| Agrégat sur tout l'historique | 1,94 s | 0,87 s |
+| Lecture d'une série | 3,65 s | 1,58 s |
+| Micro-lot de 200 000 doublons (médiane, 8 lots) | 20,08 s, 68 fichiers lus | 20,70 s, 24 fichiers lus |
+
+Conclusion honnête : les lectures historiques larges profitent nettement du compactage ; le débit du consommateur n'est
+pas amélioré de façon significative (7 730 → 8 040 év./s, dans le bruit de mesure), car la recherche par partition lisait
+déjà peu de données. Amplification d'écriture : la table est réécrite une fois (≈ 1×).
+
+Exactitude : versions 78 et 86 identiques (15 739 098 événements, 0 manquant, 0 en trop, 0 doublon, 770 partitions aux
+comptes identiques, somme d'empreintes identique) ; quatre lectures concurrentes pendant le compactage, toutes
+cohérentes ; `SetTransaction` du consommateur conservée ; réconciliation avec Silver après compactage : PASS (0 écart).
+Régression Kafka réelle sur la charge A : arrêt brutal et reprise du consommateur, collision et 3 événements invalides
+injectés, compactage concurrent d'une consommation en cours, panne et reprise du broker, deux compactages, réconciliation
+PASS. Les événements tardifs restent couverts par le test fichier `test_replay_compaction`, pas sur le topic réel.
+
 ## 6. Service des données et interface
 
 - **Instantané de service** : JSON borné construit uniquement depuis les tables Gold publiées et le rapport de
@@ -173,6 +208,14 @@ absorbés, 6 rejets, collision rejetée ; B → 696 772 ; arrêt du consommateur
 - **Interface** : page française `/donnees-reelles`, accessible depuis la navigation et depuis le menu des sources
   (uniquement si le serveur confirme la disponibilité). Recette navigateur sur pile intégrée réelle : 31/31
   (bureau 1440, tablette 768, mobile 390, clavier, mouvement réduit, états d'erreur) et 36/36 pour le menu.
+
+- **Validation des décisions** (diagramme `docs/diagrams/decision_approval_workflow.mmd`) : recette navigateur sur pile
+  intégrée isolée (image web `stokora-web:final-r1`, API, PostgreSQL cloné) : 23/23 — réponse 200 réelle de
+  `/api/v1/decisions`, hypothèses du scénario et avis « recommandation simulée » affichés, approbation persistée après
+  rechargement, double approbation, rejet d'une décision terminale, empreinte obsolète et course approbation/rejet
+  refusés (409), accès inter-tenant refusé (403), panne de PostgreSQL → 503 et état d'erreur, reprise après restauration.
+  Cette recette a révélé un défaut corrigé : après redémarrage de la base, les connexions mortes du pool produisaient un
+  500 persistant ; elles sont maintenant écartées (503) et la requête suivante se reconnecte.
 
 ## 7. Mesures de performance
 
@@ -192,15 +235,31 @@ absorbés, 6 rejets, collision rejetée ; B → 696 772 ; arrêt du consommateur
 - Broker de rejeu isolé : SASL_SSL, identités producteur/consommateur séparées, ACL refusant tout par défaut,
   réseau interne sans port publié, secrets générés à l'exécution et jamais journalisés.
 
-## 8bis. Reproductibilité du modèle et évaluation finale
+## 8bis. Reproductibilité du modèle et évaluation externe
 
-- Le modèle réentraîné qui a émis la prévision de la semaine verrouillée le 2026-12-10 n'avait pas été persisté. Un
-  réentraînement contrôlé (configuration figée, graine 42) est désormais journalisé dans MLflow avec la somme de contrôle
-  de son artefact. Deux réentraînements indépendants donnent des prédictions identiques ; elles diffèrent légèrement de la
-  prévision émise (écart absolu moyen 0,070 pour une moyenne de 1,84 ; corrélation 0,981), cause la plus cohérente :
-  l'échantillonnage bootstrap de la forêt aléatoire dépend du partitionnement de l'entrée. Les deux versions sont conservées.
-- Le paquet d'évaluation finale est figé (prévisions, références, code, contrat, empreintes). Son exécution sur le split
-  verrouillé est refusée tant que le propriétaire ne l'a pas autorisée pour ce paquet exact ; le split n'a pas été ouvert.
+- Le modèle réentraîné qui a émis la prévision de la semaine verrouillée le 2026-12-10 (« v1 ») n'avait pas été persisté.
+  Un réentraînement contrôlé (« v2 », configuration figée, graine 42) est journalisé dans MLflow (run `16a7342b…`,
+  artefact `ef19501f…`). v1 et v2 ne sont pas identiques (corrélation 0,981) ; les deux sont conservées.
+- Le premier paquet figé (`d460e869…`) ne contenait que v1 et n'implémentait pas la ventilation par cycle de vie. Sur
+  décision du propriétaire, il est conservé non exécuté et un second paquet (`f0a9ab89…`) a été figé **avant toute
+  lecture du split** : méthode principale déclarée `refit_v2`, v1 et trois références notées côte à côte, aucun critère
+  d'acceptation de performance prédéfini. Diagramme : `docs/diagrams/frn_external_evaluation_v2.mmd`.
+- Exécution unique autorisée par le propriétaire (2026-12-11) : split de 70 000 lignes, 10 000 séries, 0 cible
+  manquante, 34 215 lignes censurées par rupture (48,9 %). Couverture 1,0 (0 clé manquante, 35 clés de prévision en
+  trop pour 5 séries absentes de l'évaluation). Unité : indice de ventes normalisé.
+
+| Méthode | MAE | RMSE | WAPE | MASE |
+|---|---|---|---|---|
+| refit_v2 (principale) | 0,5646 | 0,9034 | 0,3093 | 0,9590 |
+| issued_v1 | 0,5611 | 0,8865 | 0,3074 | 0,9582 |
+| naïve | 0,7771 | 1,1601 | 0,4258 | 1,3571 |
+| saisonnière naïve | 0,6669 | 1,0452 | 0,3654 | 1,1425 |
+| moyenne 28 j | 0,5945 | 0,8899 | 0,3257 | 1,0295 |
+
+  Lecture : le protocole s'est exécuté correctement ; le modèle bat les trois références en MAE, WAPE et MASE, mais la
+  moyenne mobile 28 jours obtient un RMSE légèrement meilleur et un WAPE meilleur aux horizons 1 à 5 ; v1 est
+  marginalement meilleure que v2. Aucune règle d'acceptation n'ayant été fixée avant l'exécution, aucun verdict
+  « modèle accepté » n'est prononcé, et la méthode principale n'est pas changée après lecture des résultats.
 
 ## 8ter. Autorisation du runtime : rôle, configuration et source
 
@@ -212,9 +271,13 @@ configuration plus permissive sont refusés.
 ## 9. Limites
 
 - Indice de ventes normalisé : aucune conversion en quantités ou en montants.
-- Prévisions évaluées sur deux plis internes ; l'évaluation externe (semaine verrouillée) reste à exécuter selon
-  le protocole contrôlé.
+- Évaluation externe exécutée une seule fois sur une semaine (70 000 observations) ; aucun critère d'acceptation
+  prédéfini, donc pas de verdict d'acceptation du modèle.
 - Les jours en rupture sous-estiment la demande ; les métriques sont aussi publiées sur les cibles non censurées.
 - 52 artefacts signés sans ancre de clé publiée par l'éditeur (vérification limitée à la signature et au hachage).
-- Rejeu complet C non qualifié ; le modèle réentraîné pour la semaine verrouillée n'est pas journalisé comme artefact.
+- Rejeu complet C qualifié (15 739 098 événements) ; injection d'invalides et de collisions qualifiée sur les charges A et B,
+  pas sur tout C. La prévision émise v1 provient d'un modèle non persisté (seule v2 est reproductible).
+- Décisions d'approvisionnement : stocks, coûts, délais et budget sont des hypothèses de scénario (jeu synthétique) ;
+  indisponibles pour FreshRetailNet-LT. Aucune commande fournisseur n'est transmise.
+- En-tête Content-Security-Policy absent de l'interface web (risque résiduel, pas de régression).
 - Le code applicatif monté (`/src`) est lié à chaque exécution par son commit, mais n'entre pas dans l'empreinte du runtime.

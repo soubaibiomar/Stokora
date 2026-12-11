@@ -1,0 +1,10 @@
+%% Compactage Delta de replay_events : maintenance ciblée par partition, sans VACUUM
+flowchart TD
+  S[("replay_events partitionnée par business_date<br/>4 234 fichiers actifs, 770 partitions, 4 à 7 fichiers/partition")] --> I["inspect : fichiers actifs (inputFiles Delta),<br/>tailles, fichiers par partition, journal, txn"]
+  I --> P{"plan : partitions avec au moins N fichiers"}
+  P -- "aucune" --> X["rien à faire"]
+  P -- "liste de dates" --> O["OPTIMIZE ... WHERE business_date IN (lot de dates)<br/>commits successifs, lecteurs non bloqués"]
+  O --> V["verify : version avant vs après<br/>empreintes par ligne, comptes par partition,<br/>0 manquant, 0 en trop, 0 doublon"]
+  V --> T["SetTransaction (txnAppId/txnVersion) conservées<br/>→ reprise du consommateur et idempotence intactes"]
+  T --> R[("770 fichiers actifs ; anciennes versions conservées<br/>(pas de VACUUM, voyage dans le temps possible)")]
+  C["Lecteurs concurrents (versions 78, 80, 83, 85)"] -. "empreinte identique" .-> O

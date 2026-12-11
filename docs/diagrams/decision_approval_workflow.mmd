@@ -1,0 +1,9 @@
+%% Validation humaine d'une recommandation (données d'exploitation simulées)
+flowchart TD
+  U["Approbateur authentifié (cookie de session + jeton CSRF)"] --> BFF["BFF Next.js : liste blanche de chemins,<br/>tenant imposé par le serveur"]
+  BFF --> API["API FastAPI : rôle approbateur, portée tenant/site,<br/>empreinte de recommandation attendue"]
+  API --> TX[("PostgreSQL : transaction, verrou de ligne,<br/>transition pending → approved | rejected, audit ajouté")]
+  TX -- "déjà terminale / empreinte obsolète / course perdue" --> C409["409, état faisant foi rechargé"]
+  TX -- "autre tenant" --> C403["403"]
+  API -- "base injoignable ou connexion morte" --> C503["503 decision_store_unreachable<br/>pool vidé, reconnexion à la requête suivante"]
+  TX -- "succès" --> OK["200 ; aucune commande fournisseur transmise"]
