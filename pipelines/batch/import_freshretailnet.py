@@ -406,6 +406,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.source:
         frn.require_real_data_runtime_clearance()
+        # Real data is processed only by the workload runner (selection manifest, idempotent Bronze, reconciliation).
+        # Never fall back to the synthetic fixture for a real-source request.
+        raise frn.SourceError("real-source ingestion runs through `python -m pipelines.batch.frn_real`; "
+                              "this entry point only builds the synthetic fixture", code="UNSUPPORTED_ENTRYPOINT")
     print(json.dumps(run_fixture(args.output), indent=2, default=str))
 
 

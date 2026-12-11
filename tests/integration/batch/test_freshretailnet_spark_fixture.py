@@ -76,9 +76,19 @@ class SparkFixtureTests(unittest.TestCase):
             spark.stop()
 
     def test_real_mode_refused(self):
-        with self.assertRaises(frn.SourceError) as ctx:
+        from unittest import mock
+        from pipelines.security import runtime_clearance as rc
+        # outside an approved runtime: the security gate refuses
+        unapproved = {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": "0" * 64}
+        with mock.patch.object(rc, "_measured", return_value=unapproved), self.assertRaises(frn.SourceError) as ctx:
             job.main(["--source", "/nonexistent", "--output", str(self.out / "real")])
         self.assertEqual(ctx.exception.code, "SECURITY_BLOCKED")
+        # inside the approved runtime: this entry point still refuses real data and never builds the fixture instead
+        approved = {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": rc.load_record()["runtimes"][0]["fingerprint"]}
+        with mock.patch.object(rc, "_measured", return_value=approved), self.assertRaises(frn.SourceError) as ctx:
+            job.main(["--source", "/nonexistent", "--output", str(self.out / "real")])
+        self.assertEqual(ctx.exception.code, "UNSUPPORTED_ENTRYPOINT")
+        self.assertFalse((self.out / "real").exists())
 
 
 if __name__ == "__main__":
