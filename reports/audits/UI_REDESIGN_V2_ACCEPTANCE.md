@@ -7,7 +7,7 @@
 | Image livrée | `stokora-web:ui-redesign-v3`, `sha256:a7c8ddeec3a6929081af177129184b4f8af215a7b78990ba27f43a83f404263b` (affinage final, §15) |
 | Retour arrière | `stokora-web:ui-redesign-v2` (`b4716b638738`), puis `stokora-web:ui-redesign-s1` (`6f4c12be481d`), toutes deux conservées |
 | Application | http://127.0.0.1:3012, projet Compose unique `stokora` |
-| Preuves | `C:\Users\omar\Documents\STOKORA\docs\evidence\ui-redesign-v2\` |
+| Preuves | `${USERPROFILE}\Documents\STOKORA\docs\evidence\ui-redesign-v2\` |
 | Verdict technique | **CONDITIONAL PASS** : voir §15.10 (1 contrôle navigateur FAIL expliqué, acceptation visuelle en attente) |
 | Acceptation visuelle propriétaire | **EN ATTENTE** : à prononcer par le propriétaire après inspection |
 | Commit / push | **Aucun** : aucun commit n'est créé avant la revue du propriétaire |

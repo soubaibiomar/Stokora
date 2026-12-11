@@ -10,7 +10,7 @@
 
 ## 1. End-to-End Materialized Profile Benchmarks (`test-business01-marts.log`)
 
-Executed against the existing DATA-01 materialized datasets (`C:\Users\omar\Documents\STOKORA\docs\evidence\data-01\datasets`):
+Executed against the existing DATA-01 materialized datasets (`${USERPROFILE}\Documents\STOKORA\docs\evidence\data-01\datasets`):
 
 | Metric | `business_demo` (730d, 2 cycles) | `seasonal_ml` (1,096d, 3 cycles) |
 |---|---:|---:|

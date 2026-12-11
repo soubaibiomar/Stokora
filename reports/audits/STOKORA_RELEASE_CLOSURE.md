@@ -5,7 +5,7 @@
 | Worktree / branche | `STOKORA-sec01-cycle01` / `opus/ui-redesign` |
 | Commit de départ vérifié | `6ec5d3e` (rapport de qualification de la version finale, verdict CONDITIONAL PASS) |
 | Date | 2026-12-11 (UTC) |
-| Preuves (hors dépôt) | `C:\Users\omar\Documents\STOKORA\docs\evidence\release-closure\` (désigné `EV/` ci-dessous) |
+| Preuves (hors dépôt) | `${USERPROFILE}\Documents\STOKORA\docs\evidence\release-closure\` (désigné `EV/` ci-dessous) |
 | Candidat final | `stokora-web:final-r2` `sha256:97c17038919e4708def5136509dd39787aa14413c02bef705a4f2cde9ea91294` |
 | Verdict technique | **PASS (qualification technique)** — voir §20 ; validation visuelle, publication et déploiement relèvent du propriétaire |
 
@@ -312,9 +312,9 @@ Vérifiée en lecture seule (`EV/publication/ancestry.txt`, `branch_protection.t
 ## 17. Procédure de publication proposée (non exécutée)
 
 ```powershell
-git -C C:\Users\omar\Documents\STOKORA-sec01-cycle01 fetch origin
-git -C C:\Users\omar\Documents\STOKORA-sec01-cycle01 merge-base --is-ancestor origin/main opus/ui-redesign
-git -C C:\Users\omar\Documents\STOKORA-sec01-cycle01 push origin opus/ui-redesign:refs/heads/main
+git -C ${USERPROFILE}\Documents\STOKORA-sec01-cycle01 fetch origin
+git -C ${USERPROFILE}\Documents\STOKORA-sec01-cycle01 merge-base --is-ancestor origin/main opus/ui-redesign
+git -C ${USERPROFILE}\Documents\STOKORA-sec01-cycle01 push origin opus/ui-redesign:refs/heads/main
 ```
 
 Le `fetch` revérifie que `main` distant n'a pas bougé ; si `merge-base --is-ancestor` échoue, s'arrêter (plus

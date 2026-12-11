@@ -13,8 +13,8 @@ param(
     [string]$Action = "status",
     [string]$Profile = "",
     [string]$EnvFile = "$env:TEMP\stokora-step12-demo.env",
-    [string]$DataDir = "C:/Users/omar/Documents/STOKORA/docs/evidence/step-09/data",
-    [string]$FrnServingDir = "C:/Users/omar/Documents/STOKORA/docs/evidence/frn-real-data-execution/serving"
+    [string]$DataDir = (Join-Path $env:USERPROFILE "Documents/STOKORA/docs/evidence/step-09/data"),
+    [string]$FrnServingDir = (Join-Path $env:USERPROFILE "Documents/STOKORA/docs/evidence/frn-real-data-execution/serving")
 )
 
 $ErrorActionPreference = "Stop"

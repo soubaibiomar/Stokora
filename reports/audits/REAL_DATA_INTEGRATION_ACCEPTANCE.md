@@ -3,8 +3,8 @@
 | Élément | Valeur |
 |---|---|
 | Périmètre | Remplacement de M5 par FreshRetailNet-LT ; acquisition, provenance, profilage, adaptateur Bronze/Silver/Gold, registre et sélecteur de source, analyses de baselines et de censure |
-| Espace de travail / branche / commit de base | `C:\Users\omar\Documents\STOKORA-sec01-cycle01` / `opus/ui-redesign` / `7d02fb5` (modifications UI V2 non commitées préservées) |
-| Preuves | `C:\Users\omar\Documents\STOKORA\docs\evidence\real-data-v2\` |
+| Espace de travail / branche / commit de base | `${USERPROFILE}\Documents\STOKORA-sec01-cycle01` / `opus/ui-redesign` / `7d02fb5` (modifications UI V2 non commitées préservées) |
+| Preuves | `${USERPROFILE}\Documents\STOKORA\docs\evidence\real-data-v2\` |
 | Image web livrée | `stokora-web:real-data-v1` (`sha256:99a46a7c8c0b…`) ; retour arrière `stokora-web:ui-redesign-v3` |
 | Verdict global | **PARTIAL** : toutes les phases éligibles sont faites ; traitement Spark, MLlib et CDC réels **BLOCKED** par le portail de sécurité (`RD2-SEC-01`) ; Mendeley **DOWNLOAD_BLOCKED** |
 | Commit / push | **Aucun** : à décider par le propriétaire |
@@ -169,7 +169,7 @@ Aucun commit, aucun push, aucune étape suivante sans accord explicite.
 
 ## 13. Point de contrôle avant commit (2026-12-10)
 
-Le propriétaire a autorisé un commit local ciblé, sans push. Vérifications refaites avant le commit. Preuves : `C:\Users\omar\Documents\STOKORA\docs\evidence\real-data-checkpoint\`.
+Le propriétaire a autorisé un commit local ciblé, sans push. Vérifications refaites avant le commit. Preuves : `${USERPROFILE}\Documents\STOKORA\docs\evidence\real-data-checkpoint\`.
 
 | Vérification | Statut | Preuve |
 |---|---|---|

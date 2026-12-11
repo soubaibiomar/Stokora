@@ -3,10 +3,10 @@
 | Champ | Valeur |
 |---|---|
 | Date | 2026-12-10 |
-| Checkout canonique | `C:\Users\omar\Documents\STOKORA-sec01-cycle01`, branche `opus/ui-redesign` |
+| Checkout canonique | `${USERPROFILE}\Documents\STOKORA-sec01-cycle01`, branche `opus/ui-redesign` |
 | Commit de base | `aa580bd` |
 | Commits créés (locaux, non poussés) | `be4aa9d` contrats données réelles + catalogue serveur · `5e15b4e` remédiation RD2-SEC-01 · `3ca1f74` sémantique cycle de vie / hiérarchie Spark · commit de clôture (ce rapport, texte de blocage, test navigateur) |
-| Preuves (hors Git) | `C:\Users\omar\Documents\STOKORA\docs\evidence\real-data-implementation\` (ci-après `EV/`) |
+| Preuves (hors Git) | `${USERPROFILE}\Documents\STOKORA\docs\evidence\real-data-implementation\` (ci-après `EV/`) |
 | **Verdict global** | **PARTIAL** : remédiation 24 → 2 HIGH validée sur données synthétiques ; gate données réelles **BLOCKED** (décision propriétaire RD2-SEC-01 requise). Aucune donnée réelle n'a été traitée par Spark, MLlib, MLflow ou Kafka. |
 
 Légende : PASS / PARTIAL / FAIL / BLOCKED / NOT TESTED / PLANNED / N/A. « Synthétique » = fixtures générées et marquées `is_simulated` ; « réel » = FreshRetailNet-LT.

@@ -88,7 +88,7 @@ def _find_chrome() -> str:
 
 def main() -> int:
     base_url = os.environ.get("STEP10_WEB_URL", "http://127.0.0.1:3010")
-    out_dir = Path(os.environ.get("STEP10_OUT_DIR", r"C:\Users\omar\Documents\STOKORA\docs\evidence\step-10"))
+    out_dir = Path(os.environ.get("STEP10_OUT_DIR", str(Path.home() / "Documents" / "STOKORA" / "docs" / "evidence" / "step-10")))
     shots_dir = out_dir / "screenshots"
     shots_dir.mkdir(parents=True, exist_ok=True)
 

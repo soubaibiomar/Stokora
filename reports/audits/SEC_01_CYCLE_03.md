@@ -1,6 +1,6 @@
 # SEC-01 Cycle 03: performance remediation, security closure and runtime adoption preparation
 
-**Implementation agent:** Claude Opus (owner-designated). **Branch:** `claude/sec01-cycle03`, created from the local Cycle 02 commit `48d0699`, which the owner authorized after reviewing the diff. **State:** uncommitted, unpublished, nothing promoted, canonical `stokora-local` untouched. **Date:** 2026-12-07. **Evidence:** engineering checkout `C:/Users/omar/Documents/STOKORA/docs/evidence/sec-01-cycle03-claude/`. It is unpublished and outside Git.
+**Implementation agent:** Claude Opus (owner-designated). **Branch:** `claude/sec01-cycle03`, created from the local Cycle 02 commit `48d0699`, which the owner authorized after reviewing the diff. **State:** uncommitted, unpublished, nothing promoted, canonical `stokora-local` untouched. **Date:** 2026-12-07. **Evidence:** engineering checkout `${USERPROFILE}/Documents/STOKORA/docs/evidence/sec-01-cycle03-claude/`. It is unpublished and outside Git.
 
 Evidence is labelled **fresh** when this agent produced it in this cycle on the exact images named below. It is labelled **retained** when it comes from Cycle 01/02 and was not repeated.
 

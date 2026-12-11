@@ -4,7 +4,7 @@
 **Date:** 2026-12-08
 **Dataset:** `simulator:sim-spec-v1-seasonal_ml-42` (`DATA-01`, `1,096` days, 3 annual cycles `2023-01-01..2025-12-31`, `is_simulated=true`, unit `each`, currency `MAD`)
 **Runtime:** `stokora-spark:step08-s1` (`sha256:d4f5d2c37401674a6da25531fe0b9241ccd801922da7e1eced910e468fc34761`, Apache Spark `4.0.5`, Delta Lake, CPython `3.12.16`, OpenJDK `21.0.13.1`, `mlflow-skinny==3.18.0`)
-**Evidence Source:** `C:\Users\omar\Documents\STOKORA\docs\evidence\step-08\run\step08_results.json` (`10/10 PASS`, `errors=0`)
+**Evidence Source:** `${USERPROFILE}\Documents\STOKORA\docs\evidence\step-08\run\step08_results.json` (`10/10 PASS`, `errors=0`)
 
 > **Governance Notice:** All results below apply strictly to **isolated synthetic development** authorized by the project owner. They do not validate real M5 data, do not change `SEC-01: PARTIAL`, and do not authorize canonical deployment or production release (`BLOCKED`).
 

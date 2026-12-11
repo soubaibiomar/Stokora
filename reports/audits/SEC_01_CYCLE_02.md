@@ -1,6 +1,6 @@
 # SEC-01 Cycle 02: role-specific runtime, remediation and qualification
 
-**Implementation agent:** Claude Opus (owner-designated from Cycle 02 onward). **Branch:** `claude/sec01-cycle02`, created from the local Cycle 01 commit `a60913a30bf9c98f5b7c2d3be0b26ac602dd532c`, which sits on the published start `7fd0c1194ecf45ef7b26ee5215b09948fe16b630`. **State:** uncommitted, unpublished, nothing promoted. **Date:** 2026-12-07. **Evidence:** engineering checkout `C:/Users/omar/Documents/STOKORA/docs/evidence/sec-01-cycle02-claude/` (unpublished; it holds multi-GB scanner databases).
+**Implementation agent:** Claude Opus (owner-designated from Cycle 02 onward). **Branch:** `claude/sec01-cycle02`, created from the local Cycle 01 commit `a60913a30bf9c98f5b7c2d3be0b26ac602dd532c`, which sits on the published start `7fd0c1194ecf45ef7b26ee5215b09948fe16b630`. **State:** uncommitted, unpublished, nothing promoted. **Date:** 2026-12-07. **Evidence:** engineering checkout `${USERPROFILE}/Documents/STOKORA/docs/evidence/sec-01-cycle02-claude/` (unpublished; it holds multi-GB scanner databases).
 
 Evidence is labelled **fresh** when it was produced in this cycle by this agent on the exact images named below. It is labelled **retained** when it comes from earlier runs and was not repeated. Earlier Cycle 02 preparation by another agent (r2–r4 images, `docs/evidence/sec-01-cycle02/`) is treated as reviewed input only. Its uncommitted diff was snapshotted before any change (`inherited-uncommitted.patch`, SHA-256 `fb6489fb…`).
 

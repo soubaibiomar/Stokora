@@ -3,7 +3,7 @@
 **Date:** 2026-12-08  
 **Standard:** Universal Performance, Scalability, Reliability and Resilience Engineering Standard V1.0 (`docs/standards/PERFORMANCE_RELIABILITY_STANDARD.md`).  
 **Candidate set (`f1`):** `stokora-postgres:sec01-cycle05-f1` (UBI 10 + PGDG 16.16), `stokora-kafka:sec01-cycle05-f1` (Alpine + Temurin 17 JRE), `stokora-connect:sec01-cycle05-f1` (Alpine + JDK 21 + `scheduled.rebalance.max.delay.ms=10000`), `stokora-spark:sec01-cycle05-f1` (UBI 10 + CPython 3.12.16 + Red Hat OpenJDK 21.0.13.1).  
-**Evidence:** `C:/Users/omar/Documents/STOKORA/docs/evidence/sec-01-cycle05-claude/`.
+**Evidence:** `${USERPROFILE}/Documents/STOKORA/docs/evidence/sec-01-cycle05-claude/`.
 
 ## 1. Summary Verdicts
 

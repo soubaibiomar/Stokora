@@ -1,7 +1,7 @@
 # STOKORA — STEP 10 Visual Acceptance Record
 
 **Date:** 2026-12-08
-**Evidence Directory:** `C:\Users\omar\Documents\STOKORA\docs\evidence\step-10\screenshots\`
+**Evidence Directory:** `${USERPROFILE}\Documents\STOKORA\docs\evidence\step-10\screenshots\`
 
 ## 1. Distinct Acceptance Verdicts
 

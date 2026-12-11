@@ -3,7 +3,7 @@
 **Milestone:** STEP 09 — Integrated Predictive & Decision Intelligence (`STEP 09A–09E`)
 **Date:** 2026-12-08
 **Environment:** Isolated Docker Compose (`infra/compose/step09-qualify.yml`): `stokora-postgres:sec01-cycle05-f1` (`512 MiB`, `1 CPU`) + `stokora-api:step09-s1` (`3,072 MiB`, `2 CPUs`, `pids_limit=512`, single long-lived SparkSession, pure-Python `pg8000` pool size `8`) on a 16 GiB RAM Windows host.
-**Evidence:** `C:\Users\omar\Documents\STOKORA\docs\evidence\step-09\run\step09e_live_results.json`
+**Evidence:** `${USERPROFILE}\Documents\STOKORA\docs\evidence\step-09\run\step09e_live_results.json`
 
 ---
 

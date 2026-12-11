@@ -2,10 +2,10 @@
 
 | Élément | Valeur |
 |---|---|
-| Branche / arbre de travail | `opus/ui-redesign` — `C:\Users\omar\Documents\STOKORA-sec01-cycle01` |
+| Branche / arbre de travail | `opus/ui-redesign` — `${USERPROFILE}\Documents\STOKORA-sec01-cycle01` |
 | Période | 2026-12-10 → 2026-12-11 |
 | Commit de départ (reprise) | `3e2104f` |
-| Preuves brutes | `docs/evidence/frn-real-data-execution/` (arbre `C:\Users\omar\Documents\STOKORA`, hors Git) — abrégé `EVR/` ci-dessous |
+| Preuves brutes | `docs/evidence/frn-real-data-execution/` (arbre `${USERPROFILE}\Documents\STOKORA`, hors Git) — abrégé `EVR/` ci-dessous |
 | Runtime | Spark `sha256:2b9e13ad…92b7`, API `sha256:35a7faf4…2dc6` (`rd2-sec01-d2`) |
 | Verdict global | **CONDITIONAL PASS** — voir §24 (rejeu complet C non qualifié, évaluation externe non exécutée) |
 

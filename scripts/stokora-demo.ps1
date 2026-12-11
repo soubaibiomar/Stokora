@@ -7,7 +7,7 @@ param(
     [string]$Action,
     [string]$Profile = "",
     [string]$EnvFile = "$env:TEMP\stokora-step12-demo.env",
-    [string]$DataDir = "C:/Users/omar/Documents/STOKORA/docs/evidence/step-09/data"
+    [string]$DataDir = (Join-Path $env:USERPROFILE "Documents/STOKORA/docs/evidence/step-09/data")
 )
 $target = Join-Path $PSScriptRoot "stokora.ps1"
 & $target -Action $Action -Profile $Profile -EnvFile $EnvFile -DataDir $DataDir

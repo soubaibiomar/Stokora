@@ -3,10 +3,10 @@
 | Élément | Valeur |
 |---|---|
 | Date | 2026-12-10 |
-| Espace / branche | `C:\Users\omar\Documents\STOKORA-sec01-cycle01` / `opus/ui-redesign` |
+| Espace / branche | `${USERPROFILE}\Documents\STOKORA-sec01-cycle01` / `opus/ui-redesign` |
 | Commit de base | `7d02fb5` |
 | Commit créé (autorisé, local, non poussé) | `aa580bdcd1e701d2ecfd107493e781d197a78aae` — `feat(data): integrate FreshRetailNet-LT provenance and real-data adapters` (35 fichiers, identité propriétaire, sans co-auteur) |
-| Preuves | `C:\Users\omar\Documents\STOKORA\docs\evidence\real-data-checkpoint\` (hors Git) |
+| Preuves | `${USERPROFILE}\Documents\STOKORA\docs\evidence\real-data-checkpoint\` (hors Git) |
 | Verdict global | **PARTIAL** : le point de contrôle et les contrats éligibles sont faits et testés. Le traitement réel Spark/MLlib/CDC reste **BLOCKED** (`RD2-SEC-01`). Les nouveaux contrats ne sont **pas commités** : ils attendent l'accord du propriétaire. |
 
 ## 1. Avant / après
@@ -106,7 +106,7 @@ Procédure ciblée, à exécuter seulement après accord explicite :
 1. Relancer `verify_arrow_cache_redundancy.py`. Exiger `all_identical: true`.
 2. Noter les SHA-256 de `parquet/train/train.parquet` et de `parquet/eval/eval.parquet`.
 3. Simulation, puis suppression **de ce seul dossier** :
-   `Remove-Item -LiteralPath "C:\Users\omar\Documents\STOKORA-sec01-cycle01\data\external\freshretailnet_lt\raw\hf_home\datasets\Dingdong-Inc___fresh_retail_net-lt\default\0.0.0\dcf724623c45d4b0029521297618eff1a95668ec" -Recurse -WhatIf`, puis la même commande sans `-WhatIf`.
+   `Remove-Item -LiteralPath "${USERPROFILE}\Documents\STOKORA-sec01-cycle01\data\external\freshretailnet_lt\raw\hf_home\datasets\Dingdong-Inc___fresh_retail_net-lt\default\0.0.0\dcf724623c45d4b0029521297618eff1a95668ec" -Recurse -WhatIf`, puis la même commande sans `-WhatIf`.
 4. Après suppression : SHA-256 Parquet inchangés, nombre de liens = 2, `test_freshretailnet_adapter` et `reconcile_series_frn.py` identiques.
 
 Conséquence : un futur `load_dataset` régénérerait le cache à partir du cache Hub local, sans nouveau téléchargement s'il est lancé hors ligne. Aucune sauvegarde n'est nécessaire, car le contenu est reconstructible depuis les Parquet vérifiés.

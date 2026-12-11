@@ -1,6 +1,6 @@
 # SEC-01 Cycle 04: PostgreSQL libxml2 remediation, Java inventory, performance closure and resilience
 
-**Implementation agent:** Claude Opus (owner-designated). **Branch:** `claude/sec01-cycle04`, created from the local Cycle 03 commit `b28816985a42aab37582c9c347fee9a8e2fc690a` (`fix(security): enforce build and scanner integrity and qualify CA rotation`), which the owner authorized after reviewing the diff. **State:** uncommitted, unpublished, nothing promoted, canonical `stokora-local` untouched. **Dates:** 2026-12-07 to 2026-12-08. **Evidence:** engineering checkout `C:/Users/omar/Documents/STOKORA/docs/evidence/sec-01-cycle04-claude/` (unpublished, outside Git).
+**Implementation agent:** Claude Opus (owner-designated). **Branch:** `claude/sec01-cycle04`, created from the local Cycle 03 commit `b28816985a42aab37582c9c347fee9a8e2fc690a` (`fix(security): enforce build and scanner integrity and qualify CA rotation`), which the owner authorized after reviewing the diff. **State:** uncommitted, unpublished, nothing promoted, canonical `stokora-local` untouched. **Dates:** 2026-12-07 to 2026-12-08. **Evidence:** engineering checkout `${USERPROFILE}/Documents/STOKORA/docs/evidence/sec-01-cycle04-claude/` (unpublished, outside Git).
 
 Evidence labels:
 * **fresh** — produced in this cycle on the exact images named below;

@@ -4,7 +4,7 @@
 **Branch:** `claude/sec01-cycle05` (preserved from Cycle 04 local commit `61b97d1`).  
 **State:** uncommitted, unpublished, nothing promoted, canonical `stokora-local` untouched.  
 **Date:** 2026-12-08.  
-**Evidence:** engineering checkout `C:/Users/omar/Documents/STOKORA/docs/evidence/sec-01-cycle05-claude/` (unpublished, outside Git).
+**Evidence:** engineering checkout `${USERPROFILE}/Documents/STOKORA/docs/evidence/sec-01-cycle05-claude/` (unpublished, outside Git).
 
 Evidence labels:
 * **fresh** — executed and verified on the exact final `f1` images named below (or during Cycle 05 matrix);

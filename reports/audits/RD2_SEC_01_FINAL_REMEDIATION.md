@@ -3,10 +3,10 @@
 | Champ | Valeur |
 |---|---|
 | Date | 2026-12-10 |
-| Checkout actif | `C:\Users\omar\Documents\STOKORA-sec01-cycle01`, branche `opus/ui-redesign` |
+| Checkout actif | `${USERPROFILE}\Documents\STOKORA-sec01-cycle01`, branche `opus/ui-redesign` |
 | Commit de base | `9d173ad` (préservés : `be4aa9d`, `5e15b4e`, `3ca1f74`, `9d173ad`) |
 | Décision du propriétaire appliquée | **Option D** : remédiation active, sans acceptation de risque résiduel, sans achat, sans contournement de `require_real_data_runtime_clearance()` |
-| Preuves (hors Git, convention du projet) | `C:\Users\omar\Documents\STOKORA\docs\evidence\rd2-sec01-final\` (ci-après `EV/`) |
+| Preuves (hors Git, convention du projet) | `${USERPROFILE}\Documents\STOKORA\docs\evidence\rd2-sec01-final\` (ci-après `EV/`) |
 | Diagramme | [`docs/diagrams/rd2_sec01_final_remediation.mmd`](../../docs/diagrams/rd2_sec01_final_remediation.mmd) |
 | **Verdict global** | **PARTIAL** — Option D **PASS** : candidat `rd2-sec01-d2` à **0 CRITICAL / 0 HIGH** sans suppression, régression synthétique PASS sur digests exacts. Gate données réelles **BLOCKED** : le mécanisme établi exige une décision du propriétaire inscrite au registre ; aucune donnée réelle n'a été traitée. |
 
@@ -195,7 +195,7 @@ Lecture : d2 démarre environ 1 s plus lentement et consomme environ 90 Mio de p
 
 ## 12. Organisation des dépôts et stratégie de réconciliation
 
-- Un seul `.git` commun (`C:\Users\omar\Documents\STOKORA\.git`) ; worktrees : `STOKORA` (`main`, `a304005`), `STOKORA-sec01-cycle01` (`opus/ui-redesign`, `9d173ad`) et 3 worktrees obsolètes (« prunable »).
+- Un seul `.git` commun (`${USERPROFILE}\Documents\STOKORA\.git`) ; worktrees : `STOKORA` (`main`, `a304005`), `STOKORA-sec01-cycle01` (`opus/ui-redesign`, `9d173ad`) et 3 worktrees obsolètes (« prunable »).
 - `main` (racine `f4c554d`, 3 commits) et `opus/ui-redesign` (racine `2093fbf`, 31 commits) n'ont **aucun ancêtre commun** ; `origin/main` (`7fd0c11`) **est** un ancêtre de `opus/ui-redesign` (25 commits d'avance). Le `main` local est donc une histoire ancienne disjointe de la lignée publiée.
 - 117 chemins n'existent que dans `main` (surtout `docs/evidence`, prompts de sprint, rapports), 342 que dans `opus/ui-redesign`.
 - Stratégie proposée (non exécutée) : poursuivre sur `opus/ui-redesign` ; **aucune fusion d'histoires non liées** ; reprendre sélectivement, par copie revue, les documents utiles de `main` ; garder `docs/evidence` hors Git ; supprimer les worktrees obsolètes seulement sur décision du propriétaire. Les entrées UI V2/V3 non commitées du propriétaire n'ont pas été touchées ni commitées.

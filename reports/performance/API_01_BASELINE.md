@@ -4,7 +4,7 @@
 **Candidate Image:** `stokora-api:api01-s1` (`sha256:7be3ac8e3fb95f6e236409742e5e1ae33ef677620e551177bc57a5cfc28575be`, `1,832,611,748` bytes)  
 **Test Protocol:** Live Uvicorn (`0.56.0`, `--workers 1 --no-server-header`) serving FastAPI (`0.165.2`) + one single long-lived local PySpark `4.0.5` / Delta `4.0.1` session inside an isolated hardened container (`--network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --memory 3328m --cpus 2`, non-root UID `1002`).  
 **Datasets Loaded Simultaneously:** `oracle` (multi-tenant fixture), `business_demo` (730d), and `seasonal_ml` (1,096d, `176,592` observable daily records across 80 SKUs × 2 sites).  
-**Evidence Source:** `C:\Users\omar\Documents\STOKORA\docs\evidence\api-01\e2e\api01_e2e_results.json`
+**Evidence Source:** `${USERPROFILE}\Documents\STOKORA\docs\evidence\api-01\e2e\api01_e2e_results.json`
 
 ---
 

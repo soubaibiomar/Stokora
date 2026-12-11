@@ -2,11 +2,11 @@
 
 | Élément | Valeur |
 |---|---|
-| Branche / worktree | `opus/ui-redesign` / `C:\Users\omar\Documents\STOKORA-sec01-cycle01` |
+| Branche / worktree | `opus/ui-redesign` / `${USERPROFILE}\Documents\STOKORA-sec01-cycle01` |
 | Commit de base | `453ce41f6751ee5f7cabadb0f1fc162306e355b2`. Ce rapport est livré dans le commit local de la refonte, autorisé explicitement par le propriétaire le 2026-12-09 ; aucun push. |
 | Recette fonctionnelle | **PASS** : navigateur 30/30, API live 90/90, hachages protégés 74/74 |
 | Recette visuelle | **EN ATTENTE** de la revue du propriétaire sur l'application réelle. Aucun changement de design ne sera fait avant cette revue. |
-| Preuves | `C:\Users\omar\Documents\STOKORA\docs\evidence\ui-redesign\{before,after,functional,regression,security}` |
+| Preuves | `${USERPROFILE}\Documents\STOKORA\docs\evidence\ui-redesign\{before,after,functional,regression,security}` |
 | Verdict de recette technique | **CONDITIONAL PASS** : tous les tests automatisés exécutés sont PASS. Conditions : revue visuelle du propriétaire non effectuée et limites du §30. |
 | Statuts de sécurité inchangés | SEC-01 : **PARTIAL** · Supply-chain assurance : **FAIL** · Production release : **BLOCKED** · Profils Airflow, Superset, Prometheus et Grafana : bloqués, **non lancés** |
 | Validation visuelle propriétaire | **NON OBTENUE**. Aucune conformité visuelle n'est revendiquée sur la seule base des tests automatisés. |

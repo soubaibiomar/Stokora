@@ -35,7 +35,7 @@
 | `seasonal_ml` | 1,096 | `2023-01-01..2025-12-31` | 87,680 | 31,014,873 B | 784,102 B (53 files) | 3.558 s | 10.048 s | 0.257 s |
 
 - Supporting table row counts (`business_demo` / `seasonal_ml`): `sim_sites=4`, `sim_product_catalog=40`, `sim_calendar_events=730 / 1,096`, `sim_supplier_constraints=80`, `sim_budget_scenarios=12` (`feasible`, `constrained`, `infeasible` × 2 tenants × 2 sites).
-- Materialized local artifacts: `C:\Users\omar\Documents\STOKORA\docs\evidence\data-01\datasets\business_demo_s42` and `seasonal_ml_s42` (excluded from Git).
+- Materialized local artifacts: `${USERPROFILE}\Documents\STOKORA\docs\evidence\data-01\datasets\business_demo_s42` and `seasonal_ml_s42` (excluded from Git).
 - Streaming path note: CDC streaming (`PostgreSQL → Debezium → Kafka → Spark Structured Streaming → Bronze`) remains qualified on the existing `sales_events` operational schema (SCALE-02 / Pre-STEP 08); no unsupported synthetic CDC adapter was fabricated.
 
 ---

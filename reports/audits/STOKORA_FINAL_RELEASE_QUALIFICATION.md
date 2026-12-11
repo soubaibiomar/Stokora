@@ -5,7 +5,7 @@
 | Worktree / branche | `STOKORA-sec01-cycle01` / `opus/ui-redesign` |
 | Commit de départ | `72eb3fa` (rapport de qualification à pleine échelle) |
 | Date | 2026-12-11 (UTC) |
-| Preuves (hors dépôt) | `C:\Users\omar\Documents\STOKORA\docs\evidence\final-release\` (désigné `EV/` ci-dessous) |
+| Preuves (hors dépôt) | `${USERPROFILE}\Documents\STOKORA\docs\evidence\final-release\` (désigné `EV/` ci-dessous) |
 | Verdict global | **CONDITIONAL PASS** (voir §24) |
 
 Statuts utilisés : PASS / PARTIAL / FAIL / BLOCKED / NOT TESTED / PLANNED / N/A. Chaque statut cite sa preuve.
@@ -301,15 +301,15 @@ Identité propriétaire, sans co-auteur IA, Gitleaks avant chaque commit, aucun 
 Vérifié : `origin` = `https://github.com/soubaibiomar/Stokora.git` ; `git ls-remote` : `refs/heads/main` =
 `7fd0c1194ecf45ef7b26ee5215b09948fe16b630` (= `origin/main` local) ; `opus/ui-redesign` absente du distant ;
 `origin/main` ancêtre de HEAD ; local `main` (`a304005`) **sans ancêtre commun** (historique distinct, worktree
-`C:\Users\omar\Documents\STOKORA` avec preuves non suivies). Worktrees : STOKORA, STOKORA-sec01-cycle01, et trois
+`${USERPROFILE}\Documents\STOKORA` avec preuves non suivies). Worktrees : STOKORA, STOKORA-sec01-cycle01, et trois
 worktrees « prunable » laissés tels quels.
 
 Procédure (avance rapide uniquement, réversible) :
 
 ```powershell
-git -C C:\Users\omar\Documents\STOKORA-sec01-cycle01 fetch origin
-git -C C:\Users\omar\Documents\STOKORA-sec01-cycle01 merge-base --is-ancestor origin/main opus/ui-redesign
-git -C C:\Users\omar\Documents\STOKORA-sec01-cycle01 push origin opus/ui-redesign:refs/heads/main
+git -C ${USERPROFILE}\Documents\STOKORA-sec01-cycle01 fetch origin
+git -C ${USERPROFILE}\Documents\STOKORA-sec01-cycle01 merge-base --is-ancestor origin/main opus/ui-redesign
+git -C ${USERPROFILE}\Documents\STOKORA-sec01-cycle01 push origin opus/ui-redesign:refs/heads/main
 ```
 
 Le `push` sans `--force` est refusé par le serveur si ce n'est pas une avance rapide. Destination attendue :

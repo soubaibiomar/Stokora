@@ -4,7 +4,7 @@
 **Frontend Image:** `stokora-web:ui01-s1` (`sha256:4a43e229afbb8a055a8ed4c654879fb775efa443501852fc97577ad38ffb7ad2`, `297,619,875` bytes = `283.8 MiB`)  
 **Backend Image:** `stokora-api:api01-s1` (`sha256:7be3ac8e3fb95f6e236409742e5e1ae33ef677620e551177bc57a5cfc28575be`)  
 **Measurement Environment:** Live isolated 2-service Docker Compose stack (`infra/compose/ui-qualify.yml`: `stokora-web` 1 CPU / 512 MiB + `stokora-api` 2 CPU / 3328 MiB) tested via real Google Chrome (`tests/integration/ui/test_ui01_browser.mjs`) against materialized DATA-01 `seasonal_ml_s42` (1,096d, `176,592` observable records) and `business_demo_s42` (730d).  
-**Evidence:** `C:\Users\omar\Documents\STOKORA\docs\evidence\ui-01\browser\ui01_browser_results.json`
+**Evidence:** `${USERPROFILE}\Documents\STOKORA\docs\evidence\ui-01\browser\ui01_browser_results.json`
 
 ---
 

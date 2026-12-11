@@ -65,7 +65,7 @@ Executed against the live isolated Compose stack (`infra/compose/ui-qualify.yml`
   - **6/6 responsive viewports** (`360`, `390`, `768`, `1024`, `1440`, `1920` px) have **zero horizontal overflow**; mobile GSAP drawer opens & closes cleanly; `prefers-reduced-motion: reduce` + keyboard Tab focus verified.
   - Logout redirects to `/connexion` and clears client cache; `site1.sim-a` ABAC negative checks return **`403`** on `?site_id=SIM_SITE_2` and `?tenant_id=SIM_B` through the live Next.js BFF proxy.
   - Zero uncaught `page_errors`, zero `broken_images`, zero JWT/secret/password leaks in DOM or Web Storage.
-- **Captured Real Runtime Screenshots (`C:\Users\omar\Documents\STOKORA\docs\evidence\ui-01\browser\`):**
+- **Captured Real Runtime Screenshots (`${USERPROFILE}\Documents\STOKORA\docs\evidence\ui-01\browser\`):**
   - `01-connexion-desktop.png` (1440×900)
   - `02-dashboard-desktop-1440.png` (1440×900)
   - `03-a01-ruptures-desktop.png` (1440×900)

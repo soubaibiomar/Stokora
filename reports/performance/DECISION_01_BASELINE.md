@@ -4,7 +4,7 @@
 **Model Version:** `d01-milp-v1.0`  
 **Solver:** `scipy.optimize.milp` (HiGHS, `scipy==1.15.3`, already hash-locked in `infra/docker/spark-gx-py312.lock`)  
 **Execution Environment:** Hardened isolated container (`stokora-api:api01-s1`, `--network none --read-only --cap-drop ALL --memory 2048m --cpus 2`, CPython `3.12.16`).  
-**Evidence:** `C:\Users\omar\Documents\STOKORA\docs\evidence\decision-01\decision01_results.json`
+**Evidence:** `${USERPROFILE}\Documents\STOKORA\docs\evidence\decision-01\decision01_results.json`
 
 ---
 
