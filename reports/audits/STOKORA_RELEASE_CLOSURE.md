@@ -367,3 +367,16 @@ d'avant reste possible (aucun `VACUUM`). Le déploiement réel n'a pas été eff
 métrique d'ordre ambiguë) sont résolues ; un défaut d'identité des événements, trouvé pendant ce cycle, est corrigé.
 STOKORA est un prototype académique vérifié sur données réelles et décisions simulées, pas une plateforme certifiée pour
 la production. La publication et le déploiement attendent les décisions du §19.
+
+## Addendum — préparation de publication (2026-12-11)
+
+- **Défaut de déploiement corrigé** (`0ec7291`, `fix(deploy)`) : `infra/compose/stokora.yml` déployait encore
+  `stokora-api:ui-redesign-s1` (24 HIGH) avec le code intégré à l'image, sans les routes FreshRetailNet-LT ni le
+  correctif de pool `84e74cb`, et un réseau unique avec sortie. Il déploie maintenant `stokora-api:rd2-sec01-d2`
+  (0 C / 0 H) avec ce checkout monté en lecture seule et les instantanés publiés, comme qualifié ; `stokora-net` est
+  interne et seul le web rejoint `stokora-edge`. Validation depuis ce fichier Compose sur un volume cloné :
+  fonctionnel 30/30, décisions 23/23, reprise 14/14, données réelles 32/32, sources 36/36, CSP 30/30, BFF 19/19
+  (`docs/evidence/release-publication/compose-preview/`). Premier essai sur le réseau unique : 22/23 (état d'erreur
+  affiché trop tard, résolution DNS de ~3,9 s mesurée), conservé dans `attempt1_single_bridge/`.
+- Notes de version proposées : `docs/release/RELEASE_NOTES_v1.0.0.md` ; runbook : `docs/DEPLOYMENT_RUNBOOK.md`.
+- Aucune image reconstruite ; aucune fonctionnalité ajoutée ; évaluation externe et table de rejeu acceptée intactes.
