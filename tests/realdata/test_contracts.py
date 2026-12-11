@@ -255,7 +255,11 @@ class ReplayTests(unittest.TestCase):
     def test_locked_split_and_real_source_refused(self):
         with self.assertRaises(evaluation.LockedEvaluationAccess):
             self.build(split="eval")
-        with self.assertRaises(frn.SourceError) as ctx:
+        # Real-source replay outside an approved runtime (fingerprint not in the clearance record) is refused.
+        from unittest import mock
+        from pipelines.security import runtime_clearance as rc
+        unapproved = {"scheme": rc.FINGERPRINT_SCHEME, "fingerprint": "0" * 64}
+        with mock.patch.object(rc, "_measured", return_value=unapproved), self.assertRaises(frn.SourceError) as ctx:
             replay.build_replay([], dataset_identity="freshretailnet_lt", revision=frn.PINNED_REVISION,
                                 split="train", is_simulated=False)
         self.assertEqual(ctx.exception.code, "SECURITY_BLOCKED")
@@ -268,7 +272,9 @@ class ApiContractTests(unittest.TestCase):
         by_id = {d["identity"]: d for d in cat["datasets"]}
         self.assertNotIn("m5", by_id)
         self.assertTrue(by_id["synthetic_demo"]["selectable"])
-        self.assertFalse(by_id["freshretailnet_lt"]["selectable"])
+        # FRN is selectable only through evidence gates bound to the approved RD2-SEC-01 clearance record
+        self.assertTrue(by_id["freshretailnet_lt"]["selectable"])
+        self.assertEqual(by_id["freshretailnet_lt"]["pipeline_states"]["runtime_cleared"], "PASS")
         self.assertFalse(by_id["rts_mendeley"]["selectable"])
         self.assertEqual(by_id["freshretailnet_lt"]["evaluation"]["locked_test"], {"start": "2025-07-14", "end": "2025-07-20"})
         text = json.dumps(cat)
@@ -279,7 +285,7 @@ class ApiContractTests(unittest.TestCase):
         registry = dataset_registry.load()
         tampered = copy.deepcopy(registry)
         for d in tampered["datasets"]:
-            if d["identity"] == "freshretailnet_lt":
+            if d["identity"] == "rts_mendeley":  # a source whose gates are not PASS
                 d["selectable"] = True
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "r.json"
@@ -290,10 +296,16 @@ class ApiContractTests(unittest.TestCase):
     def test_metric_responses(self):
         ok = api_contracts.metric_response("synthetic_demo", "mae", 0.5)
         self.assertEqual((ok["state"], ok["unit"], ok["value"]), ("AVAILABLE", "units_simulated", 0.5))
-        blocked = api_contracts.metric_response("freshretailnet_lt", "wape", None)
+        blocked = api_contracts.metric_response("rts_mendeley", "wape", None)
         self.assertEqual((blocked["state"], blocked["value"]), ("BLOCKED", None))
         with self.assertRaises(ValueError):
-            api_contracts.metric_response("freshretailnet_lt", "wape", 0.33)
+            api_contracts.metric_response("rts_mendeley", "wape", 0.33)
+        real = api_contracts.metric_response("freshretailnet_lt", "mae", 0.6)
+        self.assertEqual((real["state"], real["unit"]), ("AVAILABLE", "normalized_sales_index"))
+        money = api_contracts.metric_response("freshretailnet_lt", "revenue", None)
+        self.assertEqual(money["state"], "UNAVAILABLE")
+        with self.assertRaises(ValueError):  # no revenue can ever be produced for this source
+            api_contracts.metric_response("freshretailnet_lt", "revenue", 100.0)
         missing = api_contracts.metric_response("synthetic_demo", "mae", None)
         self.assertEqual((missing["state"], missing["value"]), ("UNAVAILABLE", None))
         for obj in (ok, blocked, missing):

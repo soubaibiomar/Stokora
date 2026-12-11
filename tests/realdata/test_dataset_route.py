@@ -42,7 +42,7 @@ class DatasetRouteTests(unittest.TestCase):
         body = json.loads(response.body)
         self.assertEqual(body["authority"], "server")
         selectable = {d["identity"]: d["selectable"] for d in body["datasets"]}
-        self.assertEqual(selectable, {"synthetic_demo": True, "freshretailnet_lt": False, "rts_mendeley": False})
+        self.assertEqual(selectable, {"synthetic_demo": True, "freshretailnet_lt": True, "rts_mendeley": False})
 
     def test_missing_registry_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

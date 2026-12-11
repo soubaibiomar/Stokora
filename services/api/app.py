@@ -37,6 +37,7 @@ from services.api.serving import (
     query_stock_risk,
 )
 from services.api.dataset_routes import build_dataset_router
+from services.api.frn_routes import build_frn_router
 from services.api.step09_routes import build_step09_router
 
 ID_PAT = r"^[A-Za-z0-9_:-]{1,64}$"
@@ -338,6 +339,7 @@ def create_app(
 
     app.include_router(build_step09_router())
     app.include_router(build_dataset_router())
+    app.include_router(build_frn_router())
     return app
 
 
