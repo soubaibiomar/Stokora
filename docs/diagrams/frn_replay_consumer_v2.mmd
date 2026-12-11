@@ -1,0 +1,13 @@
+%% Consommateur de rejeu v2 : un micro-lot, lectures bornées aux partitions de dates du lot
+flowchart TD
+  K[["Kafka SASL_SSL (topic par charge)<br/>maxOffsetsPerTrigger = 200 000"]] --> V["Validation de chaque enregistrement<br/>JSON, enveloppe, op = r, split train,<br/>identifiant recalculé (hache la date)"]
+  V -- "invalide" --> Q[("replay_quarantine<br/>ajout idempotent (txnVersion = lot)")]
+  V -- "valide" --> D["Doublons intra-lot : 1re livraison gardée<br/>contenus différents = collision"]
+  D --> L{"Recherche unique et mise en cache<br/>replay_events WHERE business_date IN (dates du lot)<br/>colonnes event_id, payload_sha256"}
+  L -- "absent" --> N["nouveau"]
+  L -- "même empreinte" --> A["déjà validé (doublon absorbé)"]
+  L -- "empreinte différente" --> C["collision → quarantaine<br/>l'original n'est jamais modifié"]
+  N --> W[("replay_events partitionnée par business_date<br/>ajout Delta idempotent (txnAppId / txnVersion)")]
+  W --> M[("replay_series_watermark<br/>max(date) par série, recalculé de tous les valides")]
+  M --> B[("replay_batches : métriques du lot")]
+  B --> CP["Le point de contrôle Kafka n'avance<br/>qu'après le retour du gestionnaire"]

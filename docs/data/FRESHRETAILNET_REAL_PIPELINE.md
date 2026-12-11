@@ -143,9 +143,24 @@ modifier l'image. Un test multi-lots (fixture synthétique) reproduit l'échec p
 |---|---:|---:|---|---|
 | A | 354 004 | 354 004 | 3 publications (708 008 doublons absorbés), 6 rejets en quarantaine, collision réelle rejetée, arrêt du consommateur (reprise 278 s), panne du broker (reprise 120 s), décalage 0, 0 écart avec Silver | PASS |
 | B | 696 772 | 696 772 | arrêt du consommateur (reprise 320 s), décalage 0, 0 écart | PASS |
-| C | 15 739 098 | — | non exécuté : la déduplication relit toute la table à chaque lot | NON TESTÉ |
+| C | 15 739 098 | 15 739 098 | consommateur v2 : 17 739 098 enregistrements (publication complète + 2 000 000 doublons), arrêt du consommateur et panne du broker repris, décalage 0, 0 clé manquante ou en trop, 0 écart de valeur ; 6 702 év./s | PASS (2026-12-11) |
 
-Le rejeu est donc qualifié en mode **borné** (A, B), pas en flux complet sur tout le jeu de données.
+Première qualification (2026-12-11 matin) : rejeu borné A et B ; le rejeu complet C a été qualifié après l'optimisation décrite en 5.1. L'injection d'invalides et de collisions a été qualifiée sur A/B et n'a pas été répétée à pleine volumétrie.
+
+### 5.1 Optimisation de la déduplication (consommateur v2, 2026-12-11)
+
+Diagramme : `docs/diagrams/frn_replay_consumer_v2.mmd`. Mesure avant correction (gestionnaire figé, 40 lots de 40 000
+événements réels) : chaque micro-lot relisait la table des événements au moins cinq fois ; les octets Delta lus par lot
+passaient de 28 Mo à 931 Mo quand la table atteignait 1,6 million de lignes (coût linéaire en la taille de la table).
+
+Principe retenu : l'identifiant d'un événement hache sa date métier ; un doublon ou une collision se trouve donc toujours
+dans la même partition de date que l'original. La table est partitionnée par `business_date` et la recherche de chaque lot
+est restreinte aux dates qu'il contient (élagage de partitions vérifié dans le plan d'exécution). Résultat mesuré sur les
+mêmes lots : 5 à 7 Mo lus par lot, indépendamment de la taille de la table ; 6 175 événements/s avec des lots de
+200 000 événements. Insertion par ajout Delta idempotent ; un lot rejoué après panne n'ajoute rien.
+
+Requalification avec v2 : A (3 publications, 1 062 018 enregistrements) → 354 004 événements uniques, 708 008 doublons
+absorbés, 6 rejets, collision rejetée ; B → 696 772 ; arrêt du consommateur et panne du broker repris ; aucun écart avec Silver.
 
 ## 6. Service des données et interface
 
@@ -176,6 +191,23 @@ Le rejeu est donc qualifié en mode **borné** (A, B), pas en flux complet sur t
   de la bibliothèque standard Python ; le fichier modifié est désormais bloqué.
 - Broker de rejeu isolé : SASL_SSL, identités producteur/consommateur séparées, ACL refusant tout par défaut,
   réseau interne sans port publié, secrets générés à l'exécution et jamais journalisés.
+
+## 8bis. Reproductibilité du modèle et évaluation finale
+
+- Le modèle réentraîné qui a émis la prévision de la semaine verrouillée le 2026-12-10 n'avait pas été persisté. Un
+  réentraînement contrôlé (configuration figée, graine 42) est désormais journalisé dans MLflow avec la somme de contrôle
+  de son artefact. Deux réentraînements indépendants donnent des prédictions identiques ; elles diffèrent légèrement de la
+  prévision émise (écart absolu moyen 0,070 pour une moyenne de 1,84 ; corrélation 0,981), cause la plus cohérente :
+  l'échantillonnage bootstrap de la forêt aléatoire dépend du partitionnement de l'entrée. Les deux versions sont conservées.
+- Le paquet d'évaluation finale est figé (prévisions, références, code, contrat, empreintes). Son exécution sur le split
+  verrouillé est refusée tant que le propriétaire ne l'a pas autorisée pour ce paquet exact ; le split n'a pas été ouvert.
+
+## 8ter. Autorisation du runtime : rôle, configuration et source
+
+Le traitement réel exige le rôle `spark`, une configuration d'exécution approuvée (racine en lecture seule, aucun
+privilège supplémentaire, aucune capacité, utilisateur non root) et un code source identique au manifeste d'un commit
+propre, rehaché dans le conteneur. Une image dont le contenu équivaut à un autre rôle, un fichier source modifié ou une
+configuration plus permissive sont refusés.
 
 ## 9. Limites
 
