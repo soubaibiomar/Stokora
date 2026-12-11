@@ -66,7 +66,7 @@ class ReplayV2RecoveryTests(unittest.TestCase):
 
     def run_stream(self, expect_failure=False):
         stream = self.spark.readStream.schema(SOURCE).option("maxFilesPerTrigger", 1).json(str(self.src))
-        q = (stream.writeStream.foreachBatch(kr.make_batch_handler(self.spark, self.out, "test-v2"))
+        q = (stream.writeStream.foreachBatch(kr.make_batch_handler(self.spark, self.out, "test-v2", source_revision="rev-fixture"))
              .option("checkpointLocation", str(self.out / "_checkpoint")).trigger(availableNow=True).start())
         try:
             q.awaitTermination()
@@ -158,7 +158,7 @@ class ReplayV2RecoveryTests(unittest.TestCase):
         self.assertTrue(any(wm_before[k] < "2024-03-06" for k in wm_before))       # it was stale after the crash
 
     def test_empty_batch(self):
-        handler = kr.make_batch_handler(self.spark, self.out, "test-v2")
+        handler = kr.make_batch_handler(self.spark, self.out, "test-v2", source_revision="rev-fixture")
         handler(self.spark.createDataFrame([], SOURCE), 0)
         b = self.batches()
         self.assertEqual((b[0]["input"], b[0]["inserted"], b[0]["rejected"]), (0, 0, 0))

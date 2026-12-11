@@ -68,7 +68,7 @@ class ReplayCompactionTests(unittest.TestCase):
 
     def run_stream(self):
         stream = self.spark.readStream.schema(SOURCE).option("maxFilesPerTrigger", 1).json(str(self.src))
-        q = (stream.writeStream.foreachBatch(kr.make_batch_handler(self.spark, self.out, "test-cmp"))
+        q = (stream.writeStream.foreachBatch(kr.make_batch_handler(self.spark, self.out, "test-cmp", source_revision="rev-fixture"))
              .option("checkpointLocation", str(self.out / "_checkpoint")).trigger(availableNow=True).start())
         q.awaitTermination()
         self.assertIsNone(q.exception())

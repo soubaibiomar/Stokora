@@ -54,7 +54,7 @@ class ReplayMultiBatchTests(unittest.TestCase):
 
     def run_stream(self, src: Path, out: Path):
         stream = self.spark.readStream.schema(SOURCE).option("maxFilesPerTrigger", 1).json(str(src))
-        q = (stream.writeStream.foreachBatch(kr.make_batch_handler(self.spark, out, "test-replay"))
+        q = (stream.writeStream.foreachBatch(kr.make_batch_handler(self.spark, out, "test-replay", source_revision="rev-fixture"))
              .option("checkpointLocation", str(out / "_checkpoint")).trigger(availableNow=True).start())
         q.awaitTermination()
         self.assertIsNone(q.exception())

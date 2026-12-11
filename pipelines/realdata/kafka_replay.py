@@ -138,8 +138,14 @@ def _fault(stage: str, batch_id: int) -> None:
         raise RuntimeError(f"injected replay fault at {stage} of batch {batch_id}")
 
 
-def _validated(raw: DataFrame) -> DataFrame:
-    """Parse and classify every record; `reasons` empty means structurally valid."""
+def _validated(raw: DataFrame, source_revision: str = frn.PINNED_REVISION) -> DataFrame:
+    """Parse and classify every record; `reasons` empty means structurally valid.
+
+    Identity guarantee: the event_id is recomputed from (dataset, revision, split, store, product, business_date, kind)
+    and must match. Two identity fields are free-form strings and are pinned so that the same business record can
+    never be re-sent under a second, equally self-consistent id (which would evade duplicate and collision detection):
+    business_date must be a canonical, real calendar date (yyyy-MM-dd) and source_revision must be the replayed
+    dataset revision."""
     # Spark 4 from_json (PERMISSIVE) yields an all-null struct, not null, for invalid JSON: detect it explicitly.
     parsed_ok = F.get_json_object("raw_value", "$").isNotNull()
     j = raw.withColumn("e", F.when(parsed_ok, F.from_json("raw_value", EVENT)))
@@ -159,12 +165,16 @@ def _validated(raw: DataFrame) -> DataFrame:
         F.when(e.isNotNull() & (e.source_split != "train"), F.lit("LOCKED_OR_UNKNOWN_SPLIT")),
         F.when(e.isNotNull() & (e.dataset_identity != frn.DATASET_IDENTITY), F.lit("FOREIGN_DATASET")),
         F.when(e.isNotNull() & (e.is_simulated != F.lit(False)), F.lit("SIMULATION_FLAG_MISMATCH")),
+        F.when(e.isNotNull() & e.business_date.isNotNull()
+               & (F.coalesce(F.date_format(F.try_to_timestamp(e.business_date, F.lit("yyyy-MM-dd")), "yyyy-MM-dd"),
+                             F.lit("")) != e.business_date), F.lit("INVALID_BUSINESS_DATE")),
+        F.when(e.isNotNull() & (e.source_revision != F.lit(source_revision)), F.lit("UNEXPECTED_SOURCE_REVISION")),
         # the id hashes business_date: a valid id therefore pins the event to exactly one date partition
         F.when(e.isNotNull() & (recomputed != e.event_id), F.lit("EVENT_ID_MISMATCH"))))
     return j.withColumn("reasons", reasons)
 
 
-def make_batch_handler(spark: SparkSession, out: Path, query_id: str):
+def make_batch_handler(spark: SparkSession, out: Path, query_id: str, *, source_revision: str = frn.PINNED_REVISION):
     """Optimized consumer (v2). Per micro-batch, replay_events is read once, restricted to the batch's business_date
     partitions and to (event_id, payload_sha256): partition- and column-pruned, so the cost follows the dates in the
     batch, not the size of the table. Exactness is kept because a valid event_id hashes its business_date
@@ -182,7 +192,7 @@ def make_batch_handler(spark: SparkSession, out: Path, query_id: str):
         session = batch.sparkSession
         raw = batch.select(F.col("value").cast("string").alias("raw_value"), "partition", "offset",
                            F.col("timestamp").alias("kafka_timestamp")).cache()
-        checked = _validated(raw).cache()
+        checked = _validated(raw, source_revision).cache()
         good = (checked.where(F.size("reasons") == 0)
                 .select("e.*", "partition", "offset", "kafka_timestamp")
                 .withColumn("payload_sha256", F.sha2(F.to_json("payload"), 256)))
@@ -323,6 +333,35 @@ def checkpoint_offsets(out: Path) -> dict:
     return {int(k): int(v) for k, v in json.loads(last.read_text().splitlines()[-1])[TOPIC].items()}
 
 
+def ordering_metrics(ev: DataFrame) -> dict:
+    """Ordering evidence over committed events (each row keeps the Kafka partition/offset of its first delivery).
+
+    - per_series_order_violations (gated, must be 0): within one series (the Kafka key store|product), events ordered
+      by (partition, offset) must have increasing replay sequence. This is the ordering Kafka guarantees (per key)
+      and the only ordering the consumer relies on (watermark and late-arrival flags are per series).
+    - partition_sequence_inversions_informational (NOT a correctness property): adjacent records of a Kafka partition
+      whose global replay sequence decreases. The publisher writes from several Spark tasks into every Kafka
+      partition concurrently (Spark task hashing != Kafka key partitioner), so records of different series interleave
+      in an order that depends on producer timing. Split into cross_series (expected, informational) and same_series
+      (must be 0; a same-series inversion would also appear in per_series_order_violations). Computed from stored
+      partition/offset columns only: independent of Parquet file layout, unchanged by compaction.
+      Formerly reported as `partition_order_violations` (= total).
+    """
+    w = Window.partitionBy("partition").orderBy("offset")
+    adj = (ev.withColumn("prev_seq", F.lag("sequence").over(w))
+           .withColumn("prev_store", F.lag("store_id").over(w)).withColumn("prev_product", F.lag("product_id").over(w))
+           .where(F.col("prev_seq") > F.col("sequence")))
+    inv = adj.agg(F.count(F.lit(1)).alias("total"),
+                  F.sum(F.when((F.col("prev_store") == F.col("store_id")) & (F.col("prev_product") == F.col("product_id")), 1)
+                        .otherwise(0)).alias("same")).first()
+    series_order = (ev.withColumn("prev", F.lag("sequence").over(Window.partitionBy("store_id", "product_id").orderBy("partition", "offset")))
+                    .where(F.col("prev") > F.col("sequence")).count())
+    total, same = int(inv["total"] or 0), int(inv["same"] or 0)
+    return {"per_series_order_violations": series_order,
+            "partition_sequence_inversions_informational": {"total": total, "cross_series": total - same,
+                                                            "same_series": same}}
+
+
 def reconcile(spark: SparkSession, out: Path, silver_path: Path, published: dict, ends: dict) -> dict:
     ev = spark.read.format("delta").load(str(out / EVENTS))
     silver = spark.read.format("delta").load(str(silver_path)).where(F.col("source_split") == "train").select(
@@ -344,11 +383,7 @@ def reconcile(spark: SparkSession, out: Path, silver_path: Path, published: dict
         F.sum(F.when((F.col("b_cens") != F.col("r_cens")) | (F.col("b_state") != F.col("r_state")), 1).otherwise(0)).alias("class_diff"),
         F.sum("b_sales").alias("b_total"), F.sum("r_sales").alias("r_total")).first()
     ids = ev.agg(F.count(F.lit(1)).alias("n"), F.countDistinct("event_id").alias("d")).first()
-    w = Window.partitionBy("partition").orderBy("offset")
-    order_violations = (ev.withColumn("prev_seq", F.lag("sequence").over(w))
-                        .where(F.col("prev_seq") > F.col("sequence")).count())
-    series_order = (ev.withColumn("prev", F.lag("sequence").over(Window.partitionBy("store_id", "product_id").orderBy("partition", "offset")))
-                    .where(F.col("prev") > F.col("sequence")).count())
+    ordering = ordering_metrics(ev)
     batches = spark.read.format("delta").load(str(out / BATCHES))
     b = batches.agg(F.count(F.lit(1)).alias("batches"), F.sum("input").alias("consumed"), F.sum("inserted").alias("inserted"),
                     F.sum("rejected").alias("rejected"), F.sum("duplicates_in_batch").alias("dup_batch"),
@@ -370,7 +405,8 @@ def reconcile(spark: SparkSession, out: Path, silver_path: Path, published: dict
         "consumer_busy_seconds": round(float(b["busy_s"] or 0), 3),
         "throughput_events_per_busy_second": round(float(b["consumed"] or 0) / float(b["busy_s"]), 1) if b["busy_s"] else None,
         "end_offsets": ends, "checkpoint_offsets": committed, "consumer_lag": lag,
-        "partition_order_violations": order_violations, "per_series_order_violations": series_order,
+        "per_series_order_violations": ordering["per_series_order_violations"],
+        "partition_sequence_inversions_informational": ordering["partition_sequence_inversions_informational"],
         "batch_vs_speed": {"silver_rows": silver_rows, "expected_events": 2 * silver_rows,
                            "speed_only_keys": int(r["speed_only"] or 0), "batch_only_keys": int(r["batch_only"] or 0),
                            "sales_value_differences": int(r["sales_diff"] or 0),
