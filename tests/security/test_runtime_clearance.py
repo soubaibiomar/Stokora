@@ -51,10 +51,13 @@ class DecisionTests(unittest.TestCase):
     def test_measure_execution_reads_proc(self):
         with tempfile.TemporaryDirectory() as d:
             Path(d, "self").mkdir()
-            Path(d, "self/status").write_text("Uid:\t1002\t1002\t1002\t1002\nNoNewPrivs:\t1\nCapEff:\t0000000000000000\n")
+            Path(d, "self/status").write_text("Uid:\t1002\t1002\t1002\t1002\nNoNewPrivs:\t1\nCapEff:\t0000000000000000\nCapBnd:\t0000000000000000\n")
             Path(d, "mounts").write_text("overlay / overlay ro,relatime 0 0\nproc /proc proc rw 0 0\n")
             got = rc.measure_execution(Path(d))
             self.assertTrue(got["read_only_rootfs"] and got["no_new_privileges"] and got["no_capabilities"] and got["non_root"])
+            # non-root with Docker's default bounding set: effective set empty, bounding set not -> not approved
+            Path(d, "self/status").write_text("Uid:\t1002\t1002\t1002\t1002\nNoNewPrivs:\t1\nCapEff:\t0000000000000000\nCapBnd:\t00000000a80425fb\n")
+            self.assertFalse(rc.measure_execution(Path(d))["no_capabilities"])
             Path(d, "mounts").write_text("overlay / overlay rw,relatime 0 0\n")
             Path(d, "self/status").write_text("Uid:\t0\t0\t0\t0\nNoNewPrivs:\t0\nCapEff:\t00000000a80425fb\n")
             got = rc.measure_execution(Path(d))

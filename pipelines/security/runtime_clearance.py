@@ -143,7 +143,9 @@ def measure_execution(proc: Path = Path("/proc")) -> dict:
             status[k.strip()] = v.strip()
     root_opts = next((ln.split()[3] for ln in mounts_text.splitlines() if ln.split()[1:2] == ["/"]), "")
     return {"read_only_rootfs": root_opts.split(",")[0] == "ro", "no_new_privileges": status.get("NoNewPrivs") == "1",
-            "no_capabilities": int(status.get("CapEff", "1"), 16) == 0,
+            # approved = --cap-drop ALL: both the effective AND the bounding set must be empty (a non-root process
+            # already has CapEff=0 with Docker's default bounding set, which is not the approved configuration)
+            "no_capabilities": int(status.get("CapEff", "1"), 16) == 0 and int(status.get("CapBnd", "1"), 16) == 0,
             "non_root": status.get("Uid", "0").split()[0] not in ("", "0")}  # real uid; absent line -> root (fail closed)
 
 
