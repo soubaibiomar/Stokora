@@ -39,7 +39,8 @@ TRAIN = Path("parquet/train/train.parquet")
 KEY = ["store_id", "product_id"]
 
 
-def spark_session(app: str, driver_memory: str = "2g", partitions: int = 8, *, append_only: bool = True) -> SparkSession:
+def spark_session(app: str, driver_memory: str = "2g", partitions: int = 8, *, append_only: bool = True,
+                  extra_jars: str = "", conf: dict | None = None) -> SparkSession:
     """append_only=True for Bronze (immutable source record); False for recomputable Silver/Gold publications,
     which are overwritten as complete snapshots. The Delta time-travel retention guard stays enforced in both."""
     from pipelines.storage.bronze import JARS
@@ -52,7 +53,8 @@ def spark_session(app: str, driver_memory: str = "2g", partitions: int = 8, *, a
              .config("spark.sql.shuffleExchange.maxThreadThreshold", "16")
              .config("spark.sql.resultQueryStage.maxThreadThreshold", "16")
              .config("spark.databricks.delta.properties.defaults.appendOnly", "true" if append_only else "false")
-             .config("spark.jars", JARS)
+             .config("spark.jars", ",".join(j for j in (JARS, extra_jars) if j))
+             .config(map=dict(conf or {}))
              .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
              .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
              .getOrCreate())
