@@ -1,0 +1,14 @@
+{
+  "subject": "FreshRetailNet-LT locked publisher evaluation split (70,000 rows, 2025-07-14..2025-07-20)",
+  "status": "PENDING_OWNER_AUTHORIZATION",
+  "authorized_by": null,
+  "authorization_date": null,
+  "reference": null,
+  "package_sha256": null,
+  "rules": [
+    "Only the owner may set status to AUTHORIZED, with authorized_by, authorization_date, reference and the exact package_sha256 of _final_evaluation_package.json.",
+    "Any change to the frozen forecasts, the model reference or the evaluation code changes the package digest and invalidates the authorization.",
+    "The evaluation is a final controlled assessment: its results must not be used for model selection, feature tuning or threshold optimization.",
+    "Until AUTHORIZED, pipelines.ml.frn_final_evaluation execute refuses to run before any access to the locked split."
+  ]
+}
