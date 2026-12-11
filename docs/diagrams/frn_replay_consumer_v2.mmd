@@ -1,6 +1,6 @@
 %% Consommateur de rejeu v2 : un micro-lot, lectures bornées aux partitions de dates du lot
 flowchart TD
-  K[["Kafka SASL_SSL (topic par charge)<br/>maxOffsetsPerTrigger = 200 000"]] --> V["Validation de chaque enregistrement<br/>JSON, enveloppe, op = r, split train,<br/>identifiant recalculé (hache la date)"]
+  K[["Kafka SASL_SSL (topic par charge)<br/>maxOffsetsPerTrigger = 200 000"]] --> V["Validation de chaque enregistrement<br/>JSON, enveloppe, op = r, split train,<br/>date canonique et réelle, révision rejouée,<br/>identifiant recalculé (hache la date)"]
   V -- "invalide" --> Q[("replay_quarantine<br/>ajout idempotent (txnVersion = lot)")]
   V -- "valide" --> D["Doublons intra-lot : 1re livraison gardée<br/>contenus différents = collision"]
   D --> L{"Recherche unique et mise en cache<br/>replay_events WHERE business_date IN (dates du lot)<br/>colonnes event_id, payload_sha256"}

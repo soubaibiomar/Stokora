@@ -162,6 +162,27 @@ mêmes lots : 5 à 7 Mo lus par lot, indépendamment de la taille de la table ; 
 Requalification avec v2 : A (3 publications, 1 062 018 enregistrements) → 354 004 événements uniques, 708 008 doublons
 absorbés, 6 rejets, collision rejetée ; B → 696 772 ; arrêt du consommateur et panne du broker repris ; aucun écart avec Silver.
 
+**Identité immuable des événements (clôture, 2026-12-11).** L'identifiant est recalculé à partir des champs d'identité,
+mais deux d'entre eux étaient des chaînes libres : un enregistrement renvoyé avec une date non canonique (« 2024-3-1 ») ou
+une autre révision de source, accompagné d'un identifiant recalculé, était accepté comme second événement et échappait à
+la détection des doublons et des collisions (démontré sur l'ancien code : 22 événements validés au lieu de 20) ; une date
+impossible (« 2024-02-30 ») faisait échouer le micro-lot (message bloquant). Le consommateur exige désormais une date
+réelle au format canonique `yyyy-MM-dd` (`INVALID_BUSINESS_DATE`) et la révision rejouée (`UNEXPECTED_SOURCE_REVISION`).
+Le test `test_replay_identity` couvre : doublons anciens et récents après compactage, collisions sur partitions compactées
+et récentes, identifiant périmé avec date déplacée, dates non canoniques et impossibles, révision étrangère, arrivée
+tardive, reprise sur le même point de contrôle et rejeu intégral. Le rejeu réel accepté n'est pas concerné (dates
+canoniques, révision épinglée, réconciliation exacte).
+
+**Ordre des événements.** L'ancien compteur `partition_order_violations = 2 614 082` mesurait les inversions de la séquence
+globale entre enregistrements adjacents d'une même partition Kafka (ordre des offsets). Le publicateur écrit dans chaque
+partition Kafka depuis plusieurs tâches Spark ; des séries différentes s'y entrelacent. Kafka ne garantit que l'ordre par
+clé (`store|product`), et le consommateur ne dépend que de l'ordre par série (filigrane et retards par série). La
+décomposition sur la table acceptée (et sur sa copie compactée, valeurs identiques, car calculées depuis les colonnes
+partition/offset et non depuis la disposition Parquet) donne : 2 614 082 inversions, **toutes entre séries différentes**,
+**0 dans une même série** ; `per_series_order_violations = 0`. Le compteur est renommé
+`partition_sequence_inversions_informational {total, cross_series, same_series}` ; le critère d'acceptation
+(`per_series_order_violations = 0`) est inchangé.
+
 ### 5.2 Maintenance Delta : compactage ciblé (2026-12-11)
 
 Diagramme : `docs/diagrams/frn_replay_compaction.mmd`. Module `pipelines/realdata/replay_maintenance.py`.
@@ -197,6 +218,12 @@ Régression Kafka réelle sur la charge A : arrêt brutal et reprise du consomma
 injectés, compactage concurrent d'une consommation en cours, panne et reprise du broker, deux compactages, réconciliation
 PASS. Les événements tardifs restent couverts par le test fichier `test_replay_compaction`, pas sur le topic réel.
 
+**Procédure opérationnelle** : `docs/data/REPLAY_DELTA_MAINTENANCE.md` (éligibilité, déclenchement manuel ou planifié,
+verrou de maintenance exclusif, concurrence lecteurs/écrivain, reprise après panne, `SetTransaction`, observabilité,
+rétention sans `VACUUM`, retour arrière). L'action `maintain` a été exécutée sur une copie complète (`Cfull_ctl`) :
+4 234 → 770 fichiers, 8 commits, 150 s de compactage, 15 739 098 lignes identiques, statut PASS. L'adoption sur la table
+acceptée est préparée mais non exécutée (décision du propriétaire).
+
 ## 6. Service des données et interface
 
 - **Instantané de service** : JSON borné construit uniquement depuis les tables Gold publiées et le rapport de
@@ -216,6 +243,10 @@ PASS. Les événements tardifs restent couverts par le test fichier `test_replay
   refusés (409), accès inter-tenant refusé (403), panne de PostgreSQL → 503 et état d'erreur, reprise après restauration.
   Cette recette a révélé un défaut corrigé : après redémarrage de la base, les connexions mortes du pool produisaient un
   500 persistant ; elles sont maintenant écartées (503) et la requête suivante se reconnecte.
+  Clôture (image `stokora-web:final-r2`) : 23/23 de nouveau, plus une suite dédiée à la reprise (14/14) — pool périmé
+  après redémarrage de PostgreSQL (aucun 500, reconnexion sans redémarrer l'API), 16 requêtes concurrentes pendant la
+  panne (503 uniquement), requêtes pendant le redémarrage (503 puis 200), aucune fuite (6 sessions serveur stables pour
+  un pool de 8 après 5 × 24 requêtes). Filtres de statut corrigés (plus de troncature de « Rejetées » de 360 à 1920 px).
 
 ## 7. Mesures de performance
 
@@ -234,6 +265,18 @@ PASS. Les événements tardifs restent couverts par le test fichier `test_replay
   de la bibliothèque standard Python ; le fichier modifié est désormais bloqué.
 - Broker de rejeu isolé : SASL_SSL, identités producteur/consommateur séparées, ACL refusant tout par défaut,
   réseau interne sans port publié, secrets générés à l'exécution et jamais journalisés.
+- **Content-Security-Policy appliquée** (clôture, diagramme `docs/diagrams/web_csp_flow.mmd`) : le proxy Next.js
+  (`services/web/src/proxy.ts`) génère pour chaque requête de page un nonce aléatoire de 128 bits et envoie une politique
+  bloquante (pas de mode « report-only ») : `script-src 'self' 'nonce-…'` sans `'unsafe-eval'` ni `'strict-dynamic'`,
+  `script-src-attr 'none'`, `style-src 'self' 'nonce-…'`, `connect-src 'self'`, `img-src 'self' data:`,
+  `object-src`/`frame-src`/`worker-src`/`media-src 'none'`, `base-uri 'none'`, `form-action 'self'`,
+  `frame-ancestors 'none'`. Les routes `/api/*` reçoivent `default-src 'none'`. Exception documentée et minimale :
+  `style-src-attr 'unsafe-inline'` (attributs `style` générés par React/recharts, valeurs dynamiques, 88 occurrences
+  mesurées ; les éléments `<style>` restent soumis au nonce). `upgrade-insecure-requests` et HSTS ne sont pas envoyés
+  pour ne pas casser l'accès HTTP local ; ils relèvent du proxy TLS en déploiement. Recette navigateur : 30/30, aucune
+  violation légitime sur 11 pages en bureau et mobile, charges utiles inoffensives bloquées (script en ligne, script
+  étranger, minuterie à chaîne, gestionnaire en ligne, URL `javascript:`, requête et image étrangères, `<base>`,
+  soumission de formulaire étrangère, intégration en cadre).
 
 ## 8bis. Reproductibilité du modèle et évaluation externe
 
@@ -279,5 +322,9 @@ configuration plus permissive sont refusés.
   pas sur tout C. La prévision émise v1 provient d'un modèle non persisté (seule v2 est reproductible).
 - Décisions d'approvisionnement : stocks, coûts, délais et budget sont des hypothèses de scénario (jeu synthétique) ;
   indisponibles pour FreshRetailNet-LT. Aucune commande fournisseur n'est transmise.
-- En-tête Content-Security-Policy absent de l'interface web (risque résiduel, pas de régression).
+- CSP : l'exception `style-src-attr 'unsafe-inline'` reste nécessaire (attributs `style` dynamiques) ; les scripts
+  et les éléments `<style>` sont protégés par nonce. HSTS et `upgrade-insecure-requests` dépendent du proxy TLS du
+  déploiement, non qualifié ici.
+- Ordre global des événements dans une partition Kafka non garanti (entrelacement entre séries, informatif) ; seul
+  l'ordre par série est garanti et contrôlé.
 - Le code applicatif monté (`/src`) est lié à chaque exécution par son commit, mais n'entre pas dans l'empreinte du runtime.

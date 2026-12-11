@@ -1,0 +1,8 @@
+%% Content-Security-Policy de l'interface web STOKORA (nonce par requête, politique bloquante)
+flowchart LR
+  B["Navigateur"] -->|"GET /page"| P["proxy.ts (Next.js 16)<br/>nonce aléatoire 128 bits<br/>authentification / redirection"]
+  P -->|"en-têtes de requête :<br/>Content-Security-Policy + x-nonce"| R["Rendu serveur dynamique<br/>(await connection())<br/>Next applique le nonce à ses scripts et styles"]
+  R -->|"HTML + CSP bloquante<br/>script-src 'self' 'nonce-…'<br/>frame-ancestors 'none'"| B
+  B -->|"fetch /api/proxy/*"| A["BFF /api/* : CSP default-src 'none'<br/>liste d'autorisation, cookie de session, CSRF"]
+  A -->|"réseau interne"| API["API FastAPI"]
+  X["Script étranger, gestionnaire en ligne,<br/>eval par chaîne, cadre, formulaire étranger"] -. "bloqué par le navigateur" .-> B
