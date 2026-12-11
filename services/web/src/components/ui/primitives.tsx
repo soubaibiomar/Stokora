@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Info, RefreshCw, ShieldAlert, TriangleAlert } from "lucide-react";
 import type { Tone } from "@/lib/labels";
 import { DUR, EASE, gsap, prefersReducedMotion } from "@/lib/motion";
@@ -307,6 +307,7 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   size = "md",
   idPrefix,
+  fill = false,
 }: {
   options: Array<{ value: T; label: React.ReactNode; tone?: Tone }>;
   value: T;
@@ -314,6 +315,8 @@ export function SegmentedControl<T extends string>({
   ariaLabel: string;
   size?: "sm" | "md";
   idPrefix?: string;
+  /** Span the container width, tabs sized to their labels: for narrow columns where the inline pill would overflow. */
+  fill?: boolean;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const indRef = useRef<HTMLSpanElement>(null);
@@ -325,7 +328,9 @@ export function SegmentedControl<T extends string>({
     if (!wrap || !ind) return;
     const btn = wrap.querySelector<HTMLButtonElement>(`[data-value="${CSS.escape(value)}"]`);
     if (!btn) return;
-    const target = { x: btn.offsetLeft, width: btn.offsetWidth };
+    const target = fill
+      ? { x: btn.offsetLeft, y: btn.offsetTop, width: btn.offsetWidth, height: btn.offsetHeight }
+      : { x: btn.offsetLeft, width: btn.offsetWidth };
     if (first.current || prefersReducedMotion()) {
       gsap.set(ind, target);
       first.current = false;
@@ -333,6 +338,19 @@ export function SegmentedControl<T extends string>({
       gsap.to(ind, { ...target, duration: DUR.component, ease: EASE.out, overwrite: "auto" });
     }
   }, [value, options.length]);
+
+  // Tab widths follow the container in fill mode: keep the indicator on the active tab when the layout resizes.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const ind = indRef.current;
+    if (!fill || !wrap || !ind || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      const btn = wrap.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+      if (btn) gsap.set(ind, { x: btn.offsetLeft, y: btn.offsetTop, width: btn.offsetWidth, height: btn.offsetHeight });
+    });
+    ro.observe(wrap);
+    return () => ro.disconnect();
+  }, [fill]);
 
   const onKey = (e: React.KeyboardEvent) => {
     const idx = options.findIndex((o) => o.value === value);
@@ -350,12 +368,21 @@ export function SegmentedControl<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKey}
-      className={cx("relative inline-flex max-w-full overflow-x-auto rounded-full bg-sunken p-1 [scrollbar-width:none]", size === "sm" ? "h-10" : "h-12")}
+      className={cx(
+        "relative max-w-full bg-sunken p-1",
+        // fill: 2 x 2 grid on narrow screens (four labels cannot fit one row at 360 px), one row from sm up.
+        fill
+          ? cx("grid w-full grid-cols-2 gap-1 rounded-[20px] sm:flex sm:gap-0 sm:rounded-full", size === "sm" ? "sm:h-10" : "sm:h-12")
+          : cx("inline-flex overflow-x-auto rounded-full [scrollbar-width:none]", size === "sm" ? "h-10" : "h-12")
+      )}
     >
       <span
         ref={indRef}
         aria-hidden="true"
-        className="absolute left-0 top-1 bottom-1 rounded-full bg-surface shadow-[0_2px_8px_-2px_rgba(75,37,200,0.28)]"
+        className={cx(
+          "absolute left-0 rounded-full bg-surface shadow-[0_2px_8px_-2px_rgba(75,37,200,0.28)]",
+          fill ? "top-0" : "top-1 bottom-1"
+        )}
         style={{ width: 0 }}
       />
       {options.map((o) => {
@@ -373,7 +400,8 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(o.value)}
             className={cx(
               "relative z-[1] inline-flex items-center gap-2 whitespace-nowrap rounded-full font-semibold transition-colors duration-150",
-              size === "sm" ? "px-3.5 text-[12.5px]" : "px-5 text-[13px]",
+              fill && "h-8 justify-center sm:h-auto sm:flex-auto",
+              size === "sm" ? (fill ? "px-2 text-[12.5px]" : "px-3.5 text-[12.5px]") : "px-5 text-[13px]",
               active ? "text-indigo-strong" : "text-ink-3 hover:text-ink"
             )}
           >

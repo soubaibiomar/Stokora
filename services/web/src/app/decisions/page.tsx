@@ -123,6 +123,7 @@ export default function DecisionsPage() {
             <SegmentedControl<StatusFilter>
               ariaLabel="Filtrer par statut"
               size="sm"
+              fill
               value={status}
               onChange={setStatus}
               options={[
