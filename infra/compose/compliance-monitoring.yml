@@ -1,0 +1,41 @@
+name: stokora-compliance-monitoring
+services:
+  api:
+    image: sha256:35a7faf44501dfddb338cc5b39a823c1469bc9a09ec049fba2cb3ad126612dc6
+    user: "1002:1002"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1600m
+    cpus: 1.5
+    pids_limit: 256
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=384m
+    environment:
+      HOME: /tmp
+      SPARK_LOCAL_IP: 127.0.0.1
+      PYTHONDONTWRITEBYTECODE: "1"
+      STOKORA_API_GOLD_ROOT: /tmp/no-snapshot
+      STOKORA_API_JWT_SECRET: ${STOKORA_MONITORING_TEST_JWT:?Set an ephemeral local fixture value}
+    volumes:
+      - ../..:/app:ro
+    healthcheck:
+      disable: true
+    working_dir: /app
+    entrypoint: [python, -m, uvicorn, services.api.app:app, --host, 0.0.0.0, --port, "8000"]
+  prometheus:
+    image: sha256:d1216f0e872762b73e7039e6aab3f1f554b1afe7eb2cc2c8ac69bbce757ef0dd
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 64
+    tmpfs:
+      - /prometheus:rw,nosuid,nodev,size=64m,uid=65534,gid=65534
+    volumes:
+      - ../prometheus/compliance.yml:/etc/prometheus/prometheus.yml:ro
+      - ../prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+networks:
+  default:
+    internal: true

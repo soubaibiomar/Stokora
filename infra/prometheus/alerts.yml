@@ -12,7 +12,7 @@ groups:
           component: api
         annotations:
           summary: "STOKORA API indisponible (scrape target down)"
-          description: "Le service FastAPI step11-api ne répond plus au scrape Prometheus depuis > 10s."
+          description: "Le service FastAPI ne répond plus au scrape Prometheus depuis plus de dix secondes."
 
       - alert: StokoraApiHighErrorRate
         expr: sum(rate(stokora_api_errors_total{status=~"5.."}[2m])) > 0.05

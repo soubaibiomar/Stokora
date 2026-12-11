@@ -11,17 +11,7 @@ from typing import Any
 HTTP_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
 SOLVER_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0)
 
-# Normalize dynamic path IDs so Prometheus label cardinality NEVER explodes (no decision_id / product_id!)
-def normalize_route(path: str) -> str:
-    if path.startswith("/api/v1/decisions/dec-"):
-        if path.endswith("/approve"):
-            return "/api/v1/decisions/{id}/approve"
-        if path.endswith("/reject"):
-            return "/api/v1/decisions/{id}/reject"
-        if path.endswith("/audit"):
-            return "/api/v1/decisions/{id}/audit"
-        return "/api/v1/decisions/{id}"
-    return path
+HTTP_METHODS = frozenset(("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"))
 
 
 class MetricsRegistry:
@@ -45,25 +35,15 @@ class MetricsRegistry:
         self.approval_transitions: dict[str, int] = defaultdict(int)
         self.approval_conflicts: dict[str, int] = defaultdict(int)
 
-        # Pipeline, CDC & ML gauges (updated from committed manifests / health checks)
-        self.gauges: dict[str, float] = {
-            "stokora_cdc_stalled": 0.0,
-            "stokora_cdc_healthy_idle": 1.0,
-            "stokora_forecast_complete_7d_total": 25824.0,
-            "stokora_forecast_incomplete_7d_total": 2896.0,
-            "stokora_p01_locked_test_mae": 3.057842,
-            "stokora_p01_locked_test_wape": 0.231651,
-            "stokora_p02_locked_test_f1": 0.831169,
-            "stokora_airflow_last_dag_success": 1.0,
-            "stokora_reporting_projection_rows": 0.0,
-        }
+        # Emit a pipeline gauge only after its producer reports an observation.
+        self.gauges: dict[str, float] = {}
 
     def inc_active(self, delta: int) -> None:
         with self._lock:
             self.http_active = max(0, self.http_active + delta)
 
-    def observe_http(self, method: str, path: str, status_code: int, duration_s: float) -> None:
-        route = normalize_route(path)
+    def observe_http(self, method: str, route: str, status_code: int, duration_s: float) -> None:
+        method = method if method in HTTP_METHODS else "OTHER"
         sc = str(status_code)
         with self._lock:
             self.http_requests[(method, route, sc)] += 1

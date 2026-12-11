@@ -107,12 +107,15 @@ def create_app(
     async def security_headers(request: Request, call_next):
         t0 = time.perf_counter()
         REGISTRY.inc_active(1)
+        status = 500
         try:
             response = await call_next(request)
+            status = response.status_code
         finally:
             REGISTRY.inc_active(-1)
-        if request.url.path != "/metrics":
-            REGISTRY.observe_http(request.method, request.url.path, response.status_code, time.perf_counter() - t0)
+            route = getattr(request.scope.get("route"), "path", "__unmatched__")
+            if route != "/metrics":
+                REGISTRY.observe_http(request.method, route, status, time.perf_counter() - t0)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Cache-Control"] = "no-store"
