@@ -77,6 +77,16 @@ try {
     check("desktop: evaluation coverage per fold shown", /17 origines du pli/.test(text) && /Éligibles/.test(text) && /séries évaluées à l.origine de validation/.test(text));
     check("desktop: pipeline states from server incl. historical replay", /Rejeu historique Kafka/.test(text) && /Gold publié/.test(text) && /pas d.une capture de\s+changements/.test(text));
     check("desktop: locked test week never scored (forecast issued, targets locked)", /cibles verrouillées/.test(text));
+    const replayState = await page.evaluate(async () => {
+      const c = await (await fetch("/api/proxy/api/v1/datasets/capabilities", { credentials: "same-origin" })).json();
+      return c.datasets.find((d) => d.identity === "freshretailnet_lt")?.pipeline_states?.historical_replay_available;
+    });
+    const replayPill = await page.evaluate(() => {
+      const li = [...document.querySelectorAll("li")].find((x) => /Rejeu historique Kafka/.test(x.innerText));
+      return li ? li.innerText : "";
+    });
+    const expected = { PASS: "Validé", PARTIAL: "Partiel", FAIL: "Échec", BLOCKED: "Bloqué" }[replayState] || "Non testé";
+    check("desktop: replay status shown exactly as the server catalogue states it", replayPill.includes(expected), `${replayState} -> ${replayPill.replace(/\s+/g, " ")}`);
     check("desktop: attribution and snapshot hash shown", /CC BY 4\.0/.test(text) && /instantané [0-9a-f]{6,}/.test(text));
     await page.screenshot({ path: path.join(outDir, "donnees_reelles_desktop_1440.png"), fullPage: true });
     // filter: category -> one real request with the parameter, chart still rendered
