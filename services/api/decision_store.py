@@ -90,7 +90,11 @@ class DecisionStore:
             try:
                 conn = self._pool.get_nowait()
             except Empty:
-                conn = self._open_conn()
+                try:
+                    conn = self._open_conn()
+                except Exception:  # unreachable/refused/authentication: a dependency outage, not an internal error
+                    raise HTTPException(status_code=503, detail={"code": "decision_store_unreachable",
+                                                                 "message": "Decision database unreachable"}) from None
             cur = conn.cursor()
             try:
                 yield conn, cur
