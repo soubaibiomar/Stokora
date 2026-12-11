@@ -27,7 +27,10 @@ UI = {"spark.ui.enabled": "true", "spark.ui.port": "4040", "spark.ui.retainedJob
       "spark.ui.retainedStages": "100000", "spark.sql.ui.retainedExecutions": "100000"}
 
 
-def _load(spark, table: Path, version: int):
+def _load(spark, table, version):
+    """version: an int (time travel on `table`) or a Path (latest snapshot of another table copy)."""
+    if isinstance(version, Path):
+        return spark.read.format("delta").load(str(version))
     return spark.read.format("delta").option("versionAsOf", int(version)).load(str(table))
 
 
@@ -47,7 +50,8 @@ def measure(probe, fn) -> dict:
     return {"seconds": round(s, 4), "files_read": m["sql_files_read"], "bytes_read": m["sql_bytes_read"], "value": value}
 
 
-def reads(spark, table: Path, before: int, after: int, repeats: int) -> dict:
+def reads(spark, table: Path, before, after, repeats: int) -> dict:
+    """before/after: Delta versions of `table`, or two table copies compared at their latest snapshots (no time travel)."""
     jvm = spark._jvm
     probe = Probe()
     sets = date_sets(spark, table, after)
@@ -82,7 +86,7 @@ def reads(spark, table: Path, before: int, after: int, repeats: int) -> dict:
                               "files_read": vals[-1]["files_read"], "bytes_read": vals[-1]["bytes_read"], "result": vals[-1]["value"]}
             else:
                 summary[k] = round(statistics.median(vals), 4)
-        out["before" if version == before else "after"] = {"version": version, **summary}
+        out["before" if version == before else "after"] = {"version": str(version), **summary}
     out["results_identical"] = all(out["before"][k]["result"] == out["after"][k]["result"]
                                    for k in out["before"] if isinstance(out["before"][k], dict))
     return out
@@ -127,6 +131,8 @@ def main(argv=None):
     p.add_argument("--table", type=Path, help="replay_events table (reads)")
     p.add_argument("--before", type=int)
     p.add_argument("--after", type=int)
+    p.add_argument("--table-before", type=Path, help="reads: uncompacted copy, latest snapshot")
+    p.add_argument("--table-after", type=Path, help="reads: compacted copy, latest snapshot")
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--out-dir", type=Path, help="replay output dir holding replay_events (batches)")
     p.add_argument("--stage", type=Path)
@@ -136,7 +142,10 @@ def main(argv=None):
     frn.require_real_data_runtime_clearance()
     spark = spark_session(f"stokora-bench-compaction-{a.label}", driver_memory="3g", append_only=False, conf=UI)
     try:
-        res = reads(spark, a.table, a.before, a.after, a.repeats) if a.mode == "reads" else batches(spark, a.out_dir, a.stage, a.label)
+        if a.mode == "reads" and a.table_before:
+            res = reads(spark, a.table_after, a.table_before, a.table_after, a.repeats)
+        else:
+            res = reads(spark, a.table, a.before, a.after, a.repeats) if a.mode == "reads" else batches(spark, a.out_dir, a.stage, a.label)
         res.update(mode=a.mode, label=a.label)
         a.report.write_text(json.dumps(res, indent=2, default=str), encoding="utf-8")
         print("BENCH_COMPACTION " + json.dumps({k: v for k, v in res.items() if k not in ("batches", "before", "after")}, default=str), flush=True)
