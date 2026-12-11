@@ -1,6 +1,6 @@
 {
   "registry_version": 3,
-  "updated_on": "2026-12-10",
+  "updated_on": "2026-12-11",
   "rule": "A dataset is selectable only when every gate in required_gates_for_selection is PASS. Status values are evidence-based. security_runtime PASS for a real dataset is accepted only while contracts/security/runtime_clearance.json is APPROVED and not revoked (checked at load time); an agent cannot grant it in this file. Each pipeline_states entry requires its prerequisite gates.",
   "required_gates_for_selection": [
     "acquisition",
@@ -59,7 +59,7 @@
         "gold_publication": "PASS",
         "security_runtime": "PASS",
         "forecasting": "PASS",
-        "historical_replay": "PARTIAL"
+        "historical_replay": "PASS"
       },
       "units": {
         "sales": "normalized_sales_index (publisher-normalized, coefficient unknown)",
@@ -80,7 +80,7 @@
         "silver_available": "PASS",
         "gold_published": "PASS",
         "forecasts_available": "PASS",
-        "historical_replay_available": "PARTIAL"
+        "historical_replay_available": "PASS"
       },
       "serving": {
         "default_workload": "Cfull",
@@ -98,7 +98,7 @@
         "P02": "Weekly view derivable from daily forecasts; no monetary planning.",
         "D01": "Procurement decisions need costs, suppliers and stock levels that the source does not provide."
       },
-      "historical_replay_scope": "Bounded replay qualified on workloads A (354,004 events) and B (696,772 events): duplicates, invalid events, ID collision, consumer crash, broker outage, lag 0, key-by-key reconciliation with Silver. Full workload C (15,739,098 events) not executed: per-batch dedup reads the whole event table. First execution on 2026-12-10 FAILED (consumer error from micro-batch 1); fixed in 02bca14."
+      "historical_replay_scope": "Full workload C replayed through Kafka (SASL_SSL, deny-by-default ACLs) with the optimized consumer v2: 15,739,098 unique events (= 2 x 7,869,549 Silver rows) from 17,739,098 records (full publication + 2,000,000-event duplicate subset), 0 missing/extra keys, 0 value differences, lag 0, consumer crash and broker outage recovered. Duplicate, invalid-event and collision injection qualified on workloads A and B (bounded), not repeated at full volume. First execution on 2026-12-10 failed (consumer error from micro-batch 1); fixed in 02bca14; per-batch full scans removed in 1e470e6."
     },
     {
       "identity": "rts_mendeley",
