@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -99,13 +100,121 @@ async function verifyDashboard(browser, page, oraclePath) {
 async function verifyForecastMetrics(page, oraclePath) {
   const oracle = JSON.parse(fs.readFileSync(oraclePath, "utf8"));
   const results = await request(page, "forecasts/models");
-  assert.equal(results.status, 200);
+  assert.equal(results.status, 200, JSON.stringify(results.body).slice(0,240));
   assert.ok(oracle.model.mae > 0);
   assert.equal(oracle.model_metrics_have_tenant, false);
-  assert.deepEqual(results.body.items, [], "A tenant must not receive global model metrics");
+  assert.equal(results.body.items?.length, 1, JSON.stringify(results.body).slice(0,250));
+  const score = results.body.items[0];
+  for (const [key, value] of Object.entries(oracle.accuracy)) {
+    if (typeof value === "number") assert.ok(Math.abs(score[key] - value) < 1e-7, key);
+    else assert.equal(score[key], value);
+  }
+  assert.equal(results.body.observation_snapshot_id, oracle.snapshot);
   await page.goto(origin + "/previsions");
-  await page.waitForFunction(() => document.body.innerText.includes("Qualité du modèle"));
-  console.log("PASS forecast API withholds global model metrics; dashboard forecast performance remains unavailable");
+  await page.waitForFunction(() => document.body.innerText.includes("MAE de référence"), {timeout:60000});
+  const body = await page.evaluate(() => document.body.innerText);
+  for (const value of [score.split, score.mlflow_run_id, String(score.sample_count),
+      ...[score.mae, score.baseline_mae, score.rmse].map(x => x.toFixed(4).replace(".", ",")),
+      (score.wape * 100).toFixed(2).replace(".", ",")]) assert.ok(body.includes(value), value);
+  console.log("PASS independent forecast comparison and browser", JSON.stringify(oracle.accuracy));
+}
+
+async function verifyAlertDownload(page) {
+  await page.goto(origin + "/ruptures-surstocks");
+  const site = 'select:has(option[value="SIM_SITE_1"])';
+  await page.waitForSelector(site);
+  await page.select(site, "SIM_SITE_1");
+  const link = 'a[href*="exports/alerts.csv"][href*="site_id=SIM_SITE_1"]';
+  await page.waitForSelector(link);
+  const query = await page.$eval(link, a => a.search);
+  assert.match(query, /alert_type=rupture_et_risque/);
+  const {status, body} = await request(page, "alerts" + query + "&limit=200");
+  assert.equal(status, 200);
+  assert.ok(body.items.length > 0);
+  assert.equal(body.items.length, body.pagination.total_count);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stokora-alerts-"));
+  const client = await page.createCDPSession();
+  await client.send("Page.setDownloadBehavior", {behavior:"allow", downloadPath:dir});
+  await page.click(link);
+  let file;
+  for (let i=0; i<300 && !file; i++) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    file = fs.readdirSync(dir).find(name => /^stokora_alertes_.*\.csv$/.test(name));
+  }
+  assert.ok(file);
+  const csv = path.join(dir, file);
+  assert.ok(fs.readFileSync(csv).subarray(0,3).equals(Buffer.from([239,187,191])));
+  const [header,...rows] = JSON.parse(execFileSync("docker", ["exec","-i",process.env.STOKORA_TEST_API || "stokora-targeted-api","python","-c",
+    "import csv,json,sys,io;print(json.dumps(list(csv.reader(io.TextIOWrapper(sys.stdin.buffer,encoding='utf-8-sig',newline=''),delimiter=';'))))"],{input:fs.readFileSync(csv)}));
+  assert.deepEqual(header, "site_id product_id category_id alert_type priority priority_label observed_date closing_inventory safety_stock_units coverage_days ongoing_stockout_days inventory_value_at_cost currency explanation data_quality_warnings dataset snapshot_id is_simulated".split(" "));
+  assert.equal(rows.length, body.items.length);
+  rows.forEach((row,i) => {
+    const item = body.items[i];
+    assert.equal(item.site_id,"SIM_SITE_1");
+    const expected = {...item, data_quality_warnings:item.data_quality_warnings.join("|"),
+      snapshot_id:body.snapshot_id,dataset:body.dataset,is_simulated:body.is_simulated};
+    assert.equal(row.length,header.length);
+    header.forEach((key,j) => {
+      const value = expected[key];
+      if (typeof value === "number") assert.ok(row[j] !== "" && Number(row[j]) === value,key);
+      else assert.equal(row[j],String(value ?? ""),key);
+    });
+  });
+  console.log("PASS downloaded CSV",rows.length,body.dataset,body.snapshot_id);
+  fs.unlinkSync(csv);
+  fs.rmdirSync(dir);
+}
+
+async function verifyRestricted(browser,page) {
+  const meta = (await request(page,"forecasts/metadata")).body;
+  assert.deepEqual(meta.available_sites,["SIM_SITE_1"]);
+  assert.deepEqual(meta.mart_counts,{});
+  assert.ok(!JSON.stringify(meta).includes("10.5988"));
+  const denied = await login(browser,"compliance_denied");
+  for (const route of ["forecasts/models","forecasts/daily","forecasts/weekly","forecasts/seasonal",
+      "inventory/metrics","inventory/stockouts","inventory/overstock","inventory/trend","sales/seasonality",
+      "sales/events","products/rankings","alerts","decisions","sales/summary","dashboard/overview",
+      "forecasts/metadata","datasets/capabilities","exports/alerts.csv","exports/recommendations.csv"]) {
+    const {status,body} = await request(denied,route);
+    assert.equal(status,200,route);
+    if (route.endsWith(".csv")) assert.equal(body.trim().split(/\\r?\\n/).length,1);
+    else if (route === "sales/summary") {
+      assert.equal(body.source_row_count,0);
+      assert.deepEqual(body.top_products_by_revenue,[]);
+    } else if (route === "dashboard/overview") assert.equal(body.total_sku_days,0);
+    else if (route === "forecasts/metadata") assert.deepEqual(body.available_sites,[]);
+    else if (route === "datasets/capabilities") assert.deepEqual(body.datasets,[]);
+    else {
+      assert.deepEqual(body.items,[],route);
+      if (body.pagination || "total_count" in body) assert.equal((body.pagination ?? body).total_count,0);
+    }
+    console.log("PASS empty product scope",route);
+  }
+  assert.equal((await request(page,"forecasts/daily?site_id=SIM_SITE_2")).status,403);
+  assert.equal((await request(denied,"forecasts/daily?product_id=P1")).status,403);
+}
+
+async function verifyRevocation(browser,page,policy) {
+  assert.equal(new URL(origin).hostname,"127.0.0.1");
+  const grants = JSON.parse(fs.readFileSync(policy,"utf8"));
+  const grant = grants.SIM_A.compliance_approver;
+  const write = enabled => {
+    grant.enabled = enabled;
+    fs.writeFileSync(policy+".tmp",JSON.stringify(grants),{flag:"wx"});
+    fs.renameSync(policy+".tmp",policy);
+  };
+  assert.equal((await request(page,"forecasts/models")).status,200);
+  grant.revoked_through = Math.floor(Date.now()/1000);
+  write(false);
+  try {
+    for (const route of ["forecasts/models","metadata/filters","exports/alerts.csv","forecasts/models"])
+      assert.equal((await request(page,route)).status,403,route);
+  } finally { write(true); }
+  assert.equal((await request(page,"forecasts/models")).status,403);
+  await new Promise(resolve => setTimeout(resolve,1500));
+  const fresh = await login(browser,"compliance_approver");
+  assert.equal((await request(fresh,"forecasts/models")).body.items.length,1);
+  console.log("PASS revocation, repeated denial, restoration requires fresh login");
 }
 
 async function verifyDecisionFlow(browser, page) {
@@ -187,6 +296,9 @@ try {
   const page = await login(browser, "compliance_approver");
   if (process.argv[4] === "forecast") {
     await verifyForecastMetrics(page, process.argv[3]);
+    await verifyAlertDownload(page);
+    await verifyRestricted(browser,page);
+    if (process.argv[5]) await verifyRevocation(browser,page,process.argv[5]);
   } else if (process.argv[3]) {
     await verifyDashboard(browser, page, process.argv[3]);
   } else {

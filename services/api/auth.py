@@ -100,6 +100,23 @@ def verify_token(token: str, secret: bytes, *, now_ts: int | None = None) -> Pri
     if not isinstance(products, list) or len(products) > 5000 or not (products == ["*"] or all(isinstance(p, str) and PRODUCT_ID.fullmatch(p) for p in products)):
         raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": "Invalid product scope claim"})
 
+    policy = os.environ.get("STOKORA_AUTHORIZATION_FILE")
+    if policy:
+        try:
+            with open(policy, encoding="utf-8") as stream:
+                grants = json.load(stream)[tenant_id][sub]
+            issued = claims.get("iat")
+            cutoff = grants["revoked_through"]
+            active = (grants["enabled"] is True and type(issued) is int and type(cutoff) is int
+                      and 0 <= cutoff < issued <= now and all(
+                          isinstance(grants[key], list) and sorted(grants[key]) == sorted(claims[key])
+                          for key in ("roles", "sites", "products", "datasets")))
+        except (OSError, ValueError, TypeError, KeyError):
+            active = False
+        if not active:
+            raise HTTPException(status_code=403, detail={"code": "authorization_revoked",
+                                                        "message": "Current permissions require reauthentication"})
+
     return PrincipalContext(
         sub=sub,
         tenant_id=tenant_id,

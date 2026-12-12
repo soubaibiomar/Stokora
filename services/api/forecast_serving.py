@@ -191,7 +191,7 @@ def query_forecast_metadata(spark, forecast_root: Path, manifest: dict, principa
     w_df = _authorized_forecast_mart(spark, forecast_root, manifest, principal, "demand_forecasts_7d")
     origins = [str(r["forecast_origin"]) for r in w_df.select("forecast_origin").distinct().orderBy(F.desc("forecast_origin")).limit(30).collect()]
     sites = [str(r["site_id"]) for r in w_df.select("site_id").distinct().orderBy("site_id").collect()]
-    if not sites and (principal.allowed_products is not None or principal.allowed_sites):
+    if not sites:
         return {"dataset": manifest["dataset"], "available_sites": [], "latest_complete_origins": [], "mart_counts": {}}
     return {
         "dataset": manifest["dataset"],
@@ -207,9 +207,9 @@ def query_forecast_metadata(spark, forecast_root: Path, manifest: dict, principa
         "published_at": manifest["published_at"],
         "available_sites": sites,
         "latest_complete_origins": origins,
-        "mart_counts": manifest["mart_counts"] if principal.allowed_products is None and not principal.allowed_sites else {},
+        "mart_counts": {},  # Publication counts span multiple tenants.
         "experimental_assumptions": {
-            "p01_target": "observed_fulfilled_sales (stockout-censored MAE 10.5988 vs uncensored 2.9181)",
+            "p01_target": "observed_fulfilled_sales",
             "p02_threshold": "experimental +20% uplift over 3 synthetic annual cycles",
         },
     }
@@ -405,31 +405,46 @@ def query_forecasts_seasonal(spark, forecast_root: Path, manifest: dict, princip
 
 
 def query_forecast_models(spark, forecast_root: Path, manifest: dict, principal: PrincipalContext, params: dict) -> dict:
-    df = _authorized_forecast_mart(spark, forecast_root, manifest, principal, "model_evaluation_metrics")
-    rows = df.orderBy("business_requirement", "model_name").collect()
-    items = []
-    for r in rows:
-        d = r.asDict()
-        items.append({
-            "business_requirement": d.get("business_requirement"),
-            "model_name": d.get("model_name"),
-            "model_role": d.get("model_role", "selected"),
-            "split": d.get("split"),
-            "mae": d.get("mae"),
-            "rmse": d.get("rmse"),
-            "wape": d.get("wape"),
-            "mase": d.get("mase"),
-            "bias": d.get("bias"),
-            "f1": d.get("f1"),
-            "pr_auc": d.get("pr_auc"),
-            "mlflow_run_id": d.get("mlflow_run_id"),
-            "snapshot_id": d.get("snapshot_id"),
-            "evaluation_note": "Historical synthetic test evaluation; not a production guarantee.",
-            "is_simulated": bool(d.get("is_simulated", True)),
+    """Score only paired observations. Archived global aggregates have no tenant key."""
+    observed = params["observations"]
+    result = {"dataset": manifest["dataset"], "snapshot_id": manifest["snapshot_id"],
+              "observation_snapshot_id": observed["snapshot_id"], "is_simulated": manifest["is_simulated"], "items": []}
+    if principal.allowed_products == ():
+        return result
+    if not (manifest["is_simulated"] and observed["is_simulated"] and observed["dataset"] == manifest["dataset"]):
+        return result
+    keys = ["dataset", "tenant_id", "site_id", "product_id", "target_date"]
+    forecasts = _authorized_forecast_mart(spark, forecast_root, manifest, principal, "demand_forecasts_daily")
+    forecasts = forecasts.where((F.col("mlflow_run_id") == manifest["p01_mlflow_run_id"])
+                                & F.col("is_simulated") & F.col("predicted_quantity").isNotNull()
+                                & F.col("horizon_day").between(1, 7))
+    daily = (spark.read.format("delta").load(str(Path(params["gold_root"]) / "inventory_daily_metrics"))
+             .where((F.col("tenant_id") == principal.tenant_id) & (F.col("dataset") == observed["dataset"])
+                    & (F.col("snapshot_id") == observed["snapshot_id"])
+                    & (F.col("publish_attempt_id") == observed["publish_attempt_id"])
+                    & F.col("is_simulated") & ~F.col("is_missing_observation") & F.col("units_sold").isNotNull()))
+    if principal.allowed_sites:
+        daily = daily.where(F.col("site_id").isin(*principal.allowed_sites))
+    if principal.allowed_products is not None:
+        daily = daily.where(F.col("product_id").isin(*principal.allowed_products))
+    actual = daily.select(*keys[:-1], F.col("business_date").alias("target_date"), "units_sold")
+    naive = daily.select(*keys[:-1], F.date_add("business_date", 7).alias("target_date"),
+                         F.col("units_sold").alias("previous"))
+    paired = forecasts.join(actual, keys).join(naive, keys)
+    error = F.col("predicted_quantity") - F.col("units_sold")
+    rows = paired.groupBy("model_name").agg(
+        F.count("*").alias("n"), F.min("target_date").alias("start"), F.max("target_date").alias("end"),
+        F.avg(F.abs(error)).alias("mae"), F.sqrt(F.avg(error * error)).alias("rmse"),
+        F.sum(F.abs(error)).alias("absolute"), F.sum(F.abs("units_sold")).alias("volume"),
+        F.avg(F.abs(F.col("previous") - F.col("units_sold"))).alias("baseline"),
+    ).take(2)
+    if len(rows) == 1:
+        row = rows[0]
+        result["items"].append({
+            "business_requirement": "P01", "model_name": row.model_name, "model_role": "selected_7d_forecaster",
+            "split": f"{row.start} au {row.end}", "sample_count": row.n, "mae": row.mae, "rmse": row.rmse,
+            "baseline_mae": row.baseline, "wape": row.absolute / row.volume if row.volume else None,
+            "mlflow_run_id": manifest["p01_mlflow_run_id"], "snapshot_id": manifest["snapshot_id"],
+            "is_simulated": True, "evaluation_note": "Authorized synthetic observations with a weekly lag",
         })
-    return {
-        "dataset": manifest["dataset"],
-        "snapshot_id": manifest["snapshot_id"],
-        "is_simulated": manifest["is_simulated"],
-        "items": items,
-    }
+    return result

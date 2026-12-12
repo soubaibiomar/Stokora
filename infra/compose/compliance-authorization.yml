@@ -1,0 +1,14 @@
+# Required overlay for the F14/R09 profile. Mount the directory so atomic replacements are visible.
+services:
+  web:
+    image: stokora-web:scoped-acceptance
+  api:
+    environment:
+      STOKORA_AUTHORIZATION_FILE: /policy/current.json
+    volumes:
+      - type: bind
+        source: ${STOKORA_POLICY_DIR:?Set STOKORA_POLICY_DIR to the private grants directory}
+        target: /policy
+        read_only: true
+        bind:
+          create_host_path: false

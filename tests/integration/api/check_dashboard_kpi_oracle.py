@@ -54,7 +54,27 @@ try:
                     & (F.col("publish_attempt_id") == forecast_manifest.publish_attempt_id)
                     & (F.col("model_role") == "selected_7d_forecaster"))
              .select("model_name", "mae", "rmse", "wape", "mase").first())
-    print(json.dumps({"snapshot": manifest.snapshot_id, "inventory": expected,
+    from datetime import timedelta
+    actual = {(r.product_id, r.business_date): r.units_sold
+              for (site, _, _), rows in groups.items() if site == "SIM_SITE_1"
+              for r in rows if not r.is_missing_observation and r.units_sold is not None}
+    errors, naive, volume, dates = [], [], [], []
+    predictions = spark.read.format("delta").load(f"{forecast}/demand_forecasts_daily")
+    for r in predictions.where("tenant_id='SIM_A' AND site_id='SIM_SITE_1' AND is_simulated").collect():
+        if (r.snapshot_id != forecast_manifest.snapshot_id or r.publish_attempt_id != forecast_manifest.publish_attempt_id
+                or r.mlflow_run_id != forecast_manifest.p01_mlflow_run_id or not 1 <= r.horizon_day <= 7):
+            continue
+        y = actual.get((r.product_id, r.target_date))
+        lag = actual.get((r.product_id, r.target_date - timedelta(days=7)))
+        if None not in (y, lag, r.predicted_quantity):
+            errors.append(abs(float(r.predicted_quantity) - y))
+            naive.append(abs(lag - y))
+            volume.append(abs(y))
+            dates.append(r.target_date)
+    score = dict(mae=mean(errors), baseline_mae=mean(naive), wape=sum(errors)/sum(volume),
+                 rmse=math.sqrt(mean(x*x for x in errors)), sample_count=len(errors),
+                 split=f"{min(dates)} au {max(dates)}", mlflow_run_id=forecast_manifest.p01_mlflow_run_id)
+    print(json.dumps({"accuracy": score, "snapshot": manifest.snapshot_id, "inventory": expected,
                       "cumulative_stockout_days": total_days, "model": model.asDict(),
                       "model_metrics_have_tenant": "tenant_id" in model_metrics.columns}))
 finally:

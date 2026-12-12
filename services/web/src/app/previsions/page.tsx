@@ -25,13 +25,6 @@ import { formatBusinessDate, formatDecimal, formatInt, formatWeekday, shortHash 
 import { useApi, usePageReveal } from "@/lib/hooks";
 import { categoryLabel, eligibilityLabel, horizonLabel, modelLabel, siteLabel } from "@/lib/labels";
 
-/**
- * Documented evaluation facts (locked 2025 synthetic test, P01 evaluation report). They are not served by the API,
- * so they are shown verbatim with their source rather than recomputed.
- */
-const P01_BASELINE_MAE = 3.6606;
-const CENSORED = { maeStockout: 10.5988, maeNoStockout: 2.9181, wapeStockout: "119,73 %" };
-
 export default function ForecastPage() {
   const { session, selectedDataset } = useSession();
   const { forecastMeta } = useWorkspace();
@@ -68,7 +61,7 @@ export default function ForecastPage() {
   useEffect(() => setProduct(""), [site, org]);
 
   const p01 = models.data?.items.find((m) => m.model_role === "selected_7d_forecaster") ?? models.data?.items.find((m) => m.model_name === "mllib_gbt_regressor");
-  const improvement = p01?.mae != null ? (P01_BASELINE_MAE - p01.mae) / P01_BASELINE_MAE : null;
+
   const activeWeekly = weeklyItems.find((w) => w.product_id === activeProduct) ?? null;
   const dailyRows = (daily.data?.items ?? [])
     .slice()
@@ -115,10 +108,7 @@ export default function ForecastPage() {
       />
 
       <Notice tone="warning" title="Cible prévue : ventes observées, pas la demande réelle">
-        Les jours de rupture censurent la demande : sur ces jours, l&apos;erreur atteint{" "}
-        <strong>{formatDecimal(CENSORED.maeStockout, 4)} unités de MAE</strong> (WAPE {CENSORED.wapeStockout}) contre{" "}
-        <strong>{formatDecimal(CENSORED.maeNoStockout, 4)}</strong> hors rupture. Utilisez ces prévisions avec prudence pour les produits
-        souvent en rupture.
+        Une rupture peut limiter les ventes observées. Les erreurs portent sur les ventes et non sur la demande latente.
       </Notice>
 
       {weekly.error ? (
@@ -275,31 +265,24 @@ export default function ForecastPage() {
       )}
 
       <Panel
-        title="Qualité du modèle sur le test figé 2025"
-        subtitle="Évaluation historique sur données synthétiques ; ce n'est pas une garantie de production."
+        title="Qualité du modèle sur le périmètre autorisé"
+        subtitle="Ventes simulées observées sur tous vos sites et produits autorisés. Chaque horizon compte une fois."
       >
         {models.error ? (
           <ErrorState status={models.error.status} message={models.error.message} onRetry={models.reload} />
         ) : !p01 ? (
-          <LoadingBlock className="h-[140px] border-0 shadow-none" />
+          <p>{models.data ? "Mesures indisponibles pour ce périmètre." : "Chargement…"}</p>
         ) : (
           <div className="space-y-5">
             <div className="grid grid-cols-2 gap-5 md:grid-cols-5">
               <Metric size="md" label="MAE" value={formatDecimal(p01.mae, 4)} unit="unités" caption="Erreur absolue moyenne par jour" />
               <Metric size="md" label="WAPE" value={p01.wape == null ? "—" : `${formatDecimal(p01.wape * 100, 2)} %`} caption="Erreur relative pondérée — ce n'est pas un taux de précision" />
               <Metric size="md" label="RMSE" value={formatDecimal(p01.rmse, 4)} unit="unités" caption="Pénalise davantage les grosses erreurs" />
-              <Metric size="md" label="MASE" value={formatDecimal(p01.mase, 4)} caption="< 1 : meilleur que la référence naïve" />
-              <Metric
-                size="md"
-                label="Gain de MAE"
-                value={improvement == null ? "—" : `${formatDecimal(improvement * 100, 2)} %`}
-                tone="healthy"
-                caption={`Par rapport à la meilleure référence (MAE ${formatDecimal(P01_BASELINE_MAE, 4)})`}
-              />
+              <Metric size="md" label="MAE de référence" value={formatDecimal(p01.baseline_mae, 4)} unit="unités" caption="Ventes du même jour une semaine avant la cible, sur les mêmes observations" />
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
               <StatusPill tone="brand">{modelLabel(p01.model_name)}</StatusPill>
-              <span>Jeu : {p01.split === "test_2025_locked" ? "test 2025 verrouillé, non utilisé pour le réglage" : p01.split}</span>
+              <span>Cibles du {p01.split} · Version {p01.mlflow_run_id} · {p01.sample_count} observations</span>
               <span className="inline-flex items-center gap-1">
                 <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden /> Données simulées
               </span>

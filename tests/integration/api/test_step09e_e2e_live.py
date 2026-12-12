@@ -121,7 +121,9 @@ def main() -> int:
     ok_s45 = (
         rc4 == 200 and rc5 == 200 and len(s_items) > 0
         and all(it["regression_model_name"] == "p02_rf_regressor" and it["classification_model_name"] == "p02_logistic_classifier" and it["probability_calibrated"] is False for it in s_items)
-        and len(mods.get("items", [])) >= 3
+        and len(mods.get("items", [])) == 1
+        and mods["items"][0]["sample_count"] > 0 and mods["items"][0]["baseline_mae"] >= 0
+        and mods["items"][0]["model_role"] == "selected_7d_forecaster"
     )
     record("s04_s05_seasonal_dual_model_and_model_registry", ok_s45, f"seasonal_rows={len(s_items)} models={len(mods.get('items', []))} ms={ms_seas:.1f}ms")
     perf["forecasts_seasonal_cold_ms"] = round(ms_seas, 2)

@@ -243,7 +243,8 @@ def main() -> int:
         ok_p01 = (
             ok_p01_txt
             and "mllib_gbt_regressor" in p01_body
-            and "10,5988 MAE" in p01_body
+            and "10,5988 MAE" not in p01_body
+            and "MAE de référence" in p01_body
             and "2025-12-25" in p01_body
             and int(p01_svgs) >= 1
         )

@@ -23,6 +23,30 @@ def principal(products=MISSING, *, tenant="SIM_A", sites=(), datasets=()):
 
 
 class ProductClaims(unittest.TestCase):
+    def test_live_policy_fails_closed(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        claims = dict(sub="user", tenant_id="SIM_A", roles=["analyst"], sites=["S1"],
+                      products=["P1"], datasets=["D"], iat=2, exp=10)
+        token = issue_token(claims, SECRET)
+        grant = dict(claims, enabled=True, revoked_through=0)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "current.json"
+            with patch.dict(os.environ, STOKORA_AUTHORIZATION_FILE=str(path)):
+                for invalid in (None, "{", "{}", *[json.dumps({"SIM_A": {"user": dict(grant, **change)}})
+                        for change in (dict(enabled=False), dict(sites=["S2"]), dict(products=[]),
+                                       dict(datasets=["other"]), dict(roles=["approver"]), dict(revoked_through=2))]):
+                    if invalid is not None:
+                        path.write_text(invalid, encoding="utf-8")
+                    with self.assertRaises(HTTPException) as denied:
+                        verify_token(token, SECRET, now_ts=3)
+                    self.assertEqual(denied.exception.status_code, 403)
+                path.write_text(json.dumps({"SIM_A": {"user": grant}}), encoding="utf-8")
+                self.assertEqual(verify_token(token, SECRET, now_ts=3).allowed_products, ("P1",))
+
     def test_missing_and_empty_grants_deny(self):
         for scope in (principal(), principal([])):
             self.assertEqual(scope.allowed_products, ())

@@ -354,6 +354,8 @@ export interface ForecastModelMetricItem {
   business_requirement: string;
   model_name: string;
   model_role: string;
+  baseline_mae?: number | null;
+  sample_count?: number;
   split: string;
   mae: number | null;
   rmse: number | null;

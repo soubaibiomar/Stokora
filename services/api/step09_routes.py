@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from services.api.auth import (
     PrincipalContext,
     enforce_approver_role,
+    enforce_dataset_scope,
     enforce_csrf_for_browser_write,
     enforce_site_scope,
     get_principal,
@@ -200,7 +201,14 @@ def build_step09_router() -> APIRouter:
         principal: PrincipalContext = Depends(get_principal),
     ):
         fe = _require_forecast_engine(request)
-        return await fe.run_scoped_query(principal, "forecasts_models", {"dataset": dataset}, query_forecast_models, dataset=dataset)
+        engine = request.app.state.engine
+        if dataset:
+            enforce_dataset_scope(principal, dataset)
+        observations = await asyncio.to_thread(engine._current_manifest_sync, dataset)
+        return await fe.run_scoped_query(
+            principal, "forecasts_models", {"observations": observations, "gold_root": str(engine.gold_root)},
+            query_forecast_models, dataset=observations["dataset"],
+        )
 
     # ------------------------------------------------------------------
     # Decision Optimization & Approval Lifecycle Endpoints (D01)
