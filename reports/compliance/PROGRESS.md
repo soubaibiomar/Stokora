@@ -121,3 +121,7 @@ external evaluation split never read; no history rewrite; no AI co-author.
 - KPI de stock réconciliés en navigateur. F10/R04 restent PARTIAL, car les mesures historiques de prévision n’ont pas de tenant. Le filtrage refuse leur restitution.
 - Test PostgreSQL mixte exécuté et PASS. F14/R09 restent PARTIAL pour les projections restantes et les jetons déjà émis.
 - Scheduler Airflow redémarré. Deux runs en succès sans chevauchement, 14 journaux conservés. Preuves locales `docs/evidence/compliance-cdc/outstanding-*`.
+
+## Clôture ciblée — 12 décembre 2026
+
+Code `ce3b78f`. F10/R04, F13 et F14/R09 PASS avec le profil de révocation activé. Bilan fonctionnel 14/14 et 9/9. Les réserves du point précédent sur ces cinq identifiants sont levées. [Recette et limites](../audits/STOKORA_FINAL_CAHIER_DES_CHARGES_COMPLIANCE.md). Preuves locales `targeted-*`. Signatures et attributions à confirmer par Soubaibi Omar et Salma Chah. Aucun changement de v1.0.0.

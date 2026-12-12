@@ -1,6 +1,6 @@
 # STOKORA — Recette du cahier des charges
 
-**Verdict PARTIAL.** F01, F08, F11, F12 et R08 passent dans leur périmètre de recette. F10 et R04 restent partiels pour les métriques de prévision. R09 et F14 restent partiels pour la couverture complète des droits. Airflow a exécuté les deux demandes sans chevauchement et repris après redémarrage.
+**Recette fonctionnelle PASS.** 14/14 exigences et 9/9 scénarios dans le périmètre documenté avec contrôle dynamique des droits. Les confirmations individuelles restent en attente.
 
 Soubaibi Omar et Salma Chah · EMSI Casablanca
 
@@ -23,11 +23,11 @@ La branche `compliance/cdc-full` part de `e9e2f701ab024b336daa20262014e95d4636c8
 | F07 Alertes | M | PASS | `services/api/compliance_kpis.py` et écran Ruptures et surstocks. Le fixture Spark démontre la séparation des jours manquants et les explications. La recette navigateur ouvre l’écran et interroge les alertes authentifiées. |
 | F08 Réapprovisionnement | M | PASS | Huit tests ciblés couvrent les 35 unités, la date, les réservations et les avertissements. R06 couvre la modification persistante. |
 | F09 Décisions humaines | M | PASS | `services/api/decision_store.py`, migration et écran Décisions. La recette navigateur modifie une décision, vérifie l’état après rechargement et reçoit un conflit HTTP 409 au rejeu. Acceptation et rejet couverts par les preuves conservées. |
-| F10 KPI | M | PARTIAL | Disponibilité, rotation, stock au coût, couverture et durée des ruptures rapprochés de Gold, de l’API et du navigateur. Les agrégats historiques de précision du modèle sont dépourvus de clé tenant et restent indisponibles dans le tableau de bord tenant. |
+| F10 KPI | M | PASS | Stock et prévisions rapprochés de Gold, de l’API et du navigateur. Comparaison rétrospective P01 sur observations autorisées. |
 | F11 Orchestration | M | PASS | Airflow exécute ingestion, qualité, publication, variables, entraînement et comparaison, MLflow et rapport. Deux succès et un échec avec relance bornée. |
 | F12 Surveillance | M | PASS | Grafana provisionné et authentifié, mesures de l’API et du DAG, alerte de panne et reprise. |
-| F13 CSV | S | PARTIAL | `services/api/compliance_routes.py` et proxy web. Tests de neutralisation et de filtrage passés. Le CSV de recommandations inclut la décision vérifiée. Le téléchargement du CSV des alertes reste hors de la recette navigateur. |
-| F14 Autorisations | S | PARTIAL | PostgreSQL isolé et navigateur vérifient tenant, site, produit, périmètre mixte, exports, méta­données et décisions. Le cache a un test de changement de droits. Révocation immédiate des jetons déjà signés et couverture exhaustive des projections restent ouvertes. |
+| F13 CSV | S | PASS | Recommandation modifiée et quatre alertes filtrées téléchargées, 18 colonnes rapprochées de l’API. |
+| F14 Autorisations | S | PASS | Profil avec relecture obligatoire des droits, révocation, cache, projections, PostgreSQL et exports contrôlés. |
 
 ## Technologies et exigences de qualité
 
@@ -40,7 +40,7 @@ La branche `compliance/cdc-full` part de `e9e2f701ab024b336daa20262014e95d4636c8
 | Airflow | PASS | Image 0 / 0. Deux parcours de sept tâches et un échec avec relance en mode local `dags test`. |
 | Prometheus | PASS | Requêtes observées, disponibilité 1 → 0 → 1 et alerte résolue. Portée limitée au service API isolé. |
 | Grafana | PASS | Image Prometheus sans Tempo 0 / 0. Provisioning, authentification, mesures et reprise démontrés. |
-| Tableau de bord équivalent BI | PARTIAL | FastAPI et Next.js, écrans d’analyse et de décision. La qualification de l’ensemble du périmètre reste ouverte. |
+| Tableau de bord équivalent BI | PASS | FastAPI et Next.js, indicateurs, analyses, alertes et décisions vérifiés dans le navigateur. |
 | Docker Compose, Git, générateur et guide | PASS | Projets de test isolés et commits locaux ciblés. [Guide de démonstration](../../docs/STOKORA_COMPLIANCE_DEMO.md). |
 | NiFi, Iceberg et MinIO | NOT APPLICABLE | PostgreSQL/Debezium et Delta Lake satisfont les choix alternatifs pertinents. MinIO demeure hors du besoin. |
 
@@ -50,7 +50,7 @@ Le rejeu conserve les résultats, les erreurs de qualité sont explicites et les
 |---|---|---|
 | Rejouabilité, erreurs et cohérence | PASS | Offset zéro sans nouveau commit, calendrier corrigé et refus Airflow propagé. |
 | Lisibilité et incertitude | PASS | Le navigateur présente alertes et décision; la formule de réapprovisionnement rend visibles les réservations et avertissements. |
-| Identités, rôles et secrets | PARTIAL | Refus de lecture et d’écriture observés, scans Gitleaks des jalons sans finding. Révocation immédiate et projections restantes à vérifier. |
+| Identités, rôles et secrets | PASS | Refus de lecture et d’écriture, révocation et Gitleaks vérifiés sur le profil de recette. |
 | Provenance et audit | PASS | Provenance CDC, manifeste Bronze→Gold et historique des décisions. Catalogue des champs source synthétiques et FreshRetailNet avec unités et limites. |
 | Contraintes de ressources | PARTIAL | Pic cgroup CDC de 1 060 945 920 octets à la première consommation et 1 659 011 072 au rejeu depuis zéro. Pas de campagne de charge complète pour la recette. |
 | Déploiement local reproductible | PASS | Compose et Grafana qualifiés. Le scheduler Airflow local conserve son état et ses journaux pendant le redémarrage isolé. |
@@ -63,12 +63,12 @@ Le rejeu conserve les résultats, les erreurs de qualité sont explicites et les
 | R01 Historique et nouvelle vente | PASS | `final-cdc-generate.log`, `final-cdc-pipeline.log`, `final-cdc-oracle.log`. Provenance CREATE/UPDATE en Silver et trois unités SIM_A dans Gold pour chacun des trois instantanés. |
 | R02 Réinjection | PASS | `final-cdc-replay.log` et `final-cdc-offset-zero.log`. Rejeu depuis un autre checkpoint, huit reçus lus, `committed=false`; l’oracle contrôle les trois versions Gold sans inflation. Périmètre du rejeu Kafka à offsets identiques. |
 | R03 Incohérence volontaire | PASS | `continuation-quality-test.log`, révision de calendrier mal formée dans `final-cdc-pipeline.log` et refus de périmètre du DAG dans `final-airflow-dag-retest.log`. |
-| R04 KPIs métier | PARTIAL | Oracle inventaire, données simulées et parcours navigateur alignés. Le rapprochement complet des métriques de prévision par tenant reste ouvert. |
+| R04 KPIs métier | PASS | Oracles indépendants de stock et de prévision, y compris MAE, WAPE et référence hebdomadaire. |
 | R05 Modèles et baseline | PASS | [Qualification chronologique STEP 08](RD2_SEC_01_FINAL_REMEDIATION.md). Preuve conservée. |
 | R06 Modification et justification | PASS | Exemple 35 unités, preuves DB et API, modification persistante et refus du rejeu dans le navigateur. |
 | R07 Acceptation et rejet historisés | PASS | [Qualification fonctionnelle existante](FINAL_ACCEPTANCE.md) et preuves SQL de la décision. Les tests du nouveau parcours se limitent aux modifications et aux refus. |
 | R08 Airflow et Grafana | PASS | MLflow vérifié indépendamment. Grafana affiche les mesures de cette exécution et observe disponibilité 1 → 0 → 1 et alerte déclenchée puis résolue. |
-| R09 Isolation des droits | PARTIAL | Test PostgreSQL auparavant sauté exécuté avec succès. Sites, filtrage de produits, données sensibles, métadonnées et exports vérifiés sur le fixture. Les droits de toutes les projections et la révocation restent ouverts. |
+| R09 Isolation des droits | PASS | Deux tenants, restrictions site, produit et dataset, refus de modification, révocation avant cache et nouvelle connexion. |
 
 ## Images et sécurité
 
@@ -89,7 +89,7 @@ Trivy 0.77.0, base du 11 décembre 2026. Les nombres indiquent CRITICAL / HIGH. 
 | PostgreSQL CDC | `sha256:25ab9d9a690aa8c5d2a2d7e026670d459cf597543291ea47f33ede0e96f444fd` | 0 / 0. |
 | Kafka CDC corrigé | `sha256:a7a6332fa1459b83603d29dc357921711eca4d75a2e074e90fdb4373989e6997` | 0 / 0 après correctifs Alpine Python et SQLite. |
 | Connect CDC corrigé | `sha256:7f797fed08adcd0b4533145f7faf90e2512bb7020a3ac0997234fd06a9a873ca` | 0 / 0 après les mêmes correctifs. |
-| Web de recette | `sha256:944b8444e2662f2c0b91cbd7530a161505ba9aaeedde882f4651d2f5d493961e` | 0 / 0. Déployé en boucle locale avec données synthétiques. |
+| Web de recette | `sha256:37ce9b657107fb422e86abf8729eeeafdca06d09ce5e638aa468a7b04b0edf28` | 0 / 0. Déployé en boucle locale avec données synthétiques. |
 
 Ubuntu corrige `CVE-2026-136270` dans `libc-bin` et `libc6` en version `2.39-0ubuntu8.13`. Les versions installées étaient `2.39-0ubuntu8.12`. Le plugin Tempo embarque `v1.5.1-0.20260910130453-bcfe9f230c1d`. Les correctifs de `CVE-2026-21728` sont disponibles dans Tempo 2.8.4, 2.9.2 et 2.10.2. Tempo 2.10.3 corrige également `CVE-2026-28377`. Tempo est autonome depuis Grafana 13.2. STOKORA utilise uniquement Prometheus. Le Dockerfile épingle Grafana Ubuntu 13.4.0 et glibc corrigée, retire le répertoire Tempo et recopie le système final dans une couche sans ce plugin. Les images avec Tempo restent au-dessus du seuil. Les versions du plugin autonome nécessiteraient une qualification distincte. Les règles du scanner sont inchangées. [Catalogue Grafana](https://grafana.com/grafana/plugins/tempo/) · [Documentation Tempo](https://grafana.com/docs/grafana/latest/datasources/tempo/) · [Versions du plugin](https://github.com/grafana/grafana-tempo-datasource/releases) [Ubuntu USN-9730-1](https://ubuntu.com/security/notices/USN-9730-1) · [Grafana Tempo 21728](https://github.com/grafana/grafana/issues/134857) · [Grafana Tempo 28377](https://github.com/grafana/grafana/issues/134858)
 
@@ -103,7 +103,7 @@ Ubuntu corrige `CVE-2026-136270` dans `libc-bin` et `libc6` en version `2.39-0ub
 - Rapport Markdown, dossier PDF de 20 pages, guide de démonstration avec Mermaid et [source des 11 diapositives](../../docs/STOKORA_COMPLIANCE_SLIDES.tex) livrés. Les PDF sont conservés dans le dossier académique des preuves locales. La [fiche de contributions](../../docs/STOKORA_CONTRIBUTIONS.md) attend les attributions et les signatures des auteurs. Le guide privé conserve les extraits v1.0.0 et documente les ajouts de recette.
 - Le gate a généré les manifestes Spark/API, 74 fichiers au commit `04c75fa857ca54f5032ab29739caeb667efae06c`, SHA de contenu préfixé `59d023651d59179e`. Le premier essai a identifié l’absence du module Python Delta dans l’image. Le remplacement par la commande SQL de lecture de l’historique a passé un test Delta ciblé, avant régénération des manifestes.
 - Le job réel a monté seulement le sous-répertoire Bronze A500 en lecture seule et validé chaque ajout du journal comme partition `train`. Le job Spark isolé a conservé **177 002 lignes**, zéro quarantaine, zéro clé perdue et dix contrôles GX PASS. Les neuf agrégats Gold se réconcilient. Publication mesurée à **85,271 s**, sans rejeu Gold dans ce passage. Les sorties sont restées dans le stockage temporaire, avec un montage limité aux observations d’entraînement. `final-frn-train-only-retest.log`
-- Les images candidates n’ont pas été promues. La qualification finale reste suspendue tant que les critères obligatoires restent ouverts.
+- Les images candidates n’ont pas été promues. La recette locale ne vaut pas autorisation de mise en production.
 
 ## Clôture ciblée Airflow et Grafana
 
@@ -136,9 +136,18 @@ Les premiers essais navigateur vérifiaient le proxy Prometheus et les titres ma
 | `STOKORA_COMPLIANCE_DB_TEST=1 python -m unittest discover -s tests/api -p test_compliance_scope.py -v` | 5 PASS. Consultation, modification, approbation et rejet refusés en périmètre mixte. Les listes et exports excluent les décisions non autorisées. Le navigateur vérifie aussi les métadonnées et l’export sans produit autorisé. `outstanding-provenance-scope.log` |
 | `node scripts/ui/compliance_acceptance.mjs <fixture.env>` | PASS. La quantité modifiée persiste au rechargement, le rejeu périmé est refusé et le CSV respecte le périmètre. Le compte sans produit ne peut ni consulter ni modifier la décision. `outstanding-decision-browser.log` |
 | `airflow standalone`, deux `dags trigger`, `docker restart -t 8`, `dags list-runs`, `tasks states-for-dag-run` | PASS pour le déclenchement durable à la demande. Sept tâches terminées par run en 183,449 s et 163,087 s. Aucun chevauchement. Commande de redémarrage 8,844 s. Après reprise, le scheduler termine le deuxième run et 14 journaux persistent. Pic post-redémarrage 2 522 202 112 octets. `outstanding-airflow-{trigger,restart,state}.log` |
-| `node scripts/ui/compliance_acceptance.mjs <fixture.env> <oracle.json> forecast` | PASS pour le refus d’exposition. La vue de prévision s’ouvre et l’API ne retourne aucun agrégat global au tenant. Rapprochement de la précision par tenant BLOCKED. `outstanding-forecast-browser.log` |
+| `node scripts/ui/compliance_acceptance.mjs <fixture.env> <oracle.json> forecast` | PASS pour le refus d’exposition. La vue de prévision s’ouvre et l’API ne retourne aucun agrégat global au tenant. Premier constat avant correction. `outstanding-forecast-browser.log` |
 | `scripts/security/check_runtime_clearance.py --role <rôle> --source-manifest <sortie> <image>` | PASS. Identités Spark/API conservées, 75 fichiers de source au commit `23abe5d4679d`, empreinte préfixée `0e76d1b4f8512c1f`. `outstanding-source-clearance.log` |
 
-Les métriques historiques MAE, WAPE, RMSE et MASE sont publiées comme agrégats du modèle. La table `model_evaluation_metrics` ne contient aucun `tenant_id`. La route refuse de restituer des valeurs agrégées non attribuables à un tenant. Les métriques par tenant, ou une politique explicite de publication d’agrégats, sont nécessaires pour la recette F10/R04. Le modèle accepté et l’évaluation externe restent préservés.
+## Clôture ciblée du 12 décembre 2026
 
-Le DAG garde un déclenchement manuel, une relance et six minutes maximum par tâche. La recette confirme l’historique et la persistance des logs après redémarrage. Une politique d’expiration des logs et une charge durable restent à qualifier pour une exploitation prolongée. Un jeton déjà signé conserve ses droits jusqu’à expiration, tandis qu’un nouveau jeu de droits utilise une clé de cache distincte. Les listes de sites et de datasets vides ont le sens historique de périmètre ouvert. Une liste de produits vide refuse les données produit. Les attributions et signatures attendent la confirmation de Soubaibi Omar et Salma Chah. L’historique v1.0.0 est préservé.
+Base `9de4baa`, code `ce3b78fc431a`. Preuves locales sous `docs/evidence/compliance-cdc/`. Les commandes ci-dessous ont terminé avec le code 0 après correction. Les autres résultats conservent leur périmètre initial.
+
+- `docker exec stokora-targeted-api python tests/integration/api/check_dashboard_kpi_oracle.py` → `targeted-oracle.json`. Les MAE, WAPE, RMSE et MASE archivées sont des agrégats de recherche sans clé tenant. Elles restent privées. Les ventes Gold observées, la prévision et les ventes à J−7 partagent dataset, tenant, site et produit. Les valeurs manquantes sont exclues des deux comparaisons. Il s’agit d’un rapprochement rétrospectif avec le Gold publié, sans revendication de reproduction de la validation initiale ni de disponibilité historique.
+- `node scripts/ui/compliance_acceptance.mjs <browser.env> <targeted-oracle.json> forecast <current.json>` → `targeted-browser.log`. SIM_A, SIM_SITE_1, tous produits, cibles 2025, exécution MLflow `ddec81fcf1e24dcbb641f9b351a5087f`. Sur 48 761 couples origine-cible et produit, MAE 2,859991 unités, RMSE 4,061163, WAPE 25,1735 % (somme des erreurs absolues divisée par le volume), MAE J−7 3,914891. Sans paire, aucune mesure. Sans volume, WAPE indisponible.
+- Même commande, filtre rupture et risque, CSV UTF-8 avec BOM, quatre lignes et identifiants de provenance identiques à l’API. Première lecture locale impossible faute de Python Windows, puis validation via le lecteur CSV Python du conteneur. Les 19 lectures sans produit ne restituent aucune donnée métier. Les métadonnées de prévision ne transmettent plus les MAE ni les effectifs globaux. Relance sans les deux derniers arguments puis avec le seul fichier d’environnement pour stock et décisions, `targeted-inventory.log` et `targeted-decision.log`.
+- `docker exec stokora-targeted-api python tests/integration/api/check_scoped_accuracy.py` → `targeted-scope.log`. SKU_001, SIM_SITE_1, 2 415 paires sur 2 464 prévisions pour SIM_A et 2 429 sur 2 471 pour SIM_B. Refus 403 hors dataset, produit et site. Cache vérifié.
+- `docker exec -e STOKORA_COMPLIANCE_DB_TEST=1 stokora-compliance-browser-api python -m unittest discover -s tests/api -p test_compliance_scope.py -v` → 6 réussites dont PostgreSQL. Même commande avec STOKORA_COMPLIANCE_SPARK_TEST=1 et test_compliance_kpis_spark.py → 2 réussites. Voir `targeted-db.log` et `targeted-cache.log`.
+- Profil [décrit ici](../../docs/STOKORA_COMPLIANCE_DEMO.md), configuration Compose validée à blanc. Trivy web 0 CRITICAL et 0 HIGH (`targeted-web.json`). Après un échec temporaire de résolution Docker, contrôle hôte et `require_clearance` dans les images API et Spark approuvés sur 75 fichiers, empreinte `7788e1ede0d7acca` (préfixe). Voir `targeted-clearance.log` et `targeted-runtime-*.log`. Aucun modèle remplacé ni test externe relancé.
+
+Le DAG garde un déclenchement manuel, une relance et six minutes maximum par tâche. La recette confirme l’historique et la persistance des logs après redémarrage. Une politique d’expiration des logs et une charge durable restent à qualifier pour une exploitation prolongée. Avec le profil de recette, l’API relit les droits avant le cache. Après révocation, le jeton reste refusé même après restauration. Le profil historique sans fichier ne fournit pas cette garantie. Les listes de sites et de datasets vides ont le sens historique de périmètre ouvert. Une liste de produits vide refuse les données produit. Les attributions et signatures attendent la confirmation de Soubaibi Omar et Salma Chah. L’historique v1.0.0 est préservé.

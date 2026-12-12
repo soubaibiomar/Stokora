@@ -13,7 +13,13 @@ La démonstration part d’un jeu synthétique. Les mesures FreshRetailNet-LT d�
 5. Dans le scénario de réapprovisionnement, saisir 12 unités prévues par jour pendant cinq jours, 15 unités de stock de sécurité et 40 unités disponibles. Avec zéro réception et réservation, le besoin de référence est de 35 unités. Les contraintes de commande et le budget peuvent modifier la recommandation finale.
 6. Avec un compte approbateur, modifier la quantité dans une décision de test et saisir un motif. Relire l’historique, puis rejouer la même version pour observer le conflit. Répéter la lecture avec un autre tenant ou un compte dépourvu de l’autorisation de produit.
 7. Relire dans MLflow la comparaison chronologique et le modèle candidat associé à cette exécution synthétique. La reproduction de cette démonstration conserve les artefacts de modèle et le jeu d’évaluation externe.
-8. Rapprocher disponibilité, rotation, stock au coût, couverture et jours de rupture avec l’oracle inventaire. Le tableau de bord tenant garde les agrégats historiques de précision indisponibles en l’absence de clé tenant.
+8. Rapprocher disponibilité, rotation, stock au coût, couverture et jours de rupture avec l’oracle inventaire. Dans Prévisions, comparer les ventes observées et les prévisions J+1 à J+7 sur les sites et produits autorisés. La référence reprend les ventes sept jours avant chaque cible. Les agrégats historiques sans tenant restent privés.
+
+### Profil de recette avec révocation
+
+Ajouter `-f infra/compose/compliance-authorization.yml` après `-f infra/compose/stokora.yml`. Construire le web avec `docker build -t stokora-web:scoped-acceptance services/web`. Définir STOKORA_POLICY_DIR hors Git. Dans current.json, indexer les droits par tenant puis identifiant de connexion. Chaque fiche contient enabled (booléen), revoked_through (secondes Unix, initialement 0) et les listes roles, sites, products, datasets du compte, sans mot de passe. Réserver les écritures à l’administrateur.
+
+Lors de chaque retrait ou réduction, remplacer atomiquement le fichier en avançant revoked_through à la seconde courante et en modifiant les droits ou en mettant enabled à false. Conserver ce seuil à la restauration, synchroniser les droits du compte puis se reconnecter après cette seconde. Sans le profil, les jetons historiques restent valides jusqu’à expiration. Tester exclusivement avec des comptes et un répertoire jetables.
 
 ## Chaîne et preuves
 
