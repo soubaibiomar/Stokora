@@ -36,7 +36,7 @@ from services.decision.solver import solve_replenishment
 ID_PAT = r"^[A-Za-z0-9_:-]{1,64}$"
 DATE_PAT = r"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
 SEASON_PAT = r"^(winter|spring|summer|autumn)$"
-STATUS_PAT = r"^(pending_human_approval|approved|rejected|expired|superseded)$"
+STATUS_PAT = r"^(pending_human_approval|approved|modified|rejected|expired|superseded)$"
 
 
 class OperationalProductRequest(BaseModel):
@@ -47,6 +47,7 @@ class OperationalProductRequest(BaseModel):
     currency: str = Field(default="MAD", min_length=3, max_length=8)
     available_inventory: int = Field(ge=0)
     expected_receipts: int = Field(default=0, ge=0)
+    reserved_units: int = Field(default=0, ge=0)
     expected_receipts_by_day: list[int] | None = None
     safety_stock_units: int = Field(default=0, ge=0)
     lead_time_days: int = Field(default=2, ge=0, le=30)
@@ -85,6 +86,24 @@ class DecisionTransitionRequest(BaseModel):
 
     reason: str = Field(min_length=3, max_length=500)
     expected_recommendation_digest: str | None = Field(default=None, min_length=16, max_length=128)
+
+
+class ModifiedLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str = Field(pattern=ID_PAT)
+    quantity: int = Field(ge=0, le=1_000_000, strict=True)
+
+
+class DecisionModifyRequest(BaseModel):
+    """CDC F09: accept the recommendation with human-modified quantities (justification mandatory)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=3, max_length=500)
+    expected_recommendation_digest: str = Field(min_length=16, max_length=128)
+    expected_row_version: int | None = Field(default=None, ge=1)
+    lines: list[ModifiedLine] = Field(min_length=1, max_length=250)
 
 
 def _require_forecast_engine(request: Request) -> ForecastServingEngine:
@@ -430,6 +449,42 @@ def build_step09_router() -> APIRouter:
             expected_recommendation_digest=body.expected_recommendation_digest,
             correlation_id=corr,
         )
+
+    @router.post("/api/v1/decisions/{decision_id}/modify", tags=["D01 Decisions"])
+    async def modify_decision(
+        request: Request,
+        decision_id: str,
+        body: DecisionModifyRequest,
+        correlation_id: str | None = Header(default=None, alias="X-Correlation-ID"),
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        enforce_csrf_for_browser_write(request)
+        enforce_approver_role(principal)
+        fe = _require_forecast_engine(request)
+        store = _require_decision_store(request)
+        corr = correlation_id or f"corr-{uuid4().hex[:12]}"
+        manifest = await asyncio.to_thread(fe.current_manifest_sync, None)
+        return await asyncio.to_thread(
+            store.modify_decision,
+            principal=principal,
+            decision_id=decision_id,
+            lines=[ln.model_dump() for ln in body.lines],
+            reason=body.reason,
+            expected_recommendation_digest=body.expected_recommendation_digest,
+            expected_row_version=body.expected_row_version,
+            current_forecast_snapshot_id=manifest["snapshot_id"],
+            correlation_id=corr,
+        )
+
+    @router.get("/api/v1/decisions/{decision_id}/modifications", tags=["D01 Decisions"])
+    async def get_decision_modifications(
+        request: Request,
+        decision_id: str,
+        principal: PrincipalContext = Depends(get_principal),
+    ):
+        store = _require_decision_store(request)
+        items = await asyncio.to_thread(store.get_modifications, principal, decision_id)
+        return {"decision_id": decision_id, "count": len(items), "items": items}
 
     @router.get("/api/v1/decisions/{decision_id}/audit", tags=["D01 Decisions"])
     async def get_decision_audit(

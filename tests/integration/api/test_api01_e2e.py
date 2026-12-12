@@ -113,6 +113,7 @@ def _make_token(
         claims["sites"] = sites
     if datasets is not None:
         claims["datasets"] = datasets
+    claims["products"] = ["*"]
     return issue_token(claims, secret.encode("utf-8"))
 
 

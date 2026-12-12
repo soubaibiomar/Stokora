@@ -24,11 +24,13 @@ from pathlib import Path
 import time
 import uuid
 
+from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
 from pipelines.adapters import freshretailnet as frn
 from pipelines.batch import import_freshretailnet as imp
+from pipelines.quality.freshretailnet import validate_train_silver
 from pipelines.realdata.evaluation import contract_for
 
 CONTRACT = contract_for(frn.DATASET_IDENTITY)
@@ -321,10 +323,14 @@ def run_silver_gold(out: Path, *, label: str, republish: bool = True) -> dict:
     spark = spark_session(f"stokora-frn-silver-gold-{label}", append_only=False)
     try:
         t0 = time.perf_counter()
-        bronze = spark.read.format("delta").load(str(out / imp.BRONZE))
+        bronze_path = str(out / imp.BRONZE)
+        bronze_version = DeltaTable.forPath(spark, bronze_path).history(1).select("version").first()[0]
+        bronze = spark.read.format("delta").option("versionAsOf", bronze_version).load(bronze_path)
         bronze_rows = bronze.count()
         silver, quarantine = imp.silver_frames(bronze)
         run_id = f"frn-{label}-sg-{uuid.uuid4().hex[:12]}"
+        quality_path = out / f"_{run_id}_quality.json"
+        quality = validate_train_silver(silver, WINDOW, quality_path)
         pub = imp.publish(spark, out, silver, quarantine, run_id=run_id, identity=frn.DATASET_IDENTITY,
                           revision=frn.PINNED_REVISION, is_simulated=False, window=WINDOW)
         silver_t = spark.read.format("delta").load(str(out / imp.SILVER))
@@ -356,8 +362,7 @@ def run_silver_gold(out: Path, *, label: str, republish: bool = True) -> dict:
         rerun = None
         if republish:
             t1 = time.perf_counter()
-            silver2, quarantine2 = imp.silver_frames(spark.read.format("delta").load(str(out / imp.BRONZE)))
-            imp.publish(spark, out, silver2, quarantine2,
+            imp.publish(spark, out, silver, quarantine,
                         run_id=f"{run_id}-republish", identity=frn.DATASET_IDENTITY, revision=frn.PINNED_REVISION,
                         is_simulated=False, window=WINDOW)
             silver_t2 = spark.read.format("delta").load(str(out / imp.SILVER))
@@ -369,6 +374,7 @@ def run_silver_gold(out: Path, *, label: str, republish: bool = True) -> dict:
                      "differences": sorted(k for k in digests if digests[k] != again.get(k))}
         lifecycle = pub["lifecycle"]
         result = {"label": label, "run_id": run_id, "clearance": clearance, "publish_seconds": round(publish_s, 3),
+                  "bronze_version": bronze_version, "silver_quality": quality, "silver_quality_report": quality_path.name,
                   "silver": silver_recon, "quarantine_reasons": pub["quarantine_reasons"],
                   "consistency": pub["consistency"], "lifecycle": lifecycle, "gold_rows": pub["gold_rows"],
                   "gold_reconciliation": gold_recon, "digests": digests, "republish": rerun,

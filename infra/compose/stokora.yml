@@ -60,6 +60,7 @@ services:
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT SELECT, INSERT ON step09.decision_audit_log TO stokora_api_user;"
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA step09 TO stokora_api_user;"
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -c "REVOKE UPDATE, DELETE, TRUNCATE ON step09.decision_audit_log FROM stokora_api_user;"
+          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_step09 -f /init/compliance_01_decision_modification.sql
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d postgres -c "CREATE DATABASE stokora_reporting;"
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -f /init/step11_reporting.sql
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE stokora_reporting_writer LOGIN PASSWORD '$$APP_PASSWORD';"
@@ -80,6 +81,7 @@ services:
     volumes:
       - stokora_app_pgdata:/var/lib/postgresql/data
       - ../../infra/sql/step09_decisions.sql:/init/step09_decisions.sql:ro
+      - ../../infra/sql/compliance_01_decision_modification.sql:/init/compliance_01_decision_modification.sql:ro
       - ../../infra/sql/step11_reporting.sql:/init/step11_reporting.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "/usr/pgsql-16/bin/pg_isready -U stokora_api_user -d stokora_step09 -h 127.0.0.1"]

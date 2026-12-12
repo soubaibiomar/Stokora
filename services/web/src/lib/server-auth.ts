@@ -14,6 +14,7 @@ export interface JwtClaims {
   roles: string[];
   sites: string[];
   datasets: string[];
+  products?: string[];
   iat: number;
   exp: number;
 }
@@ -25,6 +26,7 @@ interface DemoUserRecord {
   roles: string[];
   sites: string[];
   datasets: string[];
+  products?: string[];
 }
 
 function b64uEncode(buf: Buffer): string {

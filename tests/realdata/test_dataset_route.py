@@ -10,7 +10,9 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 from services.api import dataset_routes
-from services.api.auth import get_principal
+from services.api.auth import PrincipalContext, get_principal
+
+UNRESTRICTED = PrincipalContext("test", "SIM_A", ("analyst",), (), (), None)
 
 
 def endpoint(router):
@@ -37,7 +39,7 @@ class DatasetRouteTests(unittest.TestCase):
 
     def test_catalogue_body_and_no_store(self):
         route = endpoint(dataset_routes.build_dataset_router())
-        response = asyncio.run(route.endpoint(principal=object()))
+        response = asyncio.run(route.endpoint(principal=UNRESTRICTED))
         self.assertEqual(response.headers["cache-control"], "no-store")
         body = json.loads(response.body)
         self.assertEqual(body["authority"], "server")
@@ -48,13 +50,19 @@ class DatasetRouteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             route = endpoint(dataset_routes.build_dataset_router(Path(tmp) / "absent.json"))
             with self.assertRaises(HTTPException) as ctx:
-                asyncio.run(route.endpoint(principal=object()))
+                asyncio.run(route.endpoint(principal=UNRESTRICTED))
             self.assertEqual(ctx.exception.status_code, 503)
             bad = Path(tmp) / "bad.json"
             bad.write_text("{not json")
             route = endpoint(dataset_routes.build_dataset_router(bad))
             with self.assertRaises(HTTPException):
-                asyncio.run(route.endpoint(principal=object()))
+                asyncio.run(route.endpoint(principal=UNRESTRICTED))
+
+    def test_restricted_catalogue_only_lists_usable_datasets(self):
+        route = endpoint(dataset_routes.build_dataset_router())
+        scoped = PrincipalContext("test", "SIM_A", ("analyst",), (), (), ("P1",))
+        body = json.loads(asyncio.run(route.endpoint(principal=scoped)).body)
+        self.assertEqual([item["identity"] for item in body["datasets"]], ["synthetic_demo"])
 
 
 if __name__ == "__main__":

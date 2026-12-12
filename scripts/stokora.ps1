@@ -64,7 +64,21 @@ function Ensure-EphemeralEnv {
             $rng.GetBytes($buf)
             return ([System.BitConverter]::ToString($buf) -replace '-', '').ToLower()
         }
-        $demoUsers = '[{"username":"analyst_a","password":"' + (New-Hex 8) + '","tenant_id":"SIM_A","roles":["analyst"],"sites":[],"datasets":[]},{"username":"approver_a","password":"' + (New-Hex 8) + '","tenant_id":"SIM_A","roles":["approver"],"sites":[],"datasets":[]},{"username":"analyst_b","password":"' + (New-Hex 8) + '","tenant_id":"SIM_B","roles":["analyst"],"sites":[],"datasets":[]},{"username":"approver_b","password":"' + (New-Hex 8) + '","tenant_id":"SIM_B","roles":["approver"],"sites":[],"datasets":[]}]'
+        $demoUsers = foreach ($tenant in "SIM_A", "SIM_B") {
+            $suffix = $tenant.Substring($tenant.Length - 1).ToLowerInvariant()
+            foreach ($role in "analyst", "approver") {
+                @{
+                    username = "${role}_${suffix}"
+                    password = New-Hex 8
+                    tenant_id = $tenant
+                    roles = @($role)
+                    sites = @()
+                    datasets = @()
+                    products = @("*")
+                }
+            }
+        }
+        $demoUsers = ConvertTo-Json -InputObject @($demoUsers) -Depth 3 -Compress
         @(
             "STOKORA_DEMO_DB_ADMIN_PW=$(New-Hex 16)"
             "STOKORA_DEMO_DB_APP_PW=$(New-Hex 16)"
@@ -101,6 +115,9 @@ function Test-AuthConfig {
         }
         if ($u.roles -contains "analyst") { $hasAnalyst = $true }
         if ($u.roles -contains "approver") { $hasApprover = $true }
+        if ($null -eq $u.products) {
+            Write-Warning "A demo account is missing its product grant and will have no product access."
+        }
     }
     if (-not ($hasAnalyst -and $hasApprover)) {
         throw "AUTH_CONFIG_INVALID: STOKORA_DEMO_USERS_JSON must include both analyst and approver roles"

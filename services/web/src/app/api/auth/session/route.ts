@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
         roles: claims.roles,
         sites: claims.sites ?? [],
         datasets: claims.datasets ?? [],
+        products: claims.products ?? [],
         exp: claims.exp,
         auth_mode: "isolated_demo",
       },

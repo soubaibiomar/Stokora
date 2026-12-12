@@ -152,6 +152,7 @@ def build_integrated_scenario(
                 expected_receipts_by_day=rec_tuple,
                 inventory_snapshot_id=op.get("inventory_snapshot_id"),
                 cost_available_at=op.get("cost_available_at"),
+                reserved_units=int(op.get("reserved_units", 0)),
             )
         )
 

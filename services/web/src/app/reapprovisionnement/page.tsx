@@ -41,6 +41,7 @@ function defaultProducts(weekly: ForecastWeeklyItem[]): OperationalProductInput[
     currency: "MAD",
     available_inventory: 5,
     expected_receipts: 0,
+    reserved_units: 0,
     safety_stock_units: 10,
     lead_time_days: idx === 5 ? 7 : 2,
     moq_units: 5,
@@ -106,6 +107,7 @@ export default function ReplenishmentPage() {
     for (const [k, v] of [
       ["stock disponible", p.available_inventory],
       ["réceptions", p.expected_receipts],
+      ["réservations", p.reserved_units],
       ["stock de sécurité", p.safety_stock_units],
       ["délai", p.lead_time_days],
       ["MOQ", p.moq_units],
@@ -246,6 +248,7 @@ export default function ReplenishmentPage() {
                       <th scope="col">Coût unitaire (MAD)</th>
                       <th scope="col">Stock dispo.</th>
                       <th scope="col">Réceptions</th>
+                      <th scope="col">Réservations</th>
                       <th scope="col">Stock sécurité</th>
                       <th scope="col">Délai (j)</th>
                       <th scope="col">MOQ</th>
@@ -290,6 +293,7 @@ export default function ReplenishmentPage() {
                           </td>
                           <td data-label="Stock dispo.">{num("available_inventory", "Stock disponible")}</td>
                           <td data-label="Réceptions">{num("expected_receipts", "Réceptions attendues")}</td>
+                          <td data-label="Réservations">{num("reserved_units", "Unités réservées")}</td>
                           <td data-label="Stock sécurité">{num("safety_stock_units", "Stock de sécurité")}</td>
                           <td data-label="Délai (j)">{num("lead_time_days", "Délai")}</td>
                           <td data-label="MOQ">{num("moq_units", "MOQ")}</td>
@@ -602,15 +606,27 @@ function Recommendations({ decision, stale, onBack, onNext }: { decision: Optimi
                   </td>
                   <td data-label="Prévision" className="num text-right">{formatDecimal(r.forecast_demand_units, 1)}</td>
                   <td data-label="Besoin net" className="num text-right">{formatInt(r.net_requirement_units)}</td>
-                  <td data-label="Quantité recommandée" className="num text-right text-[15px] font-bold text-midnight">{formatInt(r.recommended_order_qty)}</td>
+                  <td data-label="Quantité recommandée" className="num text-right text-[15px] font-bold text-midnight">
+                    {formatInt(r.recommended_order_qty)}
+                    {r.recommended_order_date && <span className="block text-xs">Commande le {r.recommended_order_date}</span>}
+                  </td>
                   <td data-label="Non couvert" className={cx("num text-right", r.remaining_uncovered_units > 0 && "font-semibold text-critical-ink")}>{formatInt(r.remaining_uncovered_units)}</td>
                   <td data-label="Coût de ligne" className="num whitespace-nowrap text-right">{formatCurrency(r.estimated_line_cost, r.currency)}</td>
                   <td data-label="Explications" data-wide className="max-w-[320px]">
                     <ul className="space-y-0.5 text-[11.5px] leading-snug text-ink-3">
+                      {r.stock_position_units !== undefined && (
+                        <li>Position de stock {formatInt(r.stock_position_units)} u · {formatInt(r.available_inventory)} disponibles + {formatInt(r.expected_receipts)} attendues − {formatInt(r.reserved_units)} réservées</li>
+                      )}
+                      {r.reference_reorder_qty !== undefined && <li>Besoin de référence {formatInt(r.reference_reorder_qty)} u avant contraintes</li>}
                       {r.constraint_explanations.slice(0, 3).map((x, i) => (
                         <li key={i}>{x}</li>
                       ))}
                     </ul>
+                    {!!r.warnings?.length && (
+                      <ul className="mt-1 space-y-0.5 text-[11.5px] text-warning-ink">
+                        {r.warnings.map((warning) => <li key={warning}>{warning.replaceAll("_", " ")}</li>)}
+                      </ul>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -21,7 +21,7 @@ import {
   cx,
 } from "@/components/ui/primitives";
 import { apiClient } from "@/lib/api-client";
-import { formatCurrency, formatInt, formatRatePct } from "@/lib/format";
+import { formatCurrency, formatDecimal, formatInt, formatRatePct } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
 import { authorizedSites, categoryLabel, siteLabel } from "@/lib/labels";
 import type { StockRiskRow } from "@/lib/types";
@@ -49,6 +49,11 @@ function RiskPageInner() {
   );
   const scope = usePageReveal(!!risk.data);
   const isStockout = view === "ruptures";
+  const alertType = isStockout ? "rupture_et_risque" : "surstock";
+  const alerts = useApi((s) => apiClient.getRiskAlerts({ ...q, alert_type: alertType, limit: 10 }, s),
+    [ds, siteId, categoryId, alertType], !!session);
+  const episodes = useApi((s) => apiClient.getStockoutEpisodes({ ...q, limit: 1 }, s),
+    [ds, siteId, categoryId, isStockout], !!session && isStockout);
 
   const bySite = useMemo(() => {
     const m = new Map<string, StockRiskRow[]>();
@@ -79,6 +84,12 @@ function RiskPageInner() {
         actions={
           <div className="flex flex-wrap items-end gap-2">
             <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <a className="inline-flex h-10 items-center rounded border border-line px-4 text-sm"
+              href={`/api/proxy/api/v1/exports/alerts.csv?${new URLSearchParams({
+                alert_type: alertType,
+                ...(ds ? { dataset: ds } : {}), ...(siteId ? { site_id: siteId } : {}),
+                ...(categoryId ? { category_id: categoryId } : {}),
+              })}`}>Exporter les alertes</a>
             <FilterSelect label="Catégorie" value={categoryId} onChange={setCategoryId} allLabel="Toutes" options={(filters.data?.categories ?? []).map((c) => ({ value: c, label: categoryLabel(c) }))} />
           </div>
         }
@@ -108,6 +119,35 @@ function RiskPageInner() {
         Le rang est calculé à l&apos;intérieur de chaque site. Deux produits peuvent donc être « n°1 », un par site : les
         classements sont présentés côte à côte, jamais mélangés dans une même liste.
       </Notice>
+
+      {isStockout && (
+        <Panel title="Épisodes de rupture" subtitle="Les jours sans observation interrompent un épisode.">
+          {episodes.error ? <ErrorState status={episodes.error.status} message={episodes.error.message} onRetry={episodes.reload} />
+            : !episodes.data ? <LoadingBlock className="h-20" /> : (
+              <dl className="grid grid-cols-2 gap-4 text-sm lg:grid-cols-4">
+                <div><dt>Épisodes</dt><dd className="font-semibold">{formatInt(episodes.data.summary.stockout_episodes)}</dd></div>
+                <div><dt>Jours cumulés</dt><dd className="font-semibold">{formatInt(episodes.data.summary.cumulative_stockout_days)}</dd></div>
+                <div><dt>Durée moyenne (j)</dt><dd className="font-semibold">{formatDecimal(episodes.data.summary.avg_episode_days)}</dd></div>
+                <div><dt>Durée maximale (j)</dt><dd className="font-semibold">{formatInt(episodes.data.summary.max_episode_days)}</dd></div>
+              </dl>
+            )}
+        </Panel>
+      )}
+      <Panel title="Alertes prioritaires"
+        subtitle={alerts.data ? `${formatInt(alerts.data.items.length)} alertes affichées sur ${formatInt(alerts.data.pagination.total_count)}` : undefined}>
+        {alerts.error ? <ErrorState status={alerts.error.status} message={alerts.error.message} onRetry={alerts.reload} />
+          : !alerts.data ? <LoadingBlock className="h-20" />
+          : alerts.data.items.length === 0 ? <EmptyState title="Aucune alerte" description="Aucune alerte ne correspond aux filtres actifs." />
+          : <ul className="space-y-3">{alerts.data.items.map((alert) => (
+            <li key={`${alert.site_id}:${alert.product_id}`} className="rounded border border-line p-3 text-sm">
+              <p className="font-semibold">{alert.product_id} · {siteLabel(alert.site_id)} · Priorité {alert.priority}</p>
+              <p>{alert.explanation}</p>
+              {alert.data_quality_warnings.length > 0 && (
+                <p className="mt-1 text-xs">{alert.data_quality_warnings.map((warning) => warning.replaceAll("_", " ")).join(" · ")}</p>
+              )}
+            </li>
+          ))}</ul>}
+      </Panel>
 
       <div role="tabpanel" id="risk-panel" aria-labelledby={`risk-tab-${view}`}>
         {risk.error ? (

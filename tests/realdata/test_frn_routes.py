@@ -14,8 +14,8 @@ from pipelines.adapters import dataset_registry
 from services.api import frn_routes
 from services.api.auth import PrincipalContext, get_principal
 
-ANALYST = PrincipalContext(sub="a", tenant_id="T1", roles=("analyst",), allowed_sites=(), allowed_datasets=())
-OTHER_TENANT = PrincipalContext(sub="b", tenant_id="T2", roles=("analyst",), allowed_sites=(), allowed_datasets=())
+ANALYST = PrincipalContext(sub="a", tenant_id="T1", roles=("analyst",), allowed_sites=(), allowed_products=None, allowed_datasets=())
+OTHER_TENANT = PrincipalContext(sub="b", tenant_id="T2", roles=("analyst",), allowed_sites=(), allowed_products=None, allowed_datasets=())
 SCOPED_OUT = PrincipalContext(sub="c", tenant_id="T1", roles=("analyst",), allowed_sites=(),
                               allowed_datasets=("synthetic_demo",))
 

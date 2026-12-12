@@ -43,7 +43,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const s = await apiClient.getSession();
-      setClientCacheScope(s.tenant_id, s.sub);
+      setClientCacheScope(s);
       setSession(s);
       setSelectedDataset((prev) => {
         if (prev && (s.datasets.length === 0 || s.datasets.includes(prev))) return prev;

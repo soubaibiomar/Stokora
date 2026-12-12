@@ -1,0 +1,19 @@
+# Isolation override for compliance qualification runs (never touches the application database).
+# Usage: docker compose -p stokora-cq -f stokora.yml -f compliance-isolated.yml up -d postgres api
+# - distinct container names (no clash with the release stack);
+# - the pinned volume `stokora_app_pgdata` is redirected to a disposable `stokora_cq_pgdata`.
+services:
+  postgres:
+    container_name: stokora-cq-postgres
+    volumes:
+      - stokora_app_pgdata:/var/lib/postgresql/data
+  api:
+    container_name: stokora-cq-api
+    environment:
+      STOKORA_ALLOW_TEST_FAULT_INJECTION: "false"
+  web:
+    container_name: stokora-cq-web
+
+volumes:
+  stokora_app_pgdata:
+    name: stokora_cq_pgdata

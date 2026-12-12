@@ -101,6 +101,38 @@ export interface StockRiskResponse extends ProvenanceEnvelope {
   items: StockRiskRow[];
 }
 
+export interface RiskAlertResponse extends ProvenanceEnvelope {
+  pagination: PaginationMeta;
+  items: {
+    site_id: string;
+    product_id: string;
+    alert_type: "rupture" | "risque_rupture" | "surstock";
+    priority: number;
+    observed_date: string;
+    explanation: string;
+    data_quality_warnings: string[];
+  }[];
+}
+
+export interface StockoutEpisodesResponse extends ProvenanceEnvelope {
+  period_end: string | null;
+  summary: {
+    stockout_episodes: number;
+    cumulative_stockout_days: number;
+    avg_episode_days: number | null;
+    max_episode_days: number | null;
+  };
+}
+
+export interface DecisionKpisResponse {
+  pending: number;
+  examined: number;
+  accepted: number;
+  modified: number;
+  rejected: number;
+  median_time_to_decision_s: number | null;
+}
+
 export interface SeasonalSalesRow {
   site_id: string;
   product_id: string;
@@ -188,6 +220,7 @@ export interface SessionInfo {
   roles: string[];
   sites: string[];
   datasets: string[];
+  products: string[];
   exp: number;
   auth_mode: "isolated_demo";
 }
@@ -348,6 +381,7 @@ export interface OperationalProductInput {
   currency: string;
   available_inventory: number;
   expected_receipts: number;
+  reserved_units: number;
   safety_stock_units: number;
   lead_time_days: number;
   moq_units: number;
@@ -397,6 +431,12 @@ export interface ProductRecommendationItem {
   safety_stock_units: number;
   net_requirement_units: number;
   recommended_order_qty: number;
+  recommended_order_date?: string | null;
+  order_urgency?: string;
+  reserved_units?: number;
+  stock_position_units?: number;
+  reference_reorder_qty?: number;
+  warnings?: string[];
   remaining_uncovered_units: number;
   unit_acquisition_cost: string;
   estimated_line_cost: string;
@@ -515,6 +555,18 @@ export interface DecisionDetailResponse {
   decided_at: string | null;
   decision_reason: string | null;
   result: OptimizationResultPayload;
+  row_version: number;
+}
+
+export interface DecisionModification {
+  product_id: string;
+  original_qty: number;
+  modified_qty: number;
+  modified_line_cost_minor: number;
+  currency: string;
+  actor_sub: string;
+  reason: string;
+  created_at: string;
 }
 
 export interface DecisionTransitionResponse {

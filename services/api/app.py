@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from services.api.auth import PrincipalContext, enforce_site_scope, get_principal, load_jwt_secret
 from services.api.decision_store import DecisionStore
+from services.api.compliance_routes import build_compliance_router
 from services.api.forecast_serving import ForecastServingEngine
 from services.api.metrics import REGISTRY
 from services.api.schemas import (
@@ -341,6 +342,7 @@ def create_app(
         )
 
     app.include_router(build_step09_router())
+    app.include_router(build_compliance_router())
     app.include_router(build_dataset_router())
     app.include_router(build_frn_router())
     return app

@@ -62,11 +62,11 @@ def main() -> int:
     inc_sample = mat["incomplete_horizon_sample_sim_a"]
 
     now = int(time.time())
-    tok_a_analyst = issue_token({"sub": "alice_analyst", "tenant_id": "SIM_A", "roles": ["analyst"], "sites": ["SIM_SITE_1", "SIM_SITE_2"], "exp": now + 3600}, secret)
-    tok_a_site1_only = issue_token({"sub": "alice_site1", "tenant_id": "SIM_A", "roles": ["analyst"], "sites": ["SIM_SITE_1"], "exp": now + 3600}, secret)
-    tok_a_approver = issue_token({"sub": "bob_approver", "tenant_id": "SIM_A", "roles": ["approver"], "sites": ["SIM_SITE_1"], "exp": now + 3600}, secret)
-    tok_b_approver = issue_token({"sub": "carol_b_approver", "tenant_id": "SIM_B", "roles": ["approver"], "sites": ["SIM_SITE_1"], "exp": now + 3600}, secret)
-    tok_expired = issue_token({"sub": "expired_user", "tenant_id": "SIM_A", "roles": ["approver"], "sites": ["SIM_SITE_1"], "exp": now - 60}, secret)
+    tok_a_analyst = issue_token({"sub": "alice_analyst", "tenant_id": "SIM_A", "roles": ["analyst"], "sites": ["SIM_SITE_1", "SIM_SITE_2"], "products": ["*"], "exp": now + 3600}, secret)
+    tok_a_site1_only = issue_token({"sub": "alice_site1", "tenant_id": "SIM_A", "roles": ["analyst"], "sites": ["SIM_SITE_1"], "products": ["*"], "exp": now + 3600}, secret)
+    tok_a_approver = issue_token({"sub": "bob_approver", "tenant_id": "SIM_A", "roles": ["approver"], "sites": ["SIM_SITE_1"], "products": ["*"], "exp": now + 3600}, secret)
+    tok_b_approver = issue_token({"sub": "carol_b_approver", "tenant_id": "SIM_B", "roles": ["approver"], "sites": ["SIM_SITE_1"], "products": ["*"], "exp": now + 3600}, secret)
+    tok_expired = issue_token({"sub": "expired_user", "tenant_id": "SIM_A", "roles": ["approver"], "sites": ["SIM_SITE_1"], "products": ["*"], "exp": now - 60}, secret)
 
     checks: dict[str, dict] = {}
     errors: list[str] = []

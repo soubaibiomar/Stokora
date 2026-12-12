@@ -24,7 +24,7 @@ Fichier d'environnement éphémère, hors Git (`%TEMP%\stokora-step12-demo.env` 
 |---|---|
 | `STOKORA_DEMO_DB_ADMIN_PW`, `STOKORA_DEMO_DB_APP_PW` | mots de passe PostgreSQL (initialisation du volume) |
 | `STOKORA_DEMO_JWT_SECRET` | secret de signature des jetons (≥ 32 caractères) |
-| `STOKORA_DEMO_USERS_JSON` | comptes de démonstration synthétiques (2 tenants, rôles analyste et approbateur) |
+| `STOKORA_DEMO_USERS_JSON` | comptes de démonstration synthétiques (2 tenants, rôles analyste et approbateur). Le champ `products` contient les références autorisées. `["*"]` donne accès à toutes les références dans les autres limites du compte. Une liste vide ou absente donne zéro accès produit. |
 | `STOKORA_DEMO_DATA_DIR` | données Gold/prévisions synthétiques (lecture seule) |
 | `STOKORA_FRN_SERVING_HOST_DIR` | instantanés publiés FreshRetailNet-LT (lecture seule, obligatoire) |
 

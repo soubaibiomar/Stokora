@@ -28,8 +28,8 @@ import { PRIORITY_LABELS, approvalStatus, roleLabel, siteLabel, solverStatus } f
 import { DUR, EASE, gsap, prefersReducedMotion } from "@/lib/motion";
 import type { DecisionAuditItem, DecisionDetailResponse } from "@/lib/types";
 
-type StatusFilter = "" | "pending_human_approval" | "approved" | "rejected";
-type Action = "approve" | "reject";
+type StatusFilter = "" | "pending_human_approval" | "approved" | "rejected" | "modified";
+type Action = "approve" | "reject" | "modify";
 
 export default function DecisionsPage() {
   const router = useRouter();
@@ -49,11 +49,16 @@ export default function DecisionsPage() {
   }, []);
 
   const list = useApi((s) => apiClient.listDecisions({ status: status || undefined, limit: 50 }, s), [status], !!session);
+  const kpis = useApi((s) => apiClient.getDecisionKpis(s), [], !!session);
   const activeId = selectedId || list.data?.items[0]?.decision_id || "";
   const detail = useApi(
     async (s) => {
-      const [d, a] = await Promise.all([apiClient.getDecision(activeId, s), apiClient.getDecisionAudit(activeId, s)]);
-      return { d, audit: a.items };
+      const d = await apiClient.getDecision(activeId, s);
+      const [a, m] = await Promise.all([
+        apiClient.getDecisionAudit(activeId, s),
+        d.approval_status === "modified" ? apiClient.getDecisionModifications(activeId, s) : Promise.resolve({ items: [] }),
+      ]);
+      return { d, audit: a.items, modifications: m.items };
     },
     [activeId],
     !!session && !!activeId
@@ -86,6 +91,7 @@ export default function DecisionsPage() {
     // Always re-read authoritative server state after a transition attempt (success or conflict). Never replay.
     list.reload();
     detail.reload();
+    kpis.reload();
   };
 
   const d = detail.data?.d;
@@ -97,11 +103,14 @@ export default function DecisionsPage() {
         eyebrow="Décisions"
         code="D01"
         title="Validations et audit"
-        description="Examiner chaque recommandation de réapprovisionnement, l'approuver ou la rejeter avec un motif, et consulter son historique."
+        description="Examiner, approuver, modifier ou rejeter les recommandations de réapprovisionnement et consulter leur historique."
         actions={
+          <div className="flex flex-wrap gap-2">
+          <a className="inline-flex h-10 items-center rounded border border-line px-4 text-sm" href={`/api/proxy/api/v1/exports/recommendations.csv${status ? "?status=" + encodeURIComponent(status) : ""}`}>Exporter les recommandations</a>
           <Link href="/reapprovisionnement" className="inline-flex h-10 items-center rounded-[10px] border border-line-2 bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-2">
             Nouveau scénario
           </Link>
+          </div>
         }
       />
 
@@ -110,6 +119,21 @@ export default function DecisionsPage() {
           Votre rôle ({session.roles.map(roleLabel).join(", ")}) permet de consulter les décisions et leur historique, pas de les approuver ou de les rejeter.
         </Notice>
       )}
+
+      <Panel title="Suivi des décisions" subtitle="Indicateurs calculés sur l’ensemble de vos décisions autorisées.">
+        {kpis.error ? <ErrorState status={kpis.error.status} message={kpis.error.message} onRetry={kpis.reload} />
+          : !kpis.data ? <LoadingBlock className="h-20" /> : (
+            <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3 xl:grid-cols-6">
+              <div><dt>En attente</dt><dd className="font-semibold">{formatInt(kpis.data.pending)}</dd></div>
+              <div><dt>Examinées</dt><dd className="font-semibold">{formatInt(kpis.data.examined)}</dd></div>
+              <div><dt>Approuvées</dt><dd className="font-semibold">{formatInt(kpis.data.accepted)}</dd></div>
+              <div><dt>Modifiées</dt><dd className="font-semibold">{formatInt(kpis.data.modified)}</dd></div>
+              <div><dt>Rejetées</dt><dd className="font-semibold">{formatInt(kpis.data.rejected)}</dd></div>
+              <div><dt>Délai médian (min)</dt><dd className="font-semibold">{formatDecimal(
+                kpis.data.median_time_to_decision_s === null ? null : kpis.data.median_time_to_decision_s / 60, 1)}</dd></div>
+            </dl>
+          )}
+      </Panel>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
         {/* Queue */}
@@ -130,6 +154,7 @@ export default function DecisionsPage() {
                 { value: "", label: "Toutes" },
                 { value: "pending_human_approval", label: "En attente" },
                 { value: "approved", label: "Approuvées" },
+                { value: "modified", label: "Modifiées" },
                 { value: "rejected", label: "Rejetées" },
               ]}
             />
@@ -218,6 +243,19 @@ export default function DecisionsPage() {
           ) : (
             <div aria-busy={detail.loading} className={cx("space-y-5", detail.loading && "opacity-60")}>
               <ReviewPanel d={d} canApprove={canApprove} onAction={(a) => { setFeedback(null); setActionError(null); setAction(a); }} />
+              {!!detail.data?.modifications.length && (
+                <Panel title="Historique des quantités modifiées">
+                  <ul className="space-y-2">
+                    {detail.data.modifications.map((line) => (
+                      <li key={line.product_id}>
+                        <strong>{line.product_id}</strong> · {formatInt(line.original_qty)} → {formatInt(line.modified_qty)} u
+                        · {formatMinor(line.modified_line_cost_minor)} · {line.actor_sub} · {formatIsoDateTimeFr(line.created_at)}
+                        <p>{line.reason}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              )}
               <AuditTimeline items={detail.data?.audit ?? []} />
             </div>
           )}
@@ -245,7 +283,10 @@ function ReviewPanel({ d, canApprove, onAction }: { d: DecisionDetailResponse; c
       subtitle={`${siteLabel(d.site_id)} · clé ${d.budget_allocation_key} · créée le ${formatIsoDateTimeFr(d.created_at)} par ${d.created_by}`}
       actions={
         canApprove && pending ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {d.has_feasible_incumbent && d.result.recommendations.length > 0 && (
+              <Button variant="secondary" onClick={() => onAction("modify")}>Modifier</Button>
+            )}
             <Button variant="danger" onClick={() => onAction("reject")}>
               <XCircle className="h-4 w-4" aria-hidden /> Rejeter
             </Button>
@@ -361,7 +402,15 @@ function TransitionDialog({
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const errId = useId();
-  const valid = reason.trim().length >= 3;
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const modified = action === "modify";
+  const lines = d.result.recommendations
+    .filter((row) => quantities[row.product_id] !== undefined && quantities[row.product_id] !== String(row.recommended_order_qty))
+    .map((row) => ({ product_id: row.product_id, quantity: Number(quantities[row.product_id]) }));
+  const quantitiesValid = lines.length > 0 && lines.every(({ product_id, quantity }) =>
+    /^\d+$/.test(quantities[product_id]) && Number.isInteger(quantity) && quantity <= 1_000_000
+  );
+  const valid = reason.trim().length >= 3 && (!modified || quantitiesValid);
   const approve = action === "approve";
 
   const submit = async (e: React.FormEvent) => {
@@ -371,14 +420,17 @@ function TransitionDialog({
     setSubmitting(true);
     const payload = { reason: reason.trim(), expected_recommendation_digest: d.recommendation_digest };
     try {
-      const out = approve ? await apiClient.approveDecision(d.decision_id, payload) : await apiClient.rejectDecision(d.decision_id, payload);
+      const out = modified
+        ? await apiClient.modifyDecision(d.decision_id, { ...payload, expected_row_version: d.row_version, lines })
+        : approve ? await apiClient.approveDecision(d.decision_id, payload) : await apiClient.rejectDecision(d.decision_id, payload);
       onDone(
         {
           tone: "success",
           text:
             out.approval_status === "approved"
               ? `Décision ${out.decision_id} approuvée par ${out.decided_by}. Aucune commande fournisseur n'a été transmise.`
-              : `Décision ${out.decision_id} rejetée par ${out.decided_by}.`,
+              : modified ? `Décision ${out.decision_id} modifiée par ${out.decided_by}.`
+                : `Décision ${out.decision_id} rejetée par ${out.decided_by}.`,
         },
         null
       );
@@ -399,9 +451,9 @@ function TransitionDialog({
       open
       onClose={submitting ? () => {} : onCancel}
       role="alertdialog"
-      title={approve ? "Approuver cette recommandation ?" : "Rejeter cette recommandation ?"}
+      title={modified ? "Modifier les quantités" : approve ? "Approuver cette recommandation ?" : "Rejeter cette recommandation ?"}
       description={
-        approve
+        modified ? "Les quantités initiales et votre justification seront conservées dans le journal." : approve
           ? "L'approbation est enregistrée dans le journal d'audit. Elle ne déclenche aucune commande fournisseur."
           : "Le rejet est définitif pour cette décision et enregistré dans le journal d'audit."
       }
@@ -425,6 +477,20 @@ function TransitionDialog({
             <dd className="font-mono text-[12px] text-ink">{shortHash(d.recommendation_digest, 12)}</dd>
           </div>
         </dl>
+        {modified && (
+          <fieldset className="space-y-3">
+            <legend className="font-semibold">Quantités à commander</legend>
+            {d.result.recommendations.map((line) => (
+              <label key={line.product_id} className="block">
+                <span>{line.product_id} · proposition {formatInt(line.recommended_order_qty)} u</span>
+                <input className="field" type="number" min={0} max={1000000} step={1}
+                  value={quantities[line.product_id] ?? String(line.recommended_order_qty)}
+                  onChange={(event) => setQuantities((prev) => ({ ...prev, [line.product_id]: event.target.value }))} />
+              </label>
+            ))}
+            {quantitiesValid && <p role="status">{formatInt(lines.reduce((total, line) => total + line.quantity, 0))} unités sur les lignes modifiées. Le serveur vérifie les contraintes au moment de la confirmation.</p>}
+          </fieldset>
+        )}
         <div>
           <label htmlFor="transition-reason" className="mb-1.5 block text-[13px] font-semibold text-ink-2">
             Motif <span className="font-normal text-ink-3">(3 caractères minimum)</span>
@@ -443,7 +509,7 @@ function TransitionDialog({
           />
           {touched && !valid && (
             <p id={errId} role="alert" className="mt-1.5 text-[12px] font-semibold text-critical-ink">
-              Indiquez un motif explicite d&apos;au moins 3 caractères.
+              {reason.trim().length < 3 ? "Indiquez un motif explicite d’au moins 3 caractères." : "Modifiez au moins une quantité avec un entier valide."}
             </p>
           )}
         </div>
@@ -453,7 +519,7 @@ function TransitionDialog({
           </Button>
           <Button type="submit" variant={approve ? "success" : "danger"} disabled={submitting}>
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : approve ? <CheckCircle2 className="h-4 w-4" aria-hidden /> : <XCircle className="h-4 w-4" aria-hidden />}
-            {submitting ? "Enregistrement…" : approve ? "Confirmer l'approbation" : "Confirmer le rejet"}
+            {submitting ? "Enregistrement…" : modified ? "Confirmer la modification" : approve ? "Confirmer l'approbation" : "Confirmer le rejet"}
           </Button>
         </div>
       </form>

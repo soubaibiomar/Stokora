@@ -8,11 +8,11 @@ from pathlib import Path
 import threading
 
 from fastapi import HTTPException
-from pyspark.sql import functions as F
+from pyspark.sql import Window, functions as F
 
 from pipelines.gold.business_marts import business_view
 from pipelines.storage.bronze import spark_session
-from services.api.auth import PrincipalContext, enforce_dataset_scope
+from services.api.auth import PrincipalContext, enforce_dataset_scope, enforce_product_scope
 
 
 def _fmt_dec(val) -> str:
@@ -98,6 +98,7 @@ class BusinessServingEngine:
             return False
 
     async def run_scoped_query(self, principal: PrincipalContext, endpoint: str, params: dict, fn, *, dataset: str | None = None) -> dict:
+        enforce_product_scope(principal, params.get("product_id"))
         try:
             await asyncio.wait_for(self._sem.acquire(), timeout=self.query_timeout_s)
         except asyncio.TimeoutError:
@@ -111,8 +112,11 @@ class BusinessServingEngine:
             enforce_dataset_scope(principal, manifest["dataset"])
             cache_key = (
                 principal.tenant_id,
+                principal.sub,
+                principal.roles,
                 principal.allowed_sites,
                 principal.allowed_datasets,
+                principal.allowed_products,
                 manifest["dataset"],
                 manifest["snapshot_id"],
                 manifest["publish_attempt_id"],
@@ -155,8 +159,11 @@ def _authorized_mart(spark, gold_root: Path, manifest: dict, principal: Principa
         principal=principal.sub, grants=grants, tenant=principal.tenant_id,
         dataset=manifest["dataset"], filters=filters,
     )
-    if principal.allowed_sites and "site_id" in df.columns:
-        df = df.where(F.col("site_id").isin(*principal.allowed_sites))
+    if principal.allowed_sites:
+        df = df.where(F.col("site_id").isin(*principal.allowed_sites) if "site_id" in df.columns else F.lit(False))
+    if principal.allowed_products is not None:
+        df = df.where(F.col("product_id").isin(*principal.allowed_products)
+                      if principal.allowed_products and "product_id" in df.columns else F.lit(False))
     return df
 
 
@@ -235,6 +242,13 @@ def query_stock_risk(spark, gold_root, manifest, principal, params) -> dict:
     flt = {k: params[k] for k in ("site_id", "category_id") if params.get(k)}
     df = _authorized_mart(spark, gold_root, manifest, principal, "stock_risk_product_site", flt)
     dim = params["ranking_dimension"]
+    if principal.allowed_products is not None:
+        by_site = Window.partitionBy("site_id")
+        df = df.withColumn("stockout_rank", F.dense_rank().over(by_site.orderBy(
+            F.desc("stockout_rate"), F.desc("stockout_days"), "product_id"
+        ))).withColumn("overstock_rank", F.dense_rank().over(by_site.orderBy(
+            F.desc("overstock_rate"), F.desc("immobilized_value_overstock"), "product_id"
+        )))
     order_col = "stockout_rank" if dim == "stockout" else "overstock_rank"
     total = df.count()
     limit, offset = params["limit"], params["offset"]
@@ -305,6 +319,9 @@ def query_events(spark, gold_root, manifest, principal, params) -> dict:
 def query_product_rankings(spark, gold_root, manifest, principal, params) -> dict:
     flt = {k: params[k] for k in ("season_label", "category_id") if params.get(k)}
     df = _authorized_mart(spark, gold_root, manifest, principal, "product_seasonal_rankings", flt)
+    if principal.allowed_products is not None:
+        ranking = Window.partitionBy("season_label").orderBy(F.desc("units_sold_total"), "product_id")
+        df = df.withColumn("seasonal_rank", F.dense_rank().over(ranking))
     total = df.count()
     limit, offset = params["limit"], params["offset"]
     rows = df.orderBy("season_label", "seasonal_rank", "product_id").limit(offset + limit).collect()[offset:offset + limit]

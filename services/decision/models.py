@@ -107,6 +107,7 @@ class ProductReplenishmentInput:
     expected_receipts_by_day: tuple[int, ...] | None = None
     inventory_snapshot_id: str | None = None
     cost_available_at: str | None = None
+    reserved_units: int = 0  # CDC §4.3 / DC §5.4: quantities reserved for customers, deducted from the stock position
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,18 @@ class ProductRecommendation:
     moq_overstock_units: int = 0
     forecast_eligibility_status: str = "eligible"
     censoring_warning: bool = False
+    reserved_units: int = 0
+    stock_position_units: int = 0  # available + expected receipts - reserved (CDC §4.3)
+    stockout_risk_day: int | None = None  # first horizon day (1-based) where projected stock < safety stock without a new order
+    recommended_order_date: str | None = None  # latest order date so that arrival precedes the risk day (ISO date)
+    order_urgency: str = "none"  # none | planned | order_today | stockout_before_next_delivery
+    warnings: tuple[str, ...] = ()
+    reference_reorder_qty: int = 0  # DC §5.4 reorder-point reference: max(0, D(L) + SS - (S_phys - S_res) - S_cmd)
+    calculation_formula: str = (
+        "Référence DC §5.4 : Q_ref = max(0, D(L) + SS - (S_physique - S_réservé) - S_commandé). "
+        "Quantité optimisée : demande prévue après la livraison (jours L+1..H) + SS - stock projeté à l'arrivée "
+        "- réceptions postérieures, puis minimum fournisseur, multiple de colisage et budget (MILP HiGHS)."
+    )
 
 
 @dataclass(frozen=True)

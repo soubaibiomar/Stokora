@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 import math
 import threading
@@ -67,6 +67,9 @@ def _error_result(
         recommendations=(),
         assumptions={
             "unsupported_constraints": ["supplier_aggregate_capacity", "warehouse_storage_capacity"],
+            "stock_position_rule": "available + expected_receipts - reserved (CDC §4.3)",
+            "order_date_rule": "latest day such that order day + lead time + 1 <= first day with projected stock < safety stock",
+            "reference_reorder_rule": "DC §5.4: max(0, D(L) + SS - (S_physique - S_reserve) - S_commande)",
             "no_automatic_orders": True,
             "human_approval_required": True,
         },
@@ -142,6 +145,52 @@ def _compute_time_phased_balance(
         "net_req": net_req,
         "receipt_notes": receipt_notes,
     }
+
+
+def _first_risk_day(
+    *,
+    opening: int,
+    backlog: int,
+    daily: tuple[int, ...],
+    receipts_by_day: tuple[int, ...] | None,
+    expected_receipts: int,
+    lead_time_days: int,
+    safety_stock: int,
+) -> int | None:
+    """First horizon day (1-based) whose closing stock, without any new order, falls below the safety stock.
+
+    Receipts follow the same convention as the time-phased balance: explicit schedule if given, otherwise the whole
+    expected receipt lands on the lead-time day (conservative). A reservation backlog is a risk from day 1.
+    """
+    if backlog > 0:
+        return 1
+    horizon = len(daily)
+    if receipts_by_day is not None:
+        receipts = list(receipts_by_day)
+    else:
+        receipts = [0] * horizon
+        if expected_receipts > 0 and horizon > 0:
+            receipts[min(horizon - 1, max(0, lead_time_days - 1))] = expected_receipts
+    inv = opening
+    for day_idx in range(horizon):
+        inv += receipts[day_idx] - daily[day_idx]
+        if inv < safety_stock:
+            return day_idx + 1
+    return None
+
+
+def _order_timing(risk_day: int | None, lead_time_days: int, qty: int, decision_date: date) -> tuple[str | None, str]:
+    """Latest order date so that the delivery (order day + lead time + 1) arrives no later than the risk day."""
+    if qty <= 0:
+        return None, "none"
+    if risk_day is None:
+        return decision_date.isoformat(), "planned"
+    offset = risk_day - lead_time_days - 1
+    if offset < 0:
+        return decision_date.isoformat(), "stockout_before_next_delivery"
+    if offset == 0:
+        return decision_date.isoformat(), "order_today"
+    return (decision_date + timedelta(days=offset)).isoformat(), "planned"
 
 
 def solve_replenishment(scenario: OptimizationScenario) -> OptimizationResult:
@@ -323,6 +372,7 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
             or prod.moq_units < 0
             or prod.order_multiple < 1
             or prod.mandatory_min_order_qty < 0
+            or prod.reserved_units < 0
         ):
             return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Negative or invalid operational parameter for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
 
@@ -345,7 +395,14 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
         if weight is None or weight <= 0:
             return _error_result(scenario, SolverStatus.INVALID_INPUT, f"Invalid priority tier {prod.product_priority_tier} for {prod.product_id}", (time.perf_counter() - t0) * 1000.0, budget_minor=budget_minor, forecast_source=forecast_source_label)
 
+        # Stock position (CDC §4.3): reserved units are not sellable. Reservations above on-hand stock are a backlog that
+        # the next delivery must also cover, so they are added to the requirement rather than silently clipped.
+        sellable = prod.available_inventory - prod.reserved_units
+        opening = max(0, sellable)
+        reservation_backlog = max(0, -sellable)
+
         # Time-phased vs legacy aggregate demand/receipt calculation
+        risk_basis = "time_phased"
         receipt_notes: list[str] = []
         if fc.daily_quantities is not None:
             if len(fc.daily_quantities) != scenario.horizon_days:
@@ -359,14 +416,15 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
             time_phased_used = True
             bal = _compute_time_phased_balance(
                 daily_demands=daily_ints,
-                opening_inventory=prod.available_inventory,
+                opening_inventory=opening,
                 expected_receipts=prod.expected_receipts,
                 expected_receipts_by_day=prod.expected_receipts_by_day,
                 safety_stock=prod.safety_stock_units,
                 lead_time_days=prod.lead_time_days,
                 horizon_days=scenario.horizon_days,
             )
-            net_req = bal["net_req"]
+            net_req = bal["net_req"] + (reservation_backlog if bal["lead_time_ok"] else 0)
+            daily_for_risk = daily_ints
             lead_time_ok = bal["lead_time_ok"]
             earliest_arrival = bal["earliest_arrival_day"]
             pre_shortage = bal["pre_arrival_unpreventable_shortage"]
@@ -375,13 +433,27 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
             post_receipts = bal["post_arrival_receipts"]
             receipt_notes = bal["receipt_notes"]
         else:
-            net_req = max(0, demand_units + prod.safety_stock_units - prod.available_inventory - prod.expected_receipts)
+            net_req = max(0, demand_units + prod.safety_stock_units - sellable - prod.expected_receipts)
             lead_time_ok = prod.lead_time_days <= scenario.horizon_days
             earliest_arrival = prod.lead_time_days + 1 if prod.lead_time_days < scenario.horizon_days else (scenario.horizon_days if lead_time_ok else None)
             pre_shortage = 0
-            inv_at_arrival = prod.available_inventory
+            inv_at_arrival = opening
             post_demand = demand_units
             post_receipts = prod.expected_receipts
+            # Aggregate forecast only: spread evenly over the horizon to locate the risk day (documented assumption).
+            base, rem = divmod(demand_units, scenario.horizon_days)
+            daily_for_risk = tuple(base + (1 if i < rem else 0) for i in range(scenario.horizon_days))
+            risk_basis = "uniform_daily_split"
+
+        risk_day = _first_risk_day(
+            opening=opening,
+            backlog=reservation_backlog,
+            daily=daily_for_risk,
+            receipts_by_day=prod.expected_receipts_by_day,
+            expected_receipts=prod.expected_receipts,
+            lead_time_days=prod.lead_time_days,
+            safety_stock=prod.safety_stock_units,
+        )
 
         fc_eligible = fc.eligibility_status in ("eligible", "eligible_with_censoring_warning")
         effective_eligible = prod.is_eligible and fc_eligible
@@ -421,6 +493,11 @@ def _solve_locked(scenario: OptimizationScenario, t0: float) -> OptimizationResu
             "post_arrival_demand": post_demand,
             "post_arrival_receipts": post_receipts,
             "receipt_notes": receipt_notes,
+            "risk_day": risk_day,
+            "risk_basis": risk_basis,
+            "reference_qty": max(0, sum(daily_for_risk[: prod.lead_time_days]) + prod.safety_stock_units - sellable - prod.expected_receipts),
+            "reservation_backlog": reservation_backlog,
+            "stock_position": prod.available_inventory + prod.expected_receipts - prod.reserved_units,
             "effective_eligible": effective_eligible,
             "can_order": can_order,
             "z_min": z_min,
@@ -647,6 +724,10 @@ def _assemble_result(
     time_phased_used: bool,
     excluded_products: tuple[dict[str, object], ...],
 ) -> OptimizationResult:
+    try:
+        decision_date = parse_iso_utc(scenario.decision_timestamp).date()
+    except Exception:  # validated upstream; defensive fallback keeps the result explicit
+        decision_date = date.fromisoformat(str(scenario.decision_timestamp)[:10])
     recs_raw = []
     total_exp_minor = 0
     total_net = 0
@@ -700,7 +781,30 @@ def _assemble_result(
             else:
                 explanations.append("full_net_requirement_covered")
 
-        recs_raw.append((item, q, uncovered, line_cost_minor, moq_overstock, proj_end_inv, tuple(explanations)))
+        order_date, urgency = _order_timing(item["risk_day"], prod.lead_time_days, q, decision_date)
+        warnings: list[str] = []
+        if scenario.is_simulated:
+            warnings.append("simulated_operational_inputs")
+        if fc.censoring_warning:
+            warnings.append("forecast_uncertain_historical_stockout_censoring")
+        if fc.eligibility_status not in ("eligible", "eligible_with_censoring_warning"):
+            warnings.append(f"forecast_not_eligible:{fc.eligibility_status}")
+        if "receipt_schedule_missing_conservative_treatment" in item["receipt_notes"]:
+            warnings.append("incomplete_data_receipt_schedule_missing")
+        if item["risk_basis"] == "uniform_daily_split":
+            warnings.append("risk_day_estimated_from_weekly_total")
+        if item["reservation_backlog"] > 0:
+            warnings.append(f"reservations_exceed_on_hand_stock:{item['reservation_backlog']}u")
+        if urgency == "stockout_before_next_delivery" or item["pre_arrival_unpreventable_shortage"] > 0:
+            warnings.append("stockout_likely_before_next_delivery")
+        if uncovered > 0:
+            warnings.append(f"budget_limits_coverage:{uncovered}u_uncovered")
+        if moq_overstock > 0:
+            warnings.append(f"supplier_constraint_creates_excess:{moq_overstock}u")
+        if not item["lead_time_ok"]:
+            warnings.append("lead_time_beyond_forecast_horizon")
+        timing = (order_date, urgency, tuple(warnings), item["risk_day"], item["stock_position"], item["reservation_backlog"])
+        recs_raw.append((item, q, uncovered, line_cost_minor, moq_overstock, proj_end_inv, tuple(explanations), timing))
 
     recs_raw.sort(
         key=lambda x: (
@@ -740,8 +844,15 @@ def _assemble_result(
             moq_overstock_units=moq_ov,
             forecast_eligibility_status=item["fc"].eligibility_status,
             censoring_warning=item["fc"].censoring_warning,
+            reserved_units=item["prod"].reserved_units,
+            stock_position_units=tm[4],
+            stockout_risk_day=tm[3],
+            recommended_order_date=tm[0],
+            order_urgency=tm[1],
+            warnings=tm[2],
+            reference_reorder_qty=item["reference_qty"],
         )
-        for rank, (item, q, unc, line_cost_minor, moq_ov, proj_inv, expl) in enumerate(recs_raw, start=1)
+        for rank, (item, q, unc, line_cost_minor, moq_ov, proj_inv, expl, tm) in enumerate(recs_raw, start=1)
     )
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

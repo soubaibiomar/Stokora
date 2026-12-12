@@ -1,0 +1,17 @@
+# Overlay of stokora.yml for the synthetic-only browser acceptance fixture.
+services:
+  postgres:
+    container_name: stokora-compliance-browser-postgres
+  api:
+    container_name: stokora-compliance-browser-api
+    volumes: !override
+      - ${STOKORA_DEMO_DATA_DIR:?provide the synthetic STEP 09 fixture}:/data:ro
+      - ../..:/app:ro
+  web:
+    container_name: stokora-compliance-browser-web
+    image: ${STOKORA_COMPLIANCE_WEB_IMAGE:?provide the scanned local web image}
+    ports: !override
+      - "127.0.0.1:18117:3000"
+volumes:
+  stokora_app_pgdata:
+    name: stokora_compliance_browser_pgdata

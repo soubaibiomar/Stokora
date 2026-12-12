@@ -6,12 +6,14 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 
 from fastapi import Depends, HTTPException, Request
 
 ALLOWED_ROLES = {"analyst", "approver", "admin"}
 APPROVER_ROLES = {"approver", "admin"}
+PRODUCT_ID = re.compile(r"[A-Za-z0-9_:-]{1,64}")
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,7 @@ class PrincipalContext:
     roles: tuple[str, ...]
     allowed_sites: tuple[str, ...]  # empty tuple => all sites within tenant_id
     allowed_datasets: tuple[str, ...]  # empty tuple => any committed synthetic dataset for tenant_id
+    allowed_products: tuple[str, ...] | None = ()  # None denotes an explicit unrestricted grant.
 
 
 def _b64u_encode(raw: bytes) -> str:
@@ -89,10 +92,13 @@ def verify_token(token: str, secret: bytes, *, now_ts: int | None = None) -> Pri
 
     sites = claims.get("sites", [])
     datasets = claims.get("datasets", [])
+    products = claims.get("products", [])
     if not isinstance(sites, list) or not all(isinstance(s, str) for s in sites):
         raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": "Invalid site scope claim"})
     if not isinstance(datasets, list) or not all(isinstance(d, str) for d in datasets):
         raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": "Invalid dataset scope claim"})
+    if not isinstance(products, list) or len(products) > 5000 or not (products == ["*"] or all(isinstance(p, str) and PRODUCT_ID.fullmatch(p) for p in products)):
+        raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": "Invalid product scope claim"})
 
     return PrincipalContext(
         sub=sub,
@@ -100,6 +106,7 @@ def verify_token(token: str, secret: bytes, *, now_ts: int | None = None) -> Pri
         roles=tuple(sorted(set(roles))),
         allowed_sites=tuple(sorted(set(sites))),
         allowed_datasets=tuple(sorted(set(datasets))),
+        allowed_products=None if products == ["*"] else tuple(sorted(set(products))),
     )
 
 
@@ -120,6 +127,17 @@ def enforce_site_scope(principal: PrincipalContext, requested_site: str | None) 
     if requested_site is not None and principal.allowed_sites and requested_site not in principal.allowed_sites:
         raise HTTPException(status_code=403, detail={"code": "site_scope_denied", "message": "Requested site is outside authorized scope"})
     return requested_site
+
+
+def enforce_product_scope(principal: PrincipalContext, requested_product: str | None) -> str | None:
+    if requested_product is not None and principal.allowed_products is not None and requested_product not in principal.allowed_products:
+        raise HTTPException(status_code=403, detail={"code": "product_scope_denied", "message": "Requested product is outside authorized scope"})
+    return requested_product
+
+
+def enforce_products_scope(principal: PrincipalContext, product_ids) -> None:
+    if principal.allowed_products is not None and not set(product_ids).issubset(principal.allowed_products):
+        raise HTTPException(status_code=403, detail={"code": "product_scope_denied", "message": "Requested products are outside authorized scope"})
 
 
 def enforce_dataset_scope(principal: PrincipalContext, dataset: str) -> None:

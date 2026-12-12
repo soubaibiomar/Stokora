@@ -70,6 +70,7 @@ export function eventNameLabel(name: string | null | undefined): string {
 }
 
 export const APPROVAL_STATUS: Record<string, { label: string; tone: Tone }> = {
+  modified: { label: "Modifiée", tone: "healthy" },
   pending_human_approval: { label: "En attente de validation", tone: "brand" },
   approved: { label: "Approuvée", tone: "healthy" },
   rejected: { label: "Rejetée", tone: "neutral" },

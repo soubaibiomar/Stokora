@@ -11,6 +11,7 @@ import type {
   DashboardOverviewResponse,
   DecisionAuditResponse,
   DecisionDetailResponse,
+  DecisionKpisResponse,
   DecisionListResponse,
   DecisionTransitionResponse,
   EventSalesResponse,
@@ -27,11 +28,13 @@ import type {
   SalesSummaryResponse,
   OptimizeDecisionResponse,
   ProductRankingsResponse,
+  RiskAlertResponse,
   ScenarioResponse,
   SeasonalSalesResponse,
   SessionInfo,
   SnapshotMeta,
   StockRiskResponse,
+  StockoutEpisodesResponse,
 } from "./types";
 import type { DatasetCatalogue, FrnDaily, FrnForecasts, FrnOverview, FrnRankings } from "./frn-types";
 
@@ -51,12 +54,15 @@ interface CacheEntry {
 }
 
 let activeScopeKey = "";
+let cacheGeneration = 0;
 const responseCache = new Map<string, CacheEntry>();
 const inflightMap = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 15_000;
 
-export function setClientCacheScope(tenantId: string, sub: string): void {
-  const nextKey = `${tenantId}:${sub}`;
+export function setClientCacheScope(session: SessionInfo): void {
+  const nextKey = JSON.stringify([
+    session.tenant_id, session.sub, session.roles, session.sites, session.datasets, session.products, session.exp,
+  ]);
   if (activeScopeKey && activeScopeKey !== nextKey) {
     clearClientCache();
   }
@@ -64,6 +70,7 @@ export function setClientCacheScope(tenantId: string, sub: string): void {
 }
 
 export function clearClientCache(): void {
+  cacheGeneration += 1;
   responseCache.clear();
   inflightMap.clear();
   activeScopeKey = "";
@@ -85,7 +92,8 @@ async function fetchJson<T>(
   options?: { signal?: AbortSignal; bypassCache?: boolean }
 ): Promise<T> {
   const bypass = options?.bypassCache ?? false;
-  const cacheKey = `${activeScopeKey}|${url}`;
+  const generation = cacheGeneration;
+  const cacheKey = `${generation}|${url}`;
   const now = Date.now();
 
   if (!bypass) {
@@ -121,7 +129,7 @@ async function fetchJson<T>(
         errObj?.message ?? `Erreur API (${res.status})`
       );
     }
-    if (!bypass) {
+    if (!bypass && generation === cacheGeneration) {
       responseCache.set(cacheKey, { data: body, cachedAt: Date.now() });
       if (responseCache.size > 64) {
         const oldest = responseCache.keys().next().value;
@@ -279,6 +287,20 @@ export const apiClient = {
     );
   },
 
+  getRiskAlerts(
+    params: { dataset?: string; site_id?: string; category_id?: string; alert_type?: string; limit?: number },
+    signal?: AbortSignal
+  ): Promise<RiskAlertResponse> {
+    return fetchJson(`/api/proxy/api/v1/alerts${buildQuery(params)}`, { signal });
+  },
+
+  getStockoutEpisodes(
+    params: { dataset?: string; site_id?: string; category_id?: string; limit?: number },
+    signal?: AbortSignal
+  ): Promise<StockoutEpisodesResponse> {
+    return fetchJson(`/api/proxy/api/v1/kpis/stockout-episodes${buildQuery(params)}`, { signal });
+  },
+
   getOverstock(
     params: { dataset?: string; site_id?: string; category_id?: string; limit?: number; offset?: number },
     signal?: AbortSignal
@@ -412,6 +434,10 @@ export const apiClient = {
     );
   },
 
+  getDecisionKpis(signal?: AbortSignal): Promise<DecisionKpisResponse> {
+    return fetchJson("/api/proxy/api/v1/kpis/decisions", { signal, bypassCache: true });
+  },
+
   approveDecision(
     decisionId: string,
     payload: { reason: string; expected_recommendation_digest?: string },
@@ -433,6 +459,23 @@ export const apiClient = {
       `/api/proxy/api/v1/decisions/${encodeURIComponent(decisionId)}/reject`,
       payload,
       options
+    );
+  },
+
+  modifyDecision(decisionId: string, payload: {
+    reason: string;
+    expected_recommendation_digest: string;
+    expected_row_version: number;
+    lines: { product_id: string; quantity: number }[];
+  }): Promise<DecisionTransitionResponse> {
+    return postJson<DecisionTransitionResponse>(
+      `/api/proxy/api/v1/decisions/${encodeURIComponent(decisionId)}/modify`, payload
+    );
+  },
+
+  getDecisionModifications(decisionId: string, signal?: AbortSignal) {
+    return fetchJson<{ items: import("./types").DecisionModification[] }>(
+      `/api/proxy/api/v1/decisions/${encodeURIComponent(decisionId)}/modifications`, { signal, bypassCache: true }
     );
   },
 

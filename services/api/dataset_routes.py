@@ -26,6 +26,12 @@ def build_dataset_router(registry_path=None) -> APIRouter:
         try:
             registry = dataset_registry.load(registry_path) if registry_path else dataset_registry.load()
             body = capability_catalogue(registry)
+            body["datasets"] = [
+                entry for entry in body["datasets"]
+                if (not principal.allowed_datasets or entry["identity"] in principal.allowed_datasets)
+                and (entry.get("is_simulated") or (principal.allowed_products is None and not principal.allowed_sites))
+                and principal.allowed_products != ()
+            ]
         except (OSError, ValueError, KeyError):
             raise HTTPException(status_code=503, detail={"code": "registry_unavailable",
                                                          "message": "Dataset registry unavailable"})

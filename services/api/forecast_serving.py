@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from pyspark.sql import functions as F
 
 from pipelines.ml.step09.forecast_serving import assess_forecast_eligibility
-from services.api.auth import PrincipalContext, enforce_dataset_scope
+from services.api.auth import PrincipalContext, enforce_dataset_scope, enforce_product_scope
 
 
 def _iso_utc(val) -> str:
@@ -95,6 +95,7 @@ class ForecastServingEngine:
         return res
 
     async def run_scoped_query(self, principal: PrincipalContext, endpoint: str, params: dict, fn, *, dataset: str | None = None) -> dict:
+        enforce_product_scope(principal, params.get("product_id"))
         try:
             await asyncio.wait_for(self._sem.acquire(), timeout=self.query_timeout_s)
         except asyncio.TimeoutError:
@@ -108,8 +109,11 @@ class ForecastServingEngine:
             enforce_dataset_scope(principal, manifest["dataset"])
             cache_key = (
                 principal.tenant_id,
+                principal.sub,
+                principal.roles,
                 principal.allowed_sites,
                 principal.allowed_datasets,
+                principal.allowed_products,
                 manifest["dataset"],
                 manifest["snapshot_id"],
                 manifest["publish_attempt_id"],
@@ -174,10 +178,12 @@ def _authorized_forecast_mart(spark, forecast_root: Path, manifest: dict, princi
             & (F.col("publish_attempt_id") == manifest["publish_attempt_id"])
         )
     )
-    if "tenant_id" in df.columns:
-        df = df.where(F.col("tenant_id") == principal.tenant_id)
-    if principal.allowed_sites and "site_id" in df.columns:
-        df = df.where(F.col("site_id").isin(*principal.allowed_sites))
+    df = df.where(F.col("tenant_id") == principal.tenant_id if "tenant_id" in df.columns else F.lit(False))
+    if principal.allowed_sites:
+        df = df.where(F.col("site_id").isin(*principal.allowed_sites) if "site_id" in df.columns else F.lit(False))
+    if principal.allowed_products is not None:
+        df = df.where(F.col("product_id").isin(*principal.allowed_products)
+                      if principal.allowed_products and "product_id" in df.columns else F.lit(False))
     return df
 
 
@@ -185,6 +191,8 @@ def query_forecast_metadata(spark, forecast_root: Path, manifest: dict, principa
     w_df = _authorized_forecast_mart(spark, forecast_root, manifest, principal, "demand_forecasts_7d")
     origins = [str(r["forecast_origin"]) for r in w_df.select("forecast_origin").distinct().orderBy(F.desc("forecast_origin")).limit(30).collect()]
     sites = [str(r["site_id"]) for r in w_df.select("site_id").distinct().orderBy("site_id").collect()]
+    if not sites and (principal.allowed_products is not None or principal.allowed_sites):
+        return {"dataset": manifest["dataset"], "available_sites": [], "latest_complete_origins": [], "mart_counts": {}}
     return {
         "dataset": manifest["dataset"],
         "tenant_id": principal.tenant_id,
@@ -199,7 +207,7 @@ def query_forecast_metadata(spark, forecast_root: Path, manifest: dict, principa
         "published_at": manifest["published_at"],
         "available_sites": sites,
         "latest_complete_origins": origins,
-        "mart_counts": manifest["mart_counts"],
+        "mart_counts": manifest["mart_counts"] if principal.allowed_products is None and not principal.allowed_sites else {},
         "experimental_assumptions": {
             "p01_target": "observed_fulfilled_sales (stockout-censored MAE 10.5988 vs uncensored 2.9181)",
             "p02_threshold": "experimental +20% uplift over 3 synthetic annual cycles",

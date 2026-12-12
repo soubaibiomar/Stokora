@@ -22,6 +22,11 @@ const ALLOWED_GET_STATIC = new Set([
   "api/v1/forecasts/seasonal",
   "api/v1/forecasts/models",
   "api/v1/decisions",
+  "api/v1/alerts",
+  "api/v1/kpis/stockout-episodes",
+  "api/v1/kpis/decisions",
+  "api/v1/exports/alerts.csv",
+  "api/v1/exports/recommendations.csv",
   "api/v1/datasets/capabilities",
   "api/v1/frn/overview",
   "api/v1/frn/sales/daily",
@@ -34,8 +39,8 @@ const ALLOWED_POST_STATIC = new Set([
   "api/v1/decisions/optimize",
 ]);
 
-const DECISION_GET_RE = /^api\/v1\/decisions\/dec-[a-f0-9]{16}(\/audit)?$/;
-const DECISION_POST_RE = /^api\/v1\/decisions\/dec-[a-f0-9]{16}\/(approve|reject)$/;
+const DECISION_GET_RE = /^api\/v1\/decisions\/dec-[a-f0-9]{16}(\/(audit|modifications))?$/;
+const DECISION_POST_RE = /^api\/v1\/decisions\/dec-[a-f0-9]{16}\/(approve|reject|modify)$/;
 
 function isAllowed(method: "GET" | "POST", joined: string): boolean {
   if (method === "GET") {
@@ -144,12 +149,17 @@ async function handleProxy(
       cache: "no-store",
       signal: controller.signal,
     });
-    const body = await upstream.text();
+    const body = await upstream.arrayBuffer();
     return new NextResponse(body, {
       status: upstream.status,
       headers: {
         "Content-Type": upstream.headers.get("content-type") || "application/json",
         "Cache-Control": "no-store",
+        ...Object.fromEntries(
+          ["content-disposition", "x-export-rows", "x-export-truncated"]
+            .map((name) => [name, upstream.headers.get(name)] as const)
+            .filter((pair): pair is readonly [string, string] => pair[1] !== null)
+        ),
       },
     });
   } catch (err) {

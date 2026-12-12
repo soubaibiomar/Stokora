@@ -1,0 +1,16 @@
+# Use only as an overlay of local.yml with -p stokora-compliance-cdc.
+services:
+  postgres:
+    container_name: stokora-compliance-postgres
+    image: sha256:25ab9d9a690aa8c5d2a2d7e026670d459cf597543291ea47f33ede0e96f444fd
+  kafka:
+    container_name: stokora-compliance-kafka
+    image: sha256:a7a6332fa1459b83603d29dc357921711eca4d75a2e074e90fdb4373989e6997
+  connect:
+    container_name: stokora-compliance-connect
+    image: sha256:7f797fed08adcd0b4533145f7faf90e2512bb7020a3ac0997234fd06a9a873ca
+  spark:
+    container_name: stokora-compliance-spark
+    image: sha256:2b9e13adfe9fb4d80b445d62ae9cacfddce307189d1c5913eb05dbd735d692b7
+    # The wrapper initializes fixture volume ownership before dropping task privileges.
+    user: "0:0"
