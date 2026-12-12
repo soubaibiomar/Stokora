@@ -24,7 +24,6 @@ from pathlib import Path
 import time
 import uuid
 
-from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
@@ -324,7 +323,9 @@ def run_silver_gold(out: Path, *, label: str, republish: bool = True) -> dict:
     try:
         t0 = time.perf_counter()
         bronze_path = str(out / imp.BRONZE)
-        bronze_version = DeltaTable.forPath(spark, bronze_path).history(1).select("version").first()[0]
+        escaped_bronze_path = bronze_path.replace("`", "``")
+        bronze_history = spark.sql(f"DESCRIBE HISTORY delta.`{escaped_bronze_path}` LIMIT 1")
+        bronze_version = bronze_history.select("version").first().version
         bronze = spark.read.format("delta").option("versionAsOf", bronze_version).load(bronze_path)
         bronze_rows = bronze.count()
         silver, quarantine = imp.silver_frames(bronze)
