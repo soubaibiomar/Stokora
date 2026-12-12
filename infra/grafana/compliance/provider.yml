@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: STOKORA compliance
+    folder: STOKORA
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /opt/stokora/dashboards

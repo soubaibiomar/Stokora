@@ -1,0 +1,36 @@
+services:
+  api:
+    environment:
+      STOKORA_AIRFLOW_RESULT_PATH: /pipeline/pipeline.json
+    volumes:
+      - ${STOKORA_AIRFLOW_EVIDENCE_DIR:?Supply an isolated Airflow evidence directory}:/pipeline:ro
+  grafana:
+    image: ${STOKORA_GRAFANA_IMAGE:?Supply an exact image ID with a passing vulnerability scan}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=32m
+      - /var/lib/grafana:rw,nosuid,nodev,size=96m,uid=472,gid=0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${STOKORA_GRAFANA_PASSWORD:?Supply a disposable instance password}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_LOG_MODE: console
+    volumes:
+      - ../grafana/compliance/datasource.yml:/etc/grafana/provisioning/datasources/compliance.yml:ro
+      - ../grafana/compliance/provider.yml:/etc/grafana/provisioning/dashboards/compliance.yml:ro
+      - ../grafana/compliance/dashboards:/opt/stokora/dashboards:ro
+    ports:
+      - "127.0.0.1:13080:3000"
+    networks:
+      - default
+      - grafana_edge
+networks:
+  grafana_edge:

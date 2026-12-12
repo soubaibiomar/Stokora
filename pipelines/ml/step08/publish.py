@@ -33,7 +33,8 @@ def log_step08_mlflow_runs(
     dataset_manifest: dict,
     git_rev: str,
     p01: dict,
-    p02: dict,
+    p02: dict | None = None,
+    split_bounds=None,
 ) -> dict:
     """Log actual P01 & P02 experiments and artifacts to a private local MLflow file store."""
     mlflow_dir.mkdir(parents=True, exist_ok=True)
@@ -43,6 +44,7 @@ def log_step08_mlflow_runs(
 
     ds_sha = hashlib.sha256(json.dumps(dataset_manifest.get("tables", {}), sort_keys=True).encode()).hexdigest()
 
+    bounds = split_bounds or SPLIT_BOUNDS
     # 1. P01 Experiment
     exp_p01 = mlflow.set_experiment("stokora_step08_p01_7d_demand")
     p01_runs: dict[str, str] = {}
@@ -62,9 +64,9 @@ def log_step08_mlflow_runs(
             })
             mlflow.log_params({
                 **{k: str(v) for k, v in info["params"].items()},
-                "train_bounds": f"{SPLIT_BOUNDS['train'][0]}..{SPLIT_BOUNDS['train'][1]}",
-                "val_bounds": f"{SPLIT_BOUNDS['validation'][0]}..{SPLIT_BOUNDS['validation'][1]}",
-                "test_bounds": f"{SPLIT_BOUNDS['test'][0]}..{SPLIT_BOUNDS['test'][1]}",
+                "train_bounds": "..".join(bounds["train"]),
+                "val_bounds": "..".join(bounds["validation"]),
+                "test_bounds": "..".join(bounds["test"]),
                 "train_rows": str(p01["split_counts"]["train_rows"]),
                 "feature_count": str(p01["feature_count"]),
             })
@@ -78,7 +80,13 @@ def log_step08_mlflow_runs(
                 mlflow.log_metric("reload_max_abs_diff", float(p01["reload_max_abs_diff"]))
             # Persist Spark PipelineModel metadata & directory into private MLflow artifacts
             mlflow.log_artifacts(info["artifact_path"], artifact_path="spark_pipeline_model")
+            if p02 is None:
+                mlflow.log_dict(p01["baselines_validation"], "validation_baselines.json")
             p01_runs[mname] = run.info.run_id
+
+    if p02 is None:
+        return {"tracking_uri": tracking_uri, "p01_experiment_id": exp_p01.experiment_id,
+                "p01_run_ids": p01_runs}
 
     # 2. P02 Experiment
     exp_p02 = mlflow.set_experiment("stokora_step08_p02_seasonal_uplift")

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import json
+import math
+import os
 import threading
 import time
 from typing import Any
@@ -12,6 +15,33 @@ HTTP_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
 SOLVER_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0)
 
 HTTP_METHODS = frozenset(("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"))
+
+
+def pipeline_samples() -> list[str]:
+    """Read an atomically published Airflow result, with a fixed metric schema."""
+    path = os.environ.get("STOKORA_AIRFLOW_RESULT_PATH")
+    if not path:
+        return []
+    try:
+        with open(path, encoding="utf-8") as stream:
+            payload = json.loads(stream.read(16384))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(payload, dict) or type(payload.get("success")) is not int:
+        return []
+    if payload["success"] == 0:
+        return ["stokora_airflow_last_dag_success 0"]
+    if payload["success"] != 1:
+        return []
+    fields = {
+        "success": "stokora_airflow_last_dag_success",
+        "training_seconds": "stokora_airflow_training_seconds",
+        "model_validation_mae": "stokora_airflow_model_validation_mae",
+        "baseline_validation_mae": "stokora_airflow_baseline_validation_mae",
+    }
+    return [f"{metric} {value}" for key, metric in fields.items()
+            if isinstance(value := payload.get(key), (int, float))
+            and not isinstance(value, bool) and 0 <= value <= 1e12 and math.isfinite(value)]
 
 
 class MetricsRegistry:
@@ -151,6 +181,7 @@ class MetricsRegistry:
             lines.append("# TYPE stokora_db_tx_rollbacks_total counter")
             lines.append(f'stokora_db_tx_rollbacks_total {dm.get("tx_rollbacks", 0)}')
 
+        lines.extend(pipeline_samples())
         return "\n".join(lines) + "\n"
 
 

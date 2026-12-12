@@ -60,7 +60,7 @@ CATEGORICAL_FEATURES = (
 )
 
 
-def build_p01_feature_frame(silver: dict[str, DataFrame]) -> DataFrame:
+def build_p01_feature_frame(silver: dict[str, DataFrame], *, split_bounds=None) -> DataFrame:
     """Build distributed Spark SQL multi-horizon (h=1..7) P01 feature & label DataFrame.
 
     Returns one row per (dataset, tenant_id, site_id, product_id, forecast_origin, horizon_day).
@@ -199,18 +199,15 @@ def build_p01_feature_frame(silver: dict[str, DataFrame]) -> DataFrame:
         .withColumn(
             "split",
             F.when(
-                (F.col("forecast_origin") >= F.lit(SPLIT_BOUNDS["train"][0]))
-                & (F.col("forecast_origin") <= F.lit(SPLIT_BOUNDS["train"][1])),
+                F.col("forecast_origin").between(*(split_bounds or SPLIT_BOUNDS)["train"]),
                 F.lit("train"),
             )
             .when(
-                (F.col("forecast_origin") >= F.lit(SPLIT_BOUNDS["validation"][0]))
-                & (F.col("forecast_origin") <= F.lit(SPLIT_BOUNDS["validation"][1])),
+                F.col("forecast_origin").between(*(split_bounds or SPLIT_BOUNDS)["validation"]),
                 F.lit("validation"),
             )
             .when(
-                (F.col("forecast_origin") >= F.lit(SPLIT_BOUNDS["test"][0]))
-                & (F.col("forecast_origin") <= F.lit(SPLIT_BOUNDS["test"][1])),
+                F.col("forecast_origin").between(*(split_bounds or SPLIT_BOUNDS)["test"]),
                 F.lit("test"),
             )
             .otherwise(F.lit("excluded_boundary")),

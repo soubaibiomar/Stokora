@@ -11,11 +11,12 @@ from pyspark.sql import functions as F
 from pipelines.batch.import_business_sim import OBSERVABLE_TABLES
 from pipelines.gold.business_marts import BUSINESS_MARTS
 from pipelines.realdata.api_contracts import capability_catalogue
+from pipelines.silver.business import build_silver_business, unpersist_silver
 from pipelines.storage.bronze import spark_session
 from pipelines.storage.delta_history import read_version
 
 
-def build_catalogue(spark, bronze_root: Path, gold_root: Path, dataset: str) -> dict:
+def build_catalogue(spark, bronze_root: Path, gold_root: Path, dataset: str, *, include_silver: bool = False) -> dict:
     if not dataset.startswith("simulator:sim-spec-v1-"):
         raise ValueError("a synthetic dataset identity is required")
     manifest = (spark.read.format("delta").load(str(gold_root / "business_snapshot_manifest"))
@@ -47,6 +48,18 @@ def build_catalogue(spark, bronze_root: Path, gold_root: Path, dataset: str) -> 
                         "owner": "pipelines.gold.business_marts", "bronze_snapshot_inputs": versions,
                         "access": "tenant_scoped_business_view" if name != "silver_business_quarantine" else "operator_only",
                         "quality": "quarantine" if name == "silver_business_quarantine" else "published_after_silver_validation"}
+    if include_silver:
+        silver = build_silver_business(spark, bronze_root, dataset, versions=versions)
+        try:
+            for name in sorted((*OBSERVABLE_TABLES, "quarantine")):
+                tables[f"silver.{name}"] = {
+                    "layer": "silver", "schema": silver[name].schema.jsonValue(),
+                    "schema_scope": "derived_view", "source": "pinned Bronze inputs",
+                    "owner": "pipelines.silver.business", "bronze_snapshot_inputs": versions,
+                    "access": "operator_only", "quality": "quarantine" if name == "quarantine" else "validated_view",
+                }
+        finally:
+            unpersist_silver(silver)
     capabilities = next(entry for entry in capability_catalogue()["datasets"] if entry["identity"] == "synthetic_demo")
     return {"capability_identity": capabilities["identity"], "dataset": dataset, "is_simulated": True,
             "snapshot_id": manifest.snapshot_id, "publish_attempt_id": manifest.publish_attempt_id,
@@ -58,10 +71,12 @@ def main() -> None:
     parser.add_argument("--bronze-root", type=Path, required=True)
     parser.add_argument("--gold-root", type=Path, required=True)
     parser.add_argument("--dataset", required=True)
+    parser.add_argument("--include-silver", action="store_true")
     args = parser.parse_args()
     spark = spark_session()
     try:
-        print(json.dumps(build_catalogue(spark, args.bronze_root, args.gold_root, args.dataset), indent=2))
+        print(json.dumps(build_catalogue(spark, args.bronze_root, args.gold_root, args.dataset,
+                                         include_silver=args.include_silver), indent=2))
     finally:
         spark.stop()
 

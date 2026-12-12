@@ -1,3 +1,4 @@
+param([string]$EvidenceDirectory)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $image = 'sha256:e2ed51a4374f5cab370f1eeb49507c3d7deae4cc6eb53aa647bc0e8c2cfdae70'
@@ -22,8 +23,17 @@ $runArgs = @(
     '-e', 'AIRFLOW__CORE__LOAD_EXAMPLES=false', '-e', 'AIRFLOW__CORE__DAGS_FOLDER=/app/infra/airflow/dags',
     '-e', 'AIRFLOW__LOGGING__BASE_LOG_FOLDER=/tmp/airflow/logs',
     '-e', 'SPARK_LOCAL_IP=127.0.0.1', '-e', 'PYTHONDONTWRITEBYTECODE=1',
-    '-e', 'STOKORA_AIRFLOW_SYNTHETIC_WORKSPACE=/tmp/stokora-workflow',
-    '--entrypoint', '/bin/sh', $image, '-ec', $run
+    '-e', 'STOKORA_AIRFLOW_SYNTHETIC_WORKSPACE=/tmp/stokora-workflow'
 )
+if ($EvidenceDirectory) {
+    $EvidenceDirectory = (Resolve-Path -LiteralPath $EvidenceDirectory).Path
+    if (Get-ChildItem -LiteralPath $EvidenceDirectory -Force) {
+        throw 'Airflow acceptance requires an empty evidence directory.'
+    }
+    $runArgs += @('--mount', "type=bind,source=$EvidenceDirectory,target=/tmp/stokora-workflow")
+}
+$revision = git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$runArgs += @('-e', "STOKORA_EXECUTION_REVISION=$revision", '--entrypoint', '/bin/sh', $image, '-ec', $run)
 & docker @runArgs
 exit $LASTEXITCODE

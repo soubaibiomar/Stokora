@@ -1,0 +1,59 @@
+{
+  "uid": "stokora-compliance",
+  "title": "STOKORA — Exploitation",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": {"from": "now-15m", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Disponibilité de l’API",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "stokora-compliance-prometheus"},
+      "targets": [{"refId": "A", "expr": "up{job=\"stokora_api\"}", "legendFormat": "API"}]
+    },
+    {
+      "id": 2, "type": "stat", "title": "Alerte de panne API",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "stokora-compliance-prometheus"},
+      "targets": [{"refId": "A", "expr": "max(ALERTS{alertname=\"StokoraApiDown\",alertstate=\"firing\"}) or vector(0)", "instant": true}]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Dernière exécution Airflow",
+      "gridPos": {"x": 0, "y": 8, "w": 8, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "stokora-compliance-prometheus"},
+      "targets": [{"refId": "A", "expr": "stokora_airflow_last_dag_success", "instant": true}]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Durée de l’entraînement",
+      "gridPos": {"x": 8, "y": 8, "w": 8, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "stokora-compliance-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s"}},
+      "targets": [{"refId": "A", "expr": "stokora_airflow_training_seconds", "instant": true}]
+    },
+    {
+      "id": 5, "type": "stat", "title": "MAE sur validation",
+      "gridPos": {"x": 16, "y": 8, "w": 8, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "stokora-compliance-prometheus"},
+      "fieldConfig": {"defaults": {"decimals": 2}},
+      "options": {"textMode": "value_and_name"},
+      "targets": [
+        {"refId": "A", "expr": "stokora_airflow_model_validation_mae", "instant": true, "legendFormat": "MLlib"},
+        {"refId": "B", "expr": "stokora_airflow_baseline_validation_mae", "instant": true, "legendFormat": "Baseline"}
+      ]
+    },
+    {
+      "id": 6, "type": "stat", "title": "Erreurs HTTP depuis le démarrage",
+      "gridPos": {"x": 0, "y": 15, "w": 12, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "stokora-compliance-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(stokora_api_errors_total) or vector(0)", "instant": true, "range": false}]
+    },
+    {
+      "id": 7, "type": "stat", "title": "Latence HTTP moyenne",
+      "gridPos": {"x": 12, "y": 15, "w": 12, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "stokora-compliance-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s"}},
+      "targets": [{"refId": "A", "expr": "sum(stokora_api_request_duration_seconds_sum) / sum(stokora_api_request_duration_seconds_count)", "instant": true, "range": false}]
+    }
+  ]
+}

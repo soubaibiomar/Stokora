@@ -121,6 +121,8 @@ def _build_mllib_pipeline(estimator) -> Pipeline:
 def run_p01_experiments(
     feature_df: DataFrame,
     artifact_root: Path,
+    *,
+    model_names: tuple[str, ...] | None = None,
 ) -> dict:
     """Evaluate 4 baselines + train/evaluate 3 Spark MLlib candidates, select on validation, score untouched test."""
     artifact_root.mkdir(parents=True, exist_ok=True)
@@ -176,7 +178,8 @@ def run_p01_experiments(
     mllib_results: dict[str, dict] = {}
     fitted_models: dict[str, PipelineModel] = {}
 
-    for mname, (estimator, params) in candidates.items():
+    for mname in model_names if model_names is not None else candidates:
+        estimator, params = candidates[mname]
         pipe = _build_mllib_pipeline(estimator)
         t_tr0 = time.perf_counter()
         model = pipe.fit(train_df)
