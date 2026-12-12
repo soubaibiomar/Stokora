@@ -1,6 +1,6 @@
 # STOKORA — Recette du cahier des charges
 
-**Verdict PARTIAL.** F08, F11, F12 et R08 passent en recette locale. F01, F10, R04 et R09 restent partiels. Le parcours Airflow–MLflow–Grafana est synthétique. La preuve FreshRetailNet conservée couvre 500 séries d’entraînement.
+**Verdict PARTIAL.** F01, F08, F11, F12 et R08 passent dans leur périmètre de recette. F10 et R04 restent partiels pour les métriques de prévision. R09 et F14 restent partiels pour la couverture complète des droits. Airflow a exécuté les deux demandes sans chevauchement et repris après redémarrage.
 
 Soubaibi Omar et Salma Chah · EMSI Casablanca
 
@@ -14,7 +14,7 @@ La branche `compliance/cdc-full` part de `e9e2f701ab024b336daa20262014e95d4636c8
 
 | ID | Priorité | Verdict | Trace et preuve |
 |---|---|---|---|
-| F01 Centralisation | M | PARTIAL | `pipelines/batch/import_business_sim.py`, `import_freshretailnet.py`, catalogue Bronze/Gold synthétique. La consolidation opérationnelle utilise des stocks, coûts et fournisseurs simulés. FreshRetailNet fournit des observations normalisées. |
+| F01 Centralisation | M | PASS | Le catalogue décrit les sept schémas opérationnels synthétiques et les 19 champs source FreshRetailNet. Les coûts, stocks physiques, réservations et délais restent distincts des ventes normalisées et observations de rupture. Les KPI dérivés indiquent les colonnes et unités. |
 | F02 Transactions | M | PASS | `infra/docker/service.py`, `pipelines/streaming/consume_cdc.py`. INSERT, UPDATE et DELETE PostgreSQL, huit reçus Kafka et Delta Bronze sur le réseau de recette. |
 | F03 Provenance brute | M | PASS | `pipelines/streaming/merge_bronze.py`, `pipelines/gold/publish.py`. Reçus, opérations, identifiants de source et preuve de répétition stable. |
 | F04 Qualité | M | PASS | `pipelines/quality/freshretailnet.py`, DAG synthétique. Dates mal formées, doublons et hiérarchies contradictoires testés. Dix contrôles GX et la réconciliation Gold passent sur 177 002 observations réelles d’entraînement. |
@@ -23,11 +23,11 @@ La branche `compliance/cdc-full` part de `e9e2f701ab024b336daa20262014e95d4636c8
 | F07 Alertes | M | PASS | `services/api/compliance_kpis.py` et écran Ruptures et surstocks. Le fixture Spark démontre la séparation des jours manquants et les explications. La recette navigateur ouvre l’écran et interroge les alertes authentifiées. |
 | F08 Réapprovisionnement | M | PASS | Huit tests ciblés couvrent les 35 unités, la date, les réservations et les avertissements. R06 couvre la modification persistante. |
 | F09 Décisions humaines | M | PASS | `services/api/decision_store.py`, migration et écran Décisions. La recette navigateur modifie une décision, vérifie l’état après rechargement et reçoit un conflit HTTP 409 au rejeu. Acceptation et rejet couverts par les preuves conservées. |
-| F10 KPI | M | PARTIAL | `services/api/compliance_kpis.py`, `services/api/serving.py`. Durée des ruptures, statistiques de décisions et oracles Spark. Le rapprochement de tous les indicateurs depuis l’écran reste à certifier. |
+| F10 KPI | M | PARTIAL | Disponibilité, rotation, stock au coût, couverture et durée des ruptures rapprochés de Gold, de l’API et du navigateur. Les agrégats historiques de précision du modèle sont dépourvus de clé tenant et restent indisponibles dans le tableau de bord tenant. |
 | F11 Orchestration | M | PASS | Airflow exécute ingestion, qualité, publication, variables, entraînement et comparaison, MLflow et rapport. Deux succès et un échec avec relance bornée. |
 | F12 Surveillance | M | PASS | Grafana provisionné et authentifié, mesures de l’API et du DAG, alerte de panne et reprise. |
 | F13 CSV | S | PARTIAL | `services/api/compliance_routes.py` et proxy web. Tests de neutralisation et de filtrage passés. Le CSV de recommandations inclut la décision vérifiée. Le téléchargement du CSV des alertes reste hors de la recette navigateur. |
-| F14 Autorisations | S | PARTIAL | `services/api/auth.py`, `serving.py`, `forecast_serving.py`, `decision_store.py`. Isolation cache Delta et accès PostgreSQL obtenus. Révocation immédiate des jetons déjà signés et projections analytiques partagées restent à qualifier. |
+| F14 Autorisations | S | PARTIAL | PostgreSQL isolé et navigateur vérifient tenant, site, produit, périmètre mixte, exports, méta­données et décisions. Le cache a un test de changement de droits. Révocation immédiate des jetons déjà signés et couverture exhaustive des projections restent ouvertes. |
 
 ## Technologies et exigences de qualité
 
@@ -51,9 +51,9 @@ Le rejeu conserve les résultats, les erreurs de qualité sont explicites et les
 | Rejouabilité, erreurs et cohérence | PASS | Offset zéro sans nouveau commit, calendrier corrigé et refus Airflow propagé. |
 | Lisibilité et incertitude | PASS | Le navigateur présente alertes et décision; la formule de réapprovisionnement rend visibles les réservations et avertissements. |
 | Identités, rôles et secrets | PARTIAL | Refus de lecture et d’écriture observés, scans Gitleaks des jalons sans finding. Révocation immédiate et projections restantes à vérifier. |
-| Provenance et audit | PARTIAL | Provenance CDC, manifeste Bronze→Gold, catalogue et historique humain. Catalogue synthétique Bronze/Silver/Gold démontré. Catalogue réel et provenance par champ restent ouverts. |
+| Provenance et audit | PASS | Provenance CDC, manifeste Bronze→Gold et historique des décisions. Catalogue des champs source synthétiques et FreshRetailNet avec unités et limites. |
 | Contraintes de ressources | PARTIAL | Pic cgroup CDC de 1 060 945 920 octets à la première consommation et 1 659 011 072 au rejeu depuis zéro. Pas de campagne de charge complète pour la recette. |
-| Déploiement local reproductible | PARTIAL | Compose, profils isolés et scripts de recette vérifiés. Grafana passe la recette isolée. Le scheduler Airflow durable reste à qualifier. |
+| Déploiement local reproductible | PASS | Compose et Grafana qualifiés. Le scheduler Airflow local conserve son état et ses journaux pendant le redémarrage isolé. |
 | Protection des données personnelles | NOT APPLICABLE | Les parcours de recette utilisent des fixtures synthétiques ou des observations anonymisées. Une analyse reste requise avant des entrées personnelles. |
 
 ## Recette
@@ -63,12 +63,12 @@ Le rejeu conserve les résultats, les erreurs de qualité sont explicites et les
 | R01 Historique et nouvelle vente | PASS | `final-cdc-generate.log`, `final-cdc-pipeline.log`, `final-cdc-oracle.log`. Provenance CREATE/UPDATE en Silver et trois unités SIM_A dans Gold pour chacun des trois instantanés. |
 | R02 Réinjection | PASS | `final-cdc-replay.log` et `final-cdc-offset-zero.log`. Rejeu depuis un autre checkpoint, huit reçus lus, `committed=false`; l’oracle contrôle les trois versions Gold sans inflation. Périmètre du rejeu Kafka à offsets identiques. |
 | R03 Incohérence volontaire | PASS | `continuation-quality-test.log`, révision de calendrier mal formée dans `final-cdc-pipeline.log` et refus de périmètre du DAG dans `final-airflow-dag-retest.log`. |
-| R04 KPIs métier | PARTIAL | Oracle Spark, rapports STEP 09 et résultats de recette navigateur dans les preuves locales. |
+| R04 KPIs métier | PARTIAL | Oracle inventaire, données simulées et parcours navigateur alignés. Le rapprochement complet des métriques de prévision par tenant reste ouvert. |
 | R05 Modèles et baseline | PASS | [Qualification chronologique STEP 08](RD2_SEC_01_FINAL_REMEDIATION.md). Preuve conservée. |
 | R06 Modification et justification | PASS | Exemple 35 unités, preuves DB et API, modification persistante et refus du rejeu dans le navigateur. |
 | R07 Acceptation et rejet historisés | PASS | [Qualification fonctionnelle existante](FINAL_ACCEPTANCE.md) et preuves SQL de la décision. Les tests du nouveau parcours se limitent aux modifications et aux refus. |
 | R08 Airflow et Grafana | PASS | MLflow vérifié indépendamment. Grafana affiche les mesures de cette exécution et observe disponibilité 1 → 0 → 1 et alerte déclenchée puis résolue. |
-| R09 Isolation des droits | PARTIAL | PostgreSQL, fixtures API, cache Spark et contrôles de recette navigateur. Le périmètre réel et les permissions de toutes les projections restent ouverts. |
+| R09 Isolation des droits | PARTIAL | Test PostgreSQL auparavant sauté exécuté avec succès. Sites, filtrage de produits, données sensibles, métadonnées et exports vérifiés sur le fixture. Les droits de toutes les projections et la révocation restent ouverts. |
 
 ## Images et sécurité
 
@@ -126,4 +126,19 @@ Le fixture fournit 2 808 observations d’entraînement, 1 809 de validation et 
 
 Les premiers essais navigateur vérifiaient le proxy Prometheus et les titres mais échouaient sur les valeurs sous la zone visible. Une fenêtre agrandie a permis de vérifier les valeurs rendues. L’arrêt contrôlé concerne uniquement l’API de recette. Grafana lit le rapport Airflow atomique via l’API et Prometheus. Grafana écoute en boucle locale et l’API et Prometheus restent internes.
 
-**Écarts ouverts.** F01 requiert une preuve exhaustive de provenance par champ. F10 et R04 requièrent la réconciliation complète des indicateurs de l’interface métier. R09 et F14 gardent des limites sur les projections et la révocation des jetons. Scheduler durable, charge et rétention restent à qualifier. Les attributions individuelles et signatures attendent la confirmation de Soubaibi Omar et Salma Chah. Les images restent locales et isolées. L’historique v1.0.0 est préservé.
+## Vérification des exigences résiduelles
+
+| Vérification nouvelle | Résultat et preuve |
+|---|---|
+| `python -m unittest discover -s tests/realdata -p test_field_provenance.py -v` et `test_dataset_route.py` | 6 PASS. En-têtes réellement produits par le générateur, schéma FreshRetailNet épinglé, distinction observé/simulé, contrats de réponse et refus. `outstanding-provenance-scope.log` |
+| `python tests/integration/lambda/test_business01_marts.py` | PASS, 1 860 960 256 octets au pic mémoire. Stock positif et aucun jour de vente observé donnent une rotation nulle au sens SQL. Un véritable zéro observé donne une rotation numérique de zéro. Isolation et invariants Gold passent. `outstanding-gold-rotation.log` |
+| `python tests/integration/api/check_dashboard_kpi_oracle.py` puis `node scripts/ui/compliance_acceptance.mjs <fixture.env> <oracle.json>` | PASS. 1 440 groupes site-produit-mois réconciliés entre inventaire quotidien et Gold mensuel. Le navigateur et l’API vérifient le périmètre SIM_SITE_1 et ses 394 jours-produit de rupture observés. Un jour de vente absent interrompt un épisode. `outstanding-kpi-oracle.json`, `outstanding-kpi-browser.log` |
+| `STOKORA_COMPLIANCE_DB_TEST=1 python -m unittest discover -s tests/api -p test_compliance_scope.py -v` | 5 PASS. Consultation, modification, approbation et rejet refusés en périmètre mixte. Les listes et exports excluent les décisions non autorisées. Le navigateur vérifie aussi les métadonnées et l’export sans produit autorisé. `outstanding-provenance-scope.log` |
+| `node scripts/ui/compliance_acceptance.mjs <fixture.env>` | PASS. La quantité modifiée persiste au rechargement, le rejeu périmé est refusé et le CSV respecte le périmètre. Le compte sans produit ne peut ni consulter ni modifier la décision. `outstanding-decision-browser.log` |
+| `airflow standalone`, deux `dags trigger`, `docker restart -t 8`, `dags list-runs`, `tasks states-for-dag-run` | PASS pour le déclenchement durable à la demande. Sept tâches terminées par run en 183,449 s et 163,087 s. Aucun chevauchement. Commande de redémarrage 8,844 s. Après reprise, le scheduler termine le deuxième run et 14 journaux persistent. Pic post-redémarrage 2 522 202 112 octets. `outstanding-airflow-{trigger,restart,state}.log` |
+| `node scripts/ui/compliance_acceptance.mjs <fixture.env> <oracle.json> forecast` | PASS pour le refus d’exposition. La vue de prévision s’ouvre et l’API ne retourne aucun agrégat global au tenant. Rapprochement de la précision par tenant BLOCKED. `outstanding-forecast-browser.log` |
+| `scripts/security/check_runtime_clearance.py --role <rôle> --source-manifest <sortie> <image>` | PASS. Identités Spark/API conservées, 75 fichiers de source au commit `23abe5d4679d`, empreinte préfixée `0e76d1b4f8512c1f`. `outstanding-source-clearance.log` |
+
+Les métriques historiques MAE, WAPE, RMSE et MASE sont publiées comme agrégats du modèle. La table `model_evaluation_metrics` ne contient aucun `tenant_id`. La route refuse de restituer des valeurs agrégées non attribuables à un tenant. Les métriques par tenant, ou une politique explicite de publication d’agrégats, sont nécessaires pour la recette F10/R04. Le modèle accepté et l’évaluation externe restent préservés.
+
+Le DAG garde un déclenchement manuel, une relance et six minutes maximum par tâche. La recette confirme l’historique et la persistance des logs après redémarrage. Une politique d’expiration des logs et une charge durable restent à qualifier pour une exploitation prolongée. Un jeton déjà signé conserve ses droits jusqu’à expiration, tandis qu’un nouveau jeu de droits utilise une clé de cache distincte. Les listes de sites et de datasets vides ont le sens historique de périmètre ouvert. Une liste de produits vide refuse les données produit. Les attributions et signatures attendent la confirmation de Soubaibi Omar et Salma Chah. L’historique v1.0.0 est préservé.

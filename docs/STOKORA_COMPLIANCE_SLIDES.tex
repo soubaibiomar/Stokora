@@ -92,13 +92,13 @@ Le budget, les minimums et les multiples s’appliquent à la proposition finale
   \item Airflow exécute sept tâches, de la publication Delta à l’entraînement MLlib, au suivi MLflow et au rapport.
   \item Le rejeu renvoie le même instantané. Un espace interdit bloque les tâches suivantes après une relance.
   \item Grafana affiche les métriques Prometheus de requêtes, d’entraînement et de validation.
-  \item La panne de l’API déclenche une alerte. Le rétablissement se vérifie dans Grafana.
+  \item Le scheduler reprend après redémarrage. Dans Grafana, la panne de l’API déclenche une alerte qui se résout après reprise.
 \end{itemize}
 \end{slide}
 
 \begin{slide}{Verdict de recette}
 \begin{itemize}
-  \item Conformité partielle. Grafana sans Tempo passe le scan. La provenance par champ, le rapprochement des KPI et les droits restent à compléter.
+  \item Conformité partielle. La provenance des sources et les KPI de stock ont été vérifiés. Les métriques de prévision par tenant et la couverture des droits restent ouvertes.
   \item Le runtime réel exact a réconcilié 177\,002 observations d’entraînement FreshRetailNet sur 500 séries.
   \item La mesure des gains de vente, de coûts et de trésorerie nécessite un pilote sur données d’entreprise.
 \end{itemize}

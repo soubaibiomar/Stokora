@@ -35,6 +35,7 @@ Last update: STEP 08, 2026-12-08 (extending DECISION-01 `68b0a12`, UI-01 `342dff
 | J2 | Streaming | Spark batch duration, shuffle and spill | P | NOT TESTED | Workload too small; Spark event logs not enabled | Enable event logs in a qualification profile |
 | J3 | Streaming | Delta commit latency, small-file growth & controlled compaction | I, F, P | PASS | SCALE-02D (`pipelines/storage/maintenance.py`, [runbook](../runbooks/DELTA_STORAGE_MAINTENANCE.md)): non-destructive Delta SQL `OPTIMIZE` under `writer_lock` with pre/post logical row-count & SHA-256 checksum parity (`10 → 1` and `20 → 1` active Parquet files on `1,958,905` rows in `10.31 s`); `vacuum_executed=False`; historical snapshots readable; post-compaction incremental `PASS`. | Owner-approved retention policy before any future `VACUUM` |
 | K1 | Observability | cgroup and health evidence per run | I | PASS | `probe.py` records CPU, throttling, memory.peak, io and eth0 per container | Fold into a project script when promoted |
+| E7 | Airflow | Local scheduler restart and overlapping requests | F, R, P | PASS in acceptance scope | Two manual `ci_small` runs with 2 CPUs and 3,500 MiB completed in 183.449 s and 163.087 s. The second queued behind the first. The restart command took 8.844 s, the second run finished, and 14 task logs remained. Peak cgroup memory after restart was 2,522,202,112 bytes. [Evidence](../../reports/audits/STOKORA_FINAL_CAHIER_DES_CHARGES_COMPLIANCE.md#vérification-des-exigences-résiduelles) | Long-running scheduler and log-expiration policy remain unqualified |
 
 ---
 

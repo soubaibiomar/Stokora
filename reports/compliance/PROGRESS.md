@@ -114,3 +114,10 @@ external evaluation split never read; no history rewrite; no AI co-author.
 - Deux exécutions intégrales Airflow, un échec avec une relance bornée, run MLflow et modèle rechargés indépendamment. Catalogue synthétique de 22 tables et vues.
 - Huit tests de décision et six tests API/Spark passent. Une vérification DB ciblée reste NOT RUN dans cette relance. Les gates d’image Spark/API et les 74 entrées du manifeste source final passent.
 - Conformité PARTIAL. Provenance par champ, rapprochement complet des KPI, autorisations de toutes les projections et exploitation durable restent ouverts. Preuves locales `docs/evidence/compliance-cdc/blockers-*`. Les contributions individuelles restent à confirmer.
+
+## Vérification des exigences résiduelles
+
+- F01 PASS. Provenance des sept CSV simulés et des 19 champs FreshRetailNet vérifiée et publiée dans le catalogue. Rotation inconnue et rotation zéro séparées dans Gold et l’API.
+- KPI de stock réconciliés en navigateur. F10/R04 restent PARTIAL, car les mesures historiques de prévision n’ont pas de tenant. Le filtrage refuse leur restitution.
+- Test PostgreSQL mixte exécuté et PASS. F14/R09 restent PARTIAL pour les projections restantes et les jetons déjà émis.
+- Scheduler Airflow redémarré. Deux runs en succès sans chevauchement, 14 journaux conservés. Preuves locales `docs/evidence/compliance-cdc/outstanding-*`.

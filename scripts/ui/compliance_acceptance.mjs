@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const npmRoot = process.env.NPM_GLOBAL_ROOT || path.join(os.homedir(), "AppData", "Roaming", "npm", "node_modules");
 const puppeteer = require(path.join(npmRoot, "puppeteer-core"));
 const chrome = process.env.CHROME_PATH || path.join(os.homedir(), "AppData", "Local", "ms-playwright", "chromium-1243", "chrome-win64", "chrome.exe");
-const origin = "http://127.0.0.1:18117";
+const origin = process.env.STOKORA_ACCEPTANCE_ORIGIN || "http://127.0.0.1:18117";
 const key = "STOKORA_DEMO_USERS_JSON=";
 const users = JSON.parse(fs.readFileSync(process.argv[2], "utf8").split(/\r?\n/).find((line) => line.startsWith(key)).slice(key.length));
 
@@ -41,9 +41,74 @@ async function request(page, route, payload) {
   }, route, payload);
 }
 
-const browser = await puppeteer.launch({ executablePath: chrome, headless: true });
-try {
-  const page = await login(browser, "compliance_approver");
+async function verifyDashboard(browser, page, oraclePath) {
+  const oracle = JSON.parse(fs.readFileSync(oraclePath, "utf8"));
+  const metrics = await request(page, "inventory/metrics?site_id=SIM_SITE_1&sort_by=period_month&sort_dir=desc");
+  assert.equal(metrics.status, 200);
+  assert.equal(metrics.body.snapshot_id, oracle.snapshot);
+  assert.equal(metrics.body.is_simulated, true);
+  const records = metrics.body.items;
+  assert.ok(records.length);
+  for (const record of records) {
+    const expected = oracle.inventory[[record.site_id, record.product_id, record.period_month].join("/")];
+    assert.equal(record.site_id, "SIM_SITE_1");
+    for (const [field, value] of Object.entries(expected)) {
+      if (value === null) assert.equal(record[field], null, field);
+      else {
+        const tolerance = field === "avg_inventory_value_at_cost" ? 0.01 : 0.0001;
+        assert.notEqual(record[field], null, field);
+        assert.ok(Math.abs(Number(record[field]) - value) <= tolerance, field);
+      }
+    }
+  }
+  await page.goto(origin + "/stocks");
+  const record = records[0];
+  const row = await page.waitForFunction((product) => Array.from(document.querySelectorAll("tbody tr"))
+    .find((entry) => entry.querySelector("button")?.textContent === product), {}, record.product_id);
+  const values = await row.evaluate((entry) => Object.fromEntries(Array.from(entry.querySelectorAll("[data-label]"),
+    (cell) => [cell.dataset.label, cell.textContent])));
+  const format = (value, digits) => new Intl.NumberFormat("fr-FR", {
+    minimumFractionDigits: digits, maximumFractionDigits: digits,
+  }).format(value);
+  const strip = (value) => value.replace(/\s/g, "");
+  assert.equal(strip(values["Disponibilité"]), strip(format(record.availability_rate * 100, 1) + " %"));
+  assert.equal(strip(values["Stock moyen au coût"]), strip(format(Number(record.avg_inventory_value_at_cost), 2) + " " + record.currency));
+  if (record.inventory_turnover !== null) assert.equal(strip(values.Rotation), strip(format(record.inventory_turnover, 2) + "×"));
+  await row.evaluate((entry) => entry.querySelector("button").click());
+  await page.waitForFunction((expected) => document.body.innerText.replace(/\s/g, "").includes(expected),
+    {}, strip(format(record.avg_coverage_days, 1) + " jours"));
+  await page.goto(origin + "/ruptures-surstocks");
+  const episode = await request(page, "kpis/stockout-episodes?site_id=SIM_SITE_1");
+  assert.equal(episode.status, 200);
+  assert.equal(episode.body.summary.cumulative_stockout_days, oracle.cumulative_stockout_days);
+  await page.waitForFunction((expected) => Array.from(document.querySelectorAll("dt")).some(
+    (term) => term.textContent === "Jours cumulés" && Number(term.nextElementSibling.textContent.replace(/\s/g, "")) === expected),
+  {}, oracle.cumulative_stockout_days);
+  const denied = await login(browser, "compliance_denied");
+  const metadata = await request(denied, "metadata/filters");
+  assert.equal(metadata.status, 200);
+  assert.deepEqual(metadata.body.products, []);
+  assert.deepEqual(metadata.body.sites, []);
+  const csv = await request(denied, "exports/alerts.csv");
+  assert.equal(csv.status, 200);
+  assert.equal(csv.body.trim().split(/\r?\n/).length, 1);
+  assert.equal((await request(page, "inventory/metrics?site_id=SIM_SITE_2")).status, 403);
+  console.log("PASS Gold/API/browser inventory values and stockout duration; scoped metadata and alert export");
+}
+
+async function verifyForecastMetrics(page, oraclePath) {
+  const oracle = JSON.parse(fs.readFileSync(oraclePath, "utf8"));
+  const results = await request(page, "forecasts/models");
+  assert.equal(results.status, 200);
+  assert.ok(oracle.model.mae > 0);
+  assert.equal(oracle.model_metrics_have_tenant, false);
+  assert.deepEqual(results.body.items, [], "A tenant must not receive global model metrics");
+  await page.goto(origin + "/previsions");
+  await page.waitForFunction(() => document.body.innerText.includes("Qualité du modèle"));
+  console.log("PASS forecast API withholds global model metrics; dashboard forecast performance remains unavailable");
+}
+
+async function verifyDecisionFlow(browser, page) {
   console.log("Browser login accepted");
   const meta = await request(page, "forecasts/metadata");
   assert.equal(meta.status, 200, "forecast metadata");
@@ -115,6 +180,18 @@ try {
   });
   assert.equal(deniedWrite.status, 403);
   console.log("PASS empty product scope cannot read the decision and analyst cannot modify it");
+}
+
+const browser = await puppeteer.launch({ executablePath: chrome, headless: true });
+try {
+  const page = await login(browser, "compliance_approver");
+  if (process.argv[4] === "forecast") {
+    await verifyForecastMetrics(page, process.argv[3]);
+  } else if (process.argv[3]) {
+    await verifyDashboard(browser, page, process.argv[3]);
+  } else {
+    await verifyDecisionFlow(browser, page);
+  }
 } finally {
   await browser.close();
 }
