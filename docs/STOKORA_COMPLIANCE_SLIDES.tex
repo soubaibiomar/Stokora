@@ -1,0 +1,106 @@
+\documentclass[12pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[paperwidth=256mm,paperheight=144mm,margin=17mm]{geometry}
+\usepackage{xcolor}
+\definecolor{stokora}{HTML}{25245C}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{8pt}
+\newenvironment{slide}[1]{\clearpage\color{stokora}\Huge\bfseries #1\par\vspace{4mm}\color{black}\Large\normalfont}{\par}
+\newenvironment{exampleblock}[1]{\par\textbf{#1}\par}{\par}
+\begin{document}
+\begin{slide}{STOKORA}
+Du flux de ventes à la décision de réapprovisionnement\par
+\vspace{14mm}
+Soubaibi Omar et Salma Chah\par EMSI Casablanca\par 12 décembre 2026
+\end{slide}
+
+\begin{slide}{La décision à expliquer}
+\begin{itemize}
+  \item Quels produits risquent de manquer, à quelle date et sur quel site ?
+  \item Quelle quantité les observations, la prévision et les contraintes justifient-elles ?
+  \item Le responsable examine la proposition, modifie les quantités ou consigne sa décision.
+\end{itemize}
+\end{slide}
+
+\begin{slide}{Provenance et périmètre}
+\begin{itemize}
+  \item FreshRetailNet-LT décrit des ventes normalisées et des observations de rupture.
+  \item Le générateur synthétique fournit le stock physique, les coûts, les réservations et les contraintes fournisseur de démonstration.
+  \item Les mesures, hypothèses et décisions héritent du périmètre dataset, tenant, site et produit.
+\end{itemize}
+\end{slide}
+
+\begin{slide}{Architecture Lambda retenue}
+\[
+  \begin{array}{rcl}
+  \mbox{CSV historiques} & \longrightarrow & \mbox{Bronze Delta}\\
+  \mbox{PostgreSQL / Debezium / Kafka} & \longrightarrow & \mbox{Bronze Delta}\\
+  \mbox{Bronze} & \longrightarrow & \mbox{Silver réconciliée} \longrightarrow \mbox{Gold}\
+  \end{array}
+\]
+Gold alimente les KPI, les prévisions et l’interface. Le catalogue relie la publication soignée aux versions Bronze.
+\end{slide}
+
+\begin{slide}{Une transaction observée de bout en bout}
+\begin{itemize}
+  \item Transactions PostgreSQL propagées par Debezium puis consommées par Spark.
+  \item Huit reçus Kafka, sept mutations et un tombstone en Bronze.
+  \item CREATE et UPDATE identifiables en Silver. Trois unités consolidées dans Gold pour la vente vérifiée.
+  \item Relecture des huit reçus depuis offset zéro sans nouveau commit Bronze.
+\end{itemize}
+\end{slide}
+
+\begin{slide}{Qualité et publication}
+\begin{itemize}
+  \item Contrôles Spark et Great Expectations, rejet ou quarantaine avec motif.
+  \item Une correction de calendrier produit 6, 4 puis 6 unités dans les révisions observées.
+  \item Le manifeste Gold rattache les tables publiées aux versions Bronze. Le catalogue vérifie 14 tables.
+\end{itemize}
+\end{slide}
+
+\begin{slide}{Prévision et mesure}
+\begin{itemize}
+  \item Les variables ne doivent utiliser que des observations disponibles au moment de la prévision.
+  \item Les données d’entraînement, de validation et de test sont séparées chronologiquement.
+  \item Spark MLlib est comparé à des baselines. MLflow conserve le résultat, les paramètres et l’artefact.
+  \item La recette réutilise les preuves archivées et conserve le lot d’évaluation externe.
+\end{itemize}
+\end{slide}
+
+\begin{slide}{Une recommandation vérifiable}
+\begin{exampleblock}{Exemple du cahier approuvé}
+Demande de 12 unités par jour pendant cinq jours, stock disponible de 40 unités et stock de sécurité de 15 unités. À réception et réservation nulles, le besoin de référence est
+\[
+5\times12 + 15 - 40 = \mathbf{35}\ \mbox{unités}.
+\]
+\end{exampleblock}
+Le budget, les minimums et les multiples s’appliquent à la proposition finale.
+\end{slide}
+
+\begin{slide}{Restitution et contrôle d’accès}
+\begin{itemize}
+  \item Les alertes exposent la raison, le niveau de priorité et les limites de disponibilité des données.
+  \item Les KPI et les CSV se limitent au périmètre du compte.
+  \item Une modification consigne le motif et les anciennes et nouvelles quantités. Une version obsolète est refusée.
+\end{itemize}
+\end{slide}
+
+\begin{slide}{Orchestration et observations réelles}
+\begin{itemize}
+  \item Airflow orchestre ingestion, GX, Silver, Gold et contrôle du catalogue sur données synthétiques.
+  \item Le rejeu renvoie le même instantané. Un espace interdit bloque les tâches suivantes après une relance.
+  \item Prometheus a mesuré les requêtes et observé la panne et le retour de l’API.
+  \item L’orchestration de l’entraînement et le rendu Grafana restent ouverts.
+\end{itemize}
+\end{slide}
+
+\begin{slide}{Verdict de recette}
+\begin{itemize}
+  \item Conformité partielle. Deux findings HIGH restent dans le plugin Tempo de Grafana.
+  \item Le runtime réel exact a réconcilié 177\,002 observations d’entraînement FreshRetailNet sur 500 séries.
+  \item La mesure des gains de vente, de coûts et de trésorerie nécessite un pilote sur données d’entreprise.
+\end{itemize}
+\end{slide}
+\end{document}
