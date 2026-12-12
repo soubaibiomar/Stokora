@@ -129,7 +129,8 @@ def _compute_marts(silver: dict, snapshot_id: str, published_at: datetime, publi
         .withColumn("availability_rate", F.lit(1.0) - (F.col("stockout_days") / F.col("total_days")))
         .withColumn(
             "inventory_turnover",
-            F.when(F.col("avg_inventory_units") > 0, F.col("units_sold_total").cast(DoubleType()) / F.col("avg_inventory_units"))
+            F.when((F.col("avg_inventory_units") > 0) & (F.col("observed_days") > 0),
+                   F.col("units_sold_total").cast(DoubleType()) / F.col("avg_inventory_units"))
             .otherwise(F.lit(None).cast(DoubleType())),
         )
         .withColumn(

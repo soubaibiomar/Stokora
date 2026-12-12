@@ -51,6 +51,7 @@ def _build_oracle_fixture(src: Path) -> str:
         ("SIM_A", "SKU_ZERO", "CAT_A", "8.00", "16.00"),
         ("SIM_A", "SKU_ZERO_INV", "CAT_A", "15.00", "35.00"),
         ("SIM_A", "SKU_MISSING", "CAT_A", "10.00", "20.00"),
+        ("SIM_A", "SKU_NO_SALES_OBSERVATIONS", "CAT_A", "10.00", "20.00"),
         ("SIM_A", "SKU_EVENT", "CAT_EV", "10.00", "20.00"),
         ("SIM_A", "SKU_SHARED", "CAT_SH", "10.00", "20.00"),
         ("SIM_B", "SKU_SHARED", "CAT_SH", "30.00", "60.00"),
@@ -81,6 +82,7 @@ def _build_oracle_fixture(src: Path) -> str:
         ("SIM_A", "SKU_SHARED"):    [(30, 0, 0, 5, False, False, False), (25, 0, 0, 5, False, False, False),  (20, 0, 0, 5, False, False, False), (15, 0, 0, 5, False, False, False)],
         ("SIM_B", "SKU_SHARED"):    [(80, 0, 0, 15, False, False, False),(65, 0, 0, 15, False, False, False), (50, 0, 0, 15, False, False, False),(35, 0, 0, 15, False, False, False)],
     }
+    daily_specs[("SIM_A", "SKU_NO_SALES_OBSERVATIONS")] = [(10, 0, 0, 0, True, False, False)] * 4
     for (t, p), entries in daily_specs.items():
         for d, (op, rec, adj, ful, miss, so, ov) in zip(days, entries):
             cl = op + rec + adj - ful
@@ -200,6 +202,9 @@ def main():
             # SKU_MISSING: 2 observed days (units 4+4=8), 2 missing days (NULL, NOT 0!), completeness=0.5
             assert ip_a["SKU_MISSING"].observed_days == 2 and ip_a["SKU_MISSING"].missing_days == 2
             assert ip_a["SKU_MISSING"].units_sold_total == 8 and abs(ip_a["SKU_MISSING"].completeness_rate - 0.5) < 1e-6
+            unknown = ip_a["SKU_NO_SALES_OBSERVATIONS"]
+            assert unknown.observed_days == 0 and unknown.avg_inventory_units == 10.0
+            assert unknown.inventory_turnover is None and unknown.kpi_status == "unavailable_missing_observations"
 
             # Verify A02 exact hand-computed oracle for SKU_EVENT (CAT_EV): regular avg=10.0, commercial_event=20.0 (+100%), holiday_and_promo=30.0 (+200%)
             ev_a = {

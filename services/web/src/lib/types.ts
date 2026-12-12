@@ -64,7 +64,7 @@ export interface InventoryPeriodRow {
   availability_rate: number;
   avg_inventory_units: number;
   inventory_turnover: number | null;
-  avg_coverage_days: number;
+  avg_coverage_days: number | null;
   avg_inventory_value_at_cost: string;
   immobilized_value_overstock: string;
   currency: string;

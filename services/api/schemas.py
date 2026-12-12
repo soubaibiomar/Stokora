@@ -64,7 +64,7 @@ class InventoryPeriodRow(BaseModel):
     availability_rate: float
     avg_inventory_units: float
     inventory_turnover: float | None
-    avg_coverage_days: float
+    avg_coverage_days: float | None
     avg_inventory_value_at_cost: str
     immobilized_value_overstock: str
     currency: str

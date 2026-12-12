@@ -227,8 +227,9 @@ def query_inventory_metrics(spark, gold_root, manifest, principal, params) -> di
             "stockout_rate": round(float(r.stockout_rate), 6), "overstock_rate": round(float(r.overstock_rate), 6),
             "availability_rate": round(float(r.availability_rate), 6),
             "avg_inventory_units": round(float(r.avg_inventory_units), 4),
-            "inventory_turnover": round(float(r.inventory_turnover), 6) if r.inventory_turnover is not None else None,
-            "avg_coverage_days": round(float(r.avg_coverage_days), 4),
+            "inventory_turnover": (round(float(r.inventory_turnover), 6)
+                                   if r.kpi_status == "available" and r.inventory_turnover is not None else None),
+            "avg_coverage_days": round(float(r.avg_coverage_days), 4) if r.avg_coverage_days is not None else None,
             "avg_inventory_value_at_cost": _fmt_dec(r.avg_inventory_value_at_cost),
             "immobilized_value_overstock": _fmt_dec(r.immobilized_value_overstock),
             "currency": r.currency, "kpi_status": r.kpi_status,

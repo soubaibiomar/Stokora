@@ -12,6 +12,7 @@ import math
 
 from pipelines.adapters import dataset_registry
 from pipelines.realdata import evaluation, units
+from pipelines.realdata.field_provenance import business_field_provenance
 
 CATALOGUE_VERSION = 1
 AVAILABLE, UNAVAILABLE, BLOCKED = "AVAILABLE", "UNAVAILABLE", "BLOCKED"
@@ -25,6 +26,7 @@ def capability_catalogue(registry: dict | None = None) -> dict:
         contract = evaluation.CONTRACTS.get(identity)
         datasets.append({
             **entry,
+            "field_provenance": business_field_provenance(identity),
             "metric_units": dict(sorted(units.METRIC_UNITS.get(identity, {}).items())),
             "evaluation": None if contract is None else {
                 "horizon_days": contract.horizon_days,

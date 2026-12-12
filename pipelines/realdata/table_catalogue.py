@@ -11,6 +11,7 @@ from pyspark.sql import functions as F
 from pipelines.batch.import_business_sim import OBSERVABLE_TABLES
 from pipelines.gold.business_marts import BUSINESS_MARTS
 from pipelines.realdata.api_contracts import capability_catalogue
+from pipelines.realdata.field_provenance import synthetic_source_fields
 from pipelines.silver.business import build_silver_business, unpersist_silver
 from pipelines.storage.bronze import spark_session
 from pipelines.storage.delta_history import read_version
@@ -35,6 +36,7 @@ def build_catalogue(spark, bronze_root: Path, gold_root: Path, dataset: str, *, 
         frame, _ = read_version(spark, str(bronze_root / name), version)
         schema = frame.schema
         tables[name] = {"layer": "bronze", "version": version, "schema": schema.jsonValue(),
+                        "field_provenance": synthetic_source_fields(name),
                         "source": f"{name}.csv from the synthetic simulator",
                         "owner": "pipelines.batch.import_business_sim", "access": "operator_only",
                         "quality": "ingestion_validation_with_separate_quarantine"}
