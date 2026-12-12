@@ -47,6 +47,16 @@ external evaluation split never read; no history rewrite; no AI co-author.
 
 ## Log
 
+- 2026-12-12: resumed from `d2177664761f5f7b8fcc130d18d1714d6676fb32` with a clean
+  tracked tree and the private guide untracked. The flattened Grafana 13.4.0 Ubuntu candidate
+  retained patched glibc and excluded the standalone Tempo plugin. Exact candidate
+  `sha256:e9f47461bb35671eb945cbc5eddab69cc1010b666743bc1ccda0d23fa247dbf1` scanned
+  0 CRITICAL / 0 HIGH in `blockers-grafana.json`.
+- The first extended Airflow run completed all seven tasks. It used 2,808 train, 1,809 validation
+  and 2,318 synthetic internal test rows. Linear MLlib MAE was 6.733019; the historical
+  28-day baseline was selected at 4.037732. MLflow comparison, replay, denial and integrated
+  Grafana tests are tracked in the `blockers-*` evidence.
+
 - 2026-12-12: R01 and R02 passed in project `stokora-compliance-cdc`. Four healthy containers used
   independently scanned images, isolated volumes and no ports. The PostgreSQL transaction reached Gold;
   the oracle confirmed provenance and three SIM_A units. A fresh Spark checkpoint received all eight
@@ -96,3 +106,11 @@ external evaluation split never read; no history rewrite; no AI co-author.
   (wired in `stokora.yml` init). Isolated stack: `-p stokora-cq -f stokora.yml -f compliance-isolated.yml` (volume
   `stokora_cq_pgdata`; NEVER run a second project on `stokora.yml` alone: its volume name is pinned to the app DB).
   Throwaway env: scratchpad `c05/c05.env`. Note: trigger message reuses the audit function text (cosmetic).
+
+## Clôture des blocages Airflow–Grafana
+
+- Source locale `5a16580172848ec461a7b0ae5102c82507377aac`. F08, F11, F12 et R08 PASS en recette isolée.
+- Grafana exact `e9f47461bb35` sans Tempo, 0 CRITICAL / 0 HIGH. Rendu Chromium, refus anonymes, métriques réelles du fixture et panne/reprise de l’API observés.
+- Deux exécutions intégrales Airflow, un échec avec une relance bornée, run MLflow et modèle rechargés indépendamment. Catalogue synthétique de 22 tables et vues.
+- Huit tests de décision et six tests API/Spark passent. Une vérification DB ciblée reste NOT RUN dans cette relance. Les gates d’image Spark/API et les 74 entrées du manifeste source final passent.
+- Conformité PARTIAL. Provenance par champ, rapprochement complet des KPI, autorisations de toutes les projections et exploitation durable restent ouverts. Preuves locales `docs/evidence/compliance-cdc/blockers-*`. Les contributions individuelles restent à confirmer.

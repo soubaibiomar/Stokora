@@ -56,7 +56,7 @@ Gold alimente les KPI, les prévisions et l’interface. Le catalogue relie la p
 \begin{itemize}
   \item Contrôles Spark et Great Expectations, rejet ou quarantaine avec motif.
   \item Une correction de calendrier produit 6, 4 puis 6 unités dans les révisions observées.
-  \item Le manifeste Gold rattache les tables publiées aux versions Bronze. Le catalogue vérifie 14 tables.
+  \item Le manifeste Gold rattache les tables publiées aux versions Bronze. Le catalogue vérifie 22 tables et vues.
 \end{itemize}
 \end{slide}
 
@@ -89,16 +89,16 @@ Le budget, les minimums et les multiples s’appliquent à la proposition finale
 
 \begin{slide}{Orchestration et observations réelles}
 \begin{itemize}
-  \item Airflow orchestre ingestion, GX, Silver, Gold et contrôle du catalogue sur données synthétiques.
+  \item Airflow exécute sept tâches, de la publication Delta à l’entraînement MLlib, au suivi MLflow et au rapport.
   \item Le rejeu renvoie le même instantané. Un espace interdit bloque les tâches suivantes après une relance.
-  \item Prometheus a mesuré les requêtes et observé la panne et le retour de l’API.
-  \item L’orchestration de l’entraînement et le rendu Grafana restent ouverts.
+  \item Grafana affiche les métriques Prometheus de requêtes, d’entraînement et de validation.
+  \item La panne de l’API déclenche une alerte. Le rétablissement se vérifie dans Grafana.
 \end{itemize}
 \end{slide}
 
 \begin{slide}{Verdict de recette}
 \begin{itemize}
-  \item Conformité partielle. Deux findings HIGH restent dans le plugin Tempo de Grafana.
+  \item Conformité partielle. Grafana sans Tempo passe le scan. La provenance par champ, le rapprochement des KPI et les droits restent à compléter.
   \item Le runtime réel exact a réconcilié 177\,002 observations d’entraînement FreshRetailNet sur 500 séries.
   \item La mesure des gains de vente, de coûts et de trésorerie nécessite un pilote sur données d’entreprise.
 \end{itemize}
