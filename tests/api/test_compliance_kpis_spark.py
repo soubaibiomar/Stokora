@@ -24,8 +24,10 @@ class ComplianceKpisSparkTests(unittest.TestCase):
             all_products = PrincipalContext("tester", "T1", ("analyst",), ("S1", "S2"), ("sim-fixture",), None)
             restricted = PrincipalContext("tester", "T1", ("analyst",), ("S1",), ("sim-fixture",), ("P1",))
             empty = PrincipalContext("tester", "T1", ("analyst",), (), ("sim-fixture",), ())
+            empty_sites = PrincipalContext("tester", "T1", ("analyst",), (), ("sim-fixture",), None)
             for principal, total, hit in ((all_products, 104, False), (all_products, 104, True),
-                                           (restricted, 1, False), (restricted, 1, True), (empty, 0, False)):
+                                           (restricted, 1, False), (restricted, 1, True),
+                                           (empty, 0, False), (empty_sites, 0, False)):
                 actual = await engine.run_scoped_query(principal, "scope-test", {}, scoped_total, dataset="sim-fixture")
                 self.assertEqual(actual, {"total": total, "cache_hit": hit})
             with self.assertRaises(HTTPException) as denied:

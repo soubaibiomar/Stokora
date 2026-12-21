@@ -1,4 +1,4 @@
-"""Standards-based HS256 JWT authentication and server-derived ABAC/RBAC authorization."""
+"""Standards-based HS256 JWT authentication and fail-closed server-derived ABAC/RBAC authorization."""
 
 import base64
 from dataclasses import dataclass
@@ -11,9 +11,11 @@ import time
 
 from fastapi import Depends, HTTPException, Request
 
-ALLOWED_ROLES = {"analyst", "approver", "admin"}
+ALLOWED_ROLES = {"analyst", "approver", "admin", "operator"}
 APPROVER_ROLES = {"approver", "admin"}
+METRICS_ROLES = {"admin", "operator"}
 PRODUCT_ID = re.compile(r"[A-Za-z0-9_:-]{1,64}")
+DATASET_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 
 
 @dataclass(frozen=True)
@@ -21,9 +23,9 @@ class PrincipalContext:
     sub: str
     tenant_id: str
     roles: tuple[str, ...]
-    allowed_sites: tuple[str, ...]  # empty tuple => all sites within tenant_id
-    allowed_datasets: tuple[str, ...]  # empty tuple => any committed synthetic dataset for tenant_id
-    allowed_products: tuple[str, ...] | None = ()  # None denotes an explicit unrestricted grant.
+    allowed_sites: tuple[str, ...] | None = ()     # () => deny-all; None denotes explicit ["*"] grant within tenant_id
+    allowed_datasets: tuple[str, ...] | None = ()  # () => deny-all; None denotes explicit ["*"] grant within tenant_id
+    allowed_products: tuple[str, ...] | None = ()  # () => deny-all; None denotes explicit ["*"] grant within tenant_id
 
 
 def _b64u_encode(raw: bytes) -> str:
@@ -54,6 +56,16 @@ def issue_token(claims: dict, secret: bytes) -> str:
     signing_input = f"{header}.{payload}".encode("ascii")
     sig = _b64u_encode(hmac.new(secret, signing_input, hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
+
+
+def _parse_scope_list(raw, pattern: re.Pattern[str], *, max_items: int, field_name: str) -> tuple[str, ...] | None:
+    if not isinstance(raw, list) or len(raw) > max_items:
+        raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": f"Invalid {field_name} scope claim"})
+    if raw == ["*"]:
+        return None
+    if not all(isinstance(item, str) and pattern.fullmatch(item) for item in raw):
+        raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": f"Invalid {field_name} scope claim"})
+    return tuple(sorted(set(raw)))
 
 
 def verify_token(token: str, secret: bytes, *, now_ts: int | None = None) -> PrincipalContext:
@@ -90,40 +102,52 @@ def verify_token(token: str, secret: bytes, *, now_ts: int | None = None) -> Pri
     if not any(r in ALLOWED_ROLES for r in roles):
         raise HTTPException(status_code=403, detail={"code": "role_denied", "message": "Insufficient role for analytical API"})
 
-    sites = claims.get("sites", [])
-    datasets = claims.get("datasets", [])
-    products = claims.get("products", [])
-    if not isinstance(sites, list) or not all(isinstance(s, str) for s in sites):
-        raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": "Invalid site scope claim"})
-    if not isinstance(datasets, list) or not all(isinstance(d, str) for d in datasets):
-        raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": "Invalid dataset scope claim"})
-    if not isinstance(products, list) or len(products) > 5000 or not (products == ["*"] or all(isinstance(p, str) and PRODUCT_ID.fullmatch(p) for p in products)):
-        raise HTTPException(status_code=403, detail={"code": "invalid_scope", "message": "Invalid product scope claim"})
+    sites_raw = claims.get("sites", [])
+    datasets_raw = claims.get("datasets", [])
+    products_raw = claims.get("products", [])
+    allowed_sites = _parse_scope_list(sites_raw, PRODUCT_ID, max_items=5000, field_name="site")
+    allowed_datasets = _parse_scope_list(datasets_raw, DATASET_ID, max_items=500, field_name="dataset")
+    allowed_products = _parse_scope_list(products_raw, PRODUCT_ID, max_items=5000, field_name="product")
 
-    policy = os.environ.get("STOKORA_AUTHORIZATION_FILE")
-    if policy:
+    policy = os.environ.get("STOKORA_AUTHORIZATION_FILE", "").strip()
+    stateless_test_bypass = os.environ.get("STOKORA_ALLOW_STATELESS_JWT_FOR_TESTS", "").strip() == "1"
+    if not policy:
+        if not stateless_test_bypass:
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "authorization_policy_missing", "message": "Authorization policy file is required"},
+            )
+    else:
         try:
             with open(policy, encoding="utf-8") as stream:
                 grants = json.load(stream)[tenant_id][sub]
             issued = claims.get("iat")
             cutoff = grants["revoked_through"]
-            active = (grants["enabled"] is True and type(issued) is int and type(cutoff) is int
-                      and 0 <= cutoff < issued <= now and all(
-                          isinstance(grants[key], list) and sorted(grants[key]) == sorted(claims[key])
-                          for key in ("roles", "sites", "products", "datasets")))
+            active = (
+                grants["enabled"] is True
+                and type(issued) is int
+                and type(cutoff) is int
+                and 0 <= cutoff < issued <= now
+                and all(
+                    isinstance(grants[key], list) and sorted(grants[key]) == sorted(claims[key])
+                    for key in ("roles", "sites", "products", "datasets")
+                )
+            )
         except (OSError, ValueError, TypeError, KeyError):
             active = False
         if not active:
-            raise HTTPException(status_code=403, detail={"code": "authorization_revoked",
-                                                        "message": "Current permissions require reauthentication"})
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "authorization_revoked", "message": "Current permissions require reauthentication"},
+            )
 
     return PrincipalContext(
         sub=sub,
         tenant_id=tenant_id,
         roles=tuple(sorted(set(roles))),
-        allowed_sites=tuple(sorted(set(sites))),
-        allowed_datasets=tuple(sorted(set(datasets))),
-        allowed_products=None if products == ["*"] else tuple(sorted(set(products))),
+        allowed_sites=allowed_sites,
+        allowed_datasets=allowed_datasets,
+        allowed_products=allowed_products,
     )
 
 
@@ -141,7 +165,7 @@ def get_principal(request: Request) -> PrincipalContext:
 
 
 def enforce_site_scope(principal: PrincipalContext, requested_site: str | None) -> str | None:
-    if requested_site is not None and principal.allowed_sites and requested_site not in principal.allowed_sites:
+    if requested_site is not None and principal.allowed_sites is not None and requested_site not in principal.allowed_sites:
         raise HTTPException(status_code=403, detail={"code": "site_scope_denied", "message": "Requested site is outside authorized scope"})
     return requested_site
 
@@ -158,7 +182,7 @@ def enforce_products_scope(principal: PrincipalContext, product_ids) -> None:
 
 
 def enforce_dataset_scope(principal: PrincipalContext, dataset: str) -> None:
-    if principal.allowed_datasets and dataset not in principal.allowed_datasets:
+    if principal.allowed_datasets is not None and dataset not in principal.allowed_datasets:
         raise HTTPException(status_code=403, detail={"code": "dataset_scope_denied", "message": "Dataset is outside authorized scope"})
 
 
@@ -167,6 +191,14 @@ def enforce_approver_role(principal: PrincipalContext) -> None:
         raise HTTPException(
             status_code=403,
             detail={"code": "approval_role_required", "message": "Only explicitly authorized approvers or admins may approve or reject decisions"},
+        )
+
+
+def enforce_metrics_role(principal: PrincipalContext) -> None:
+    if not any(r in METRICS_ROLES for r in principal.roles):
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "metrics_role_required", "message": "Only explicitly authorized operators or admins may read metrics"},
         )
 
 

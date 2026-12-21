@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from services.api.auth import PrincipalContext, enforce_site_scope, get_principal, load_jwt_secret
+from services.api.auth import PrincipalContext, enforce_metrics_role, enforce_site_scope, get_principal, load_jwt_secret
 from services.api.decision_store import DecisionStore
 from services.api.compliance_routes import build_compliance_router
 from services.api.forecast_serving import ForecastServingEngine
@@ -136,7 +136,8 @@ def create_app(
         return HealthResponse(status="ok")
 
     @app.get("/metrics", include_in_schema=False)
-    async def prometheus_metrics(request: Request):
+    async def prometheus_metrics(request: Request, principal: PrincipalContext = Depends(get_principal)):
+        enforce_metrics_role(principal)
         payload = REGISTRY.render(
             engine=getattr(request.app.state, "engine", None),
             forecast_engine=getattr(request.app.state, "forecast_engine", None),

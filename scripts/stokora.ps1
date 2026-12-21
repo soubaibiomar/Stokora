@@ -13,6 +13,7 @@ param(
     [string]$Action = "status",
     [string]$Profile = "",
     [string]$EnvFile = "$env:TEMP\stokora-step12-demo.env",
+    [string]$PolicyDir = "$env:TEMP\stokora-step12-policy",
     [string]$DataDir = (Join-Path $env:USERPROFILE "Documents/STOKORA/docs/evidence/step-09/data"),
     [string]$FrnServingDir = (Join-Path $env:USERPROFILE "Documents/STOKORA/docs/evidence/frn-real-data-execution/serving")
 )
@@ -72,19 +73,24 @@ function Ensure-EphemeralEnv {
                     password = New-Hex 8
                     tenant_id = $tenant
                     roles = @($role)
-                    sites = @()
-                    datasets = @()
+                    sites = @("*")
+                    datasets = @("*")
                     products = @("*")
                 }
             }
         }
-        $demoUsers = ConvertTo-Json -InputObject @($demoUsers) -Depth 3 -Compress
+        $demoUsersJson = ConvertTo-Json -InputObject @($demoUsers) -Depth 3 -Compress
         @(
             "STOKORA_DEMO_DB_ADMIN_PW=$(New-Hex 16)"
-            "STOKORA_DEMO_DB_APP_PW=$(New-Hex 16)"
+            "STOKORA_DEMO_DB_API_PW=$(New-Hex 16)"
+            "STOKORA_DEMO_DB_REPORTING_WRITER_PW=$(New-Hex 16)"
+            "STOKORA_DEMO_DB_SUPERSET_A_PW=$(New-Hex 16)"
+            "STOKORA_DEMO_DB_SUPERSET_B_PW=$(New-Hex 16)"
             "STOKORA_DEMO_JWT_SECRET=$(New-Hex 32)"
-            "STOKORA_DEMO_USERS_JSON=$demoUsers"
+            "STOKORA_DEMO_USERS_JSON=$demoUsersJson"
             "STOKORA_DEMO_DATA_DIR=$DataDir"
+            "STOKORA_FRN_SERVING_HOST_DIR=$FrnServingDir"
+            "STOKORA_POLICY_DIR=$PolicyDir"
         ) | Set-Content -Path $EnvFile -Encoding ASCII
         Write-Host "[STOKORA] Generated ephemeral runtime env at $EnvFile (outside Git)"
     }
@@ -93,11 +99,64 @@ function Ensure-EphemeralEnv {
         Add-Content -Path $EnvFile -Value "STOKORA_FRN_SERVING_HOST_DIR=$FrnServingDir" -Encoding ASCII
         Write-Host "[STOKORA] Added STOKORA_FRN_SERVING_HOST_DIR to $EnvFile"
     }
+    if (-not (Select-String -Path $EnvFile -Pattern '^STOKORA_POLICY_DIR=' -Quiet)) {
+        Add-Content -Path $EnvFile -Value "STOKORA_POLICY_DIR=$PolicyDir" -Encoding ASCII
+        Write-Host "[STOKORA] Added STOKORA_POLICY_DIR to $EnvFile"
+    }
+    $envMap = @{}
+    Get-Content $EnvFile | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { $envMap[$matches[1]] = $matches[2] } }
+    $resolvedPolicyDir = $envMap["STOKORA_POLICY_DIR"]
+    if (-not (Test-Path $resolvedPolicyDir)) {
+        New-Item -ItemType Directory -Path $resolvedPolicyDir -Force | Out-Null
+    }
+    $policyPath = Join-Path $resolvedPolicyDir "current.json"
+    if (-not (Test-Path $policyPath)) {
+        $users = $envMap["STOKORA_DEMO_USERS_JSON"] | ConvertFrom-Json
+        $policyDoc = @{}
+        foreach ($u in $users) {
+            if (-not $policyDoc.ContainsKey($u.tenant_id)) {
+                $policyDoc[$u.tenant_id] = @{}
+            }
+            $policyDoc[$u.tenant_id][$u.username] = @{
+                enabled = $true
+                revoked_through = 0
+                roles = @($u.roles)
+                sites = @($u.sites)
+                products = @($u.products)
+                datasets = @($u.datasets)
+            }
+        }
+        ConvertTo-Json -InputObject $policyDoc -Depth 5 | Set-Content -Path $policyPath -Encoding ASCII
+        Write-Host "[STOKORA] Generated ephemeral authorization policy at $policyPath (outside Git)"
+    }
 }
 
 function Test-AuthConfig {
     $envMap = @{}
     Get-Content $EnvFile | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { $envMap[$matches[1]] = $matches[2] } }
+    $dbVars = @(
+        "STOKORA_DEMO_DB_ADMIN_PW",
+        "STOKORA_DEMO_DB_API_PW",
+        "STOKORA_DEMO_DB_REPORTING_WRITER_PW",
+        "STOKORA_DEMO_DB_SUPERSET_A_PW",
+        "STOKORA_DEMO_DB_SUPERSET_B_PW"
+    )
+    $dbPasswords = @()
+    foreach ($varName in $dbVars) {
+        $val = $envMap[$varName]
+        if (-not $val -or $val.Length -lt 16) {
+            throw "AUTH_CONFIG_INVALID: $varName must be set and >= 16 characters"
+        }
+        $dbPasswords += $val
+    }
+    if (($dbPasswords | Select-Object -Unique).Count -ne $dbVars.Count) {
+        throw "AUTH_CONFIG_INVALID: DB role passwords must be distinct across admin, api, reporting_writer, superset_a, and superset_b"
+    }
+    $resolvedPolicyDir = $envMap["STOKORA_POLICY_DIR"]
+    if (-not $resolvedPolicyDir -or -not (Test-Path (Join-Path $resolvedPolicyDir "current.json"))) {
+        throw "AUTH_CONFIG_INVALID: STOKORA_POLICY_DIR/current.json missing"
+    }
+    $null = (Get-Content (Join-Path $resolvedPolicyDir "current.json") -Raw | ConvertFrom-Json)
     if (-not $envMap["STOKORA_DEMO_JWT_SECRET"] -or $envMap["STOKORA_DEMO_JWT_SECRET"].Length -lt 32) {
         throw "AUTH_CONFIG_INVALID: STOKORA_DEMO_JWT_SECRET must be >= 32 characters"
     }
@@ -126,10 +185,16 @@ function Test-AuthConfig {
     if ($composeText -notmatch 'STOKORA_DEMO_AUTH_ENABLED:\s*"true"' -or $composeText -notmatch 'STOKORA_API_INTERNAL_URL:\s*http://api:8000') {
         throw "AUTH_CONFIG_INVALID: Compose file missing STOKORA_DEMO_AUTH_ENABLED or STOKORA_API_INTERNAL_URL"
     }
+    if ($composeText -notmatch 'STOKORA_AUTHORIZATION_FILE:\s*/policy/current\.json') {
+        throw "AUTH_CONFIG_INVALID: Compose file missing default STOKORA_AUTHORIZATION_FILE"
+    }
+    if ($composeText -notmatch 'STOKORA_COOKIE_SECURE:\s*"\$\{STOKORA_COOKIE_SECURE:-true\}"') {
+        throw "AUTH_CONFIG_INVALID: Compose file missing fail-closed STOKORA_COOKIE_SECURE default"
+    }
     if (-not (Test-Path $DataDir)) {
         throw "DATA_CONFIG_INVALID: Committed synthetic data directory not found at $DataDir"
     }
-    Write-Host "[PASS] Startup auth & data config validated (users=$($users.Count), analyst+approver present, STOKORA_DEMO_AUTH_ENABLED=true)"
+    Write-Host "[PASS] Startup auth & data config validated (users=$($users.Count), distinct DB roles, policy file present, STOKORA_COOKIE_SECURE default=true)"
 }
 
 function Assert-LiveReadiness {
@@ -223,12 +288,12 @@ switch ($Action) {
             "-e", "STOKORA_REPORTING_DB_PORT=5432",
             "-e", "STOKORA_REPORTING_DB_NAME=stokora_reporting",
             "-e", "STOKORA_REPORTING_DB_USER=stokora_reporting_writer",
-            "-e", "STOKORA_REPORTING_DB_PASSWORD=$($envMap['STOKORA_DEMO_DB_APP_PW'])",
+            "-e", "STOKORA_REPORTING_DB_PASSWORD=$($envMap['STOKORA_DEMO_DB_REPORTING_WRITER_PW'])",
             "-e", "STOKORA_DECISION_DB_HOST=postgres",
             "-e", "STOKORA_DECISION_DB_PORT=5432",
             "-e", "STOKORA_DECISION_DB_NAME=stokora_step09",
             "-e", "STOKORA_DECISION_DB_USER=stokora_api_user",
-            "-e", "STOKORA_DECISION_DB_PASSWORD=$($envMap['STOKORA_DEMO_DB_APP_PW'])",
+            "-e", "STOKORA_DECISION_DB_PASSWORD=$($envMap['STOKORA_DEMO_DB_API_PW'])",
             "-e", "STOKORA_GOLD_ROOT=/data/business_gold",
             "-e", "STOKORA_FORECAST_ROOT=/data/forecasts",
             $QualifiedApiImageId, "/app/pipelines/reporting/project_to_postgres.py"

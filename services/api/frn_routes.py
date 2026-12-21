@@ -88,7 +88,7 @@ def build_frn_router(serving_root: Path | None = None, registry_path=None) -> AP
     def context(principal: PrincipalContext, workload: str | None, state: str):
         enforce_dataset_scope(principal, IDENTITY)
         # The published reference aggregates cannot be decomposed by product or operational site.
-        if principal.allowed_products is not None or principal.allowed_sites:
+        if principal.allowed_products is not None or principal.allowed_sites is not None:
             raise HTTPException(status_code=403, detail={
                 "code": "aggregate_scope_denied", "message": "Published aggregates cannot be scoped to this grant"})
         registry, entry = _entry(registry_path)

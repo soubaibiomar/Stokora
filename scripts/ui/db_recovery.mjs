@@ -46,7 +46,7 @@ const health = (c) => docker(["inspect", "-f", "{{.State.Health.Status}}", c]);
 function apiSessions() {
   const out = docker(["exec", "-e", "PGPASSWORD", DB, "/usr/pgsql-16/bin/psql", "-h", "/tmp", "-U", "stokora_api_user", "-d", "stokora_step09", "-Atc",
     "select count(*) from pg_stat_activity where usename = current_user and client_addr is not null and pid <> pg_backend_pid()"],
-    { PGPASSWORD: envLine("STOKORA_DEMO_DB_APP_PW") });
+    { PGPASSWORD: envLine("STOKORA_DEMO_DB_API_PW") });
   return Number(out);
 }
 const tally = (statuses) => statuses.reduce((m, s) => ((m[s] = (m[s] || 0) + 1), m), {});

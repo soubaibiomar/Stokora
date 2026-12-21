@@ -109,10 +109,8 @@ def _make_token(
         "iat": now,
         "exp": now + ttl_seconds,
     }
-    if sites is not None:
-        claims["sites"] = sites
-    if datasets is not None:
-        claims["datasets"] = datasets
+    claims["sites"] = ["*"] if sites is None else sites
+    claims["datasets"] = ["*"] if datasets is None else datasets
     claims["products"] = ["*"]
     return issue_token(claims, secret.encode("utf-8"))
 
@@ -203,6 +201,7 @@ def main() -> int:
     env_empty.update({
         "STOKORA_API_GOLD_ROOT": str(gold_empty),
         "STOKORA_API_JWT_SECRET_FILE": str(secret_file),
+        "STOKORA_ALLOW_STATELESS_JWT_FOR_TESTS": "1",
         "STOKORA_API_CORS_ORIGINS": "http://localhost:3000",
     })
     proc_empty = subprocess.Popen(
@@ -242,6 +241,7 @@ def main() -> int:
     env.update({
         "STOKORA_API_GOLD_ROOT": str(gold_root),
         "STOKORA_API_JWT_SECRET_FILE": str(secret_file),
+        "STOKORA_ALLOW_STATELESS_JWT_FOR_TESTS": "1",
         "STOKORA_API_CORS_ORIGINS": "http://localhost:3000",
     })
     t_start = time.perf_counter()

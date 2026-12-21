@@ -314,7 +314,7 @@ class DecisionStore:
             raise HTTPException(status_code=404, detail={"code": "scenario_not_found", "message": "Scenario not found"})
         if row[1] != principal.tenant_id:
             raise HTTPException(status_code=403, detail={"code": "tenant_scope_denied", "message": "Scenario outside tenant scope"})
-        if principal.allowed_sites and row[2] not in principal.allowed_sites:
+        if principal.allowed_sites is not None and row[2] not in principal.allowed_sites:
             raise HTTPException(status_code=403, detail={"code": "site_scope_denied", "message": "Scenario outside site scope"})
         payload = row[11] if isinstance(row[11], dict) else json.loads(row[11])
         enforce_dataset_scope(principal, row[3])
@@ -471,7 +471,7 @@ class DecisionStore:
             raise HTTPException(status_code=404, detail={"code": "decision_not_found", "message": "Decision not found"})
         if row[2] != principal.tenant_id:
             raise HTTPException(status_code=403, detail={"code": "tenant_scope_denied", "message": "Decision outside tenant scope"})
-        if principal.allowed_sites and row[3] not in principal.allowed_sites:
+        if principal.allowed_sites is not None and row[3] not in principal.allowed_sites:
             raise HTTPException(status_code=403, detail={"code": "site_scope_denied", "message": "Decision outside site scope"})
         enforce_dataset_scope(principal, row[4])
         if principal.allowed_products is not None:
@@ -609,7 +609,7 @@ class DecisionStore:
 
             if tenant_id != principal.tenant_id:
                 raise HTTPException(status_code=403, detail={"code": "tenant_scope_denied", "message": "Cross-tenant approval forbidden"})
-            if principal.allowed_sites and site_id not in principal.allowed_sites:
+            if principal.allowed_sites is not None and site_id not in principal.allowed_sites:
                 raise HTTPException(status_code=403, detail={"code": "site_scope_denied", "message": "Cross-site approval forbidden"})
             enforce_dataset_scope(principal, dataset)
             if principal.allowed_products is not None:
@@ -783,7 +783,7 @@ class DecisionStore:
             ) = row
             if tenant_id != principal.tenant_id:
                 raise HTTPException(status_code=403, detail={"code": "tenant_scope_denied", "message": "Cross-tenant modification forbidden"})
-            if principal.allowed_sites and site_id not in principal.allowed_sites:
+            if principal.allowed_sites is not None and site_id not in principal.allowed_sites:
                 raise HTTPException(status_code=403, detail={"code": "site_scope_denied", "message": "Cross-site modification forbidden"})
             enforce_dataset_scope(principal, dataset)
             if principal.allowed_products is not None:
@@ -914,13 +914,19 @@ class DecisionStore:
         if site_id:
             conds.append(f"{p}site_id = %s")
             args.append(site_id)
-        elif principal.allowed_sites:
-            conds.append(f"{p}site_id IN ({','.join(['%s'] * len(principal.allowed_sites))})")
-            args.extend(principal.allowed_sites)
+        elif principal.allowed_sites is not None:
+            if principal.allowed_sites:
+                conds.append(f"{p}site_id IN ({','.join(['%s'] * len(principal.allowed_sites))})")
+                args.extend(principal.allowed_sites)
+            else:
+                conds.append("FALSE")
         enforce_site_scope(principal, site_id)
-        if principal.allowed_datasets:
-            conds.append(f"{p}dataset = ANY(%s)")
-            args.append(list(principal.allowed_datasets))
+        if principal.allowed_datasets is not None:
+            if principal.allowed_datasets:
+                conds.append(f"{p}dataset = ANY(%s)")
+                args.append(list(principal.allowed_datasets))
+            else:
+                conds.append("FALSE")
         prod_sql, prod_args = _product_predicate(principal, alias)
         return " AND ".join(conds) + prod_sql, args + prod_args
 

@@ -159,8 +159,9 @@ def _authorized_mart(spark, gold_root: Path, manifest: dict, principal: Principa
         principal=principal.sub, grants=grants, tenant=principal.tenant_id,
         dataset=manifest["dataset"], filters=filters,
     )
-    if principal.allowed_sites:
-        df = df.where(F.col("site_id").isin(*principal.allowed_sites) if "site_id" in df.columns else F.lit(False))
+    if principal.allowed_sites is not None:
+        df = df.where(F.col("site_id").isin(*principal.allowed_sites)
+                      if principal.allowed_sites and "site_id" in df.columns else F.lit(False))
     if principal.allowed_products is not None:
         df = df.where(F.col("product_id").isin(*principal.allowed_products)
                       if principal.allowed_products and "product_id" in df.columns else F.lit(False))

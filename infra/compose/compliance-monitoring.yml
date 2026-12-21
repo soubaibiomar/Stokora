@@ -17,8 +17,10 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
       STOKORA_API_GOLD_ROOT: /tmp/no-snapshot
       STOKORA_API_JWT_SECRET: ${STOKORA_MONITORING_TEST_JWT:?Set an ephemeral local fixture value}
+      STOKORA_AUTHORIZATION_FILE: /policy/current.json
     volumes:
       - ../..:/app:ro
+      - ${STOKORA_MONITORING_POLICY_DIR:?Set ephemeral monitoring policy dir}:/policy:ro
     healthcheck:
       disable: true
     working_dir: /app
@@ -36,6 +38,7 @@ services:
     volumes:
       - ../prometheus/compliance.yml:/etc/prometheus/prometheus.yml:ro
       - ../prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ${STOKORA_MONITORING_TOKEN_FILE:?Set ephemeral Prometheus metrics token file}:/etc/prometheus/metrics_token:ro
 networks:
   default:
     internal: true

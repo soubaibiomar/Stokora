@@ -53,7 +53,7 @@ def main() -> int:
     now = int(time.time())
 
     def tok(sub, tenant, roles, sites):
-        return issue_token({"sub": sub, "tenant_id": tenant, "roles": roles, "sites": sites, "products": ["*"], "exp": now + 3600}, secret)
+        return issue_token({"sub": sub, "tenant_id": tenant, "roles": roles, "sites": sites, "datasets": ["*"], "products": ["*"], "iat": now, "exp": now + 3600}, secret)
 
     analyst = tok("alice_analyst", "SIM_A", ["analyst"], ["SIM_SITE_1"])
     approver = tok("bob_approver", "SIM_A", ["approver"], ["SIM_SITE_1"])

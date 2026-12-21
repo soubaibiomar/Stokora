@@ -28,9 +28,11 @@ def build_dataset_router(registry_path=None) -> APIRouter:
             body = capability_catalogue(registry)
             body["datasets"] = [
                 entry for entry in body["datasets"]
-                if (not principal.allowed_datasets or entry["identity"] in principal.allowed_datasets)
-                and (entry.get("is_simulated") or (principal.allowed_products is None and not principal.allowed_sites))
+                if (principal.allowed_datasets is None or entry["identity"] in principal.allowed_datasets)
+                and (entry.get("is_simulated") or (principal.allowed_products is None and principal.allowed_sites is None))
                 and principal.allowed_products != ()
+                and principal.allowed_sites != ()
+                and principal.allowed_datasets != ()
             ]
         except (OSError, ValueError, KeyError):
             raise HTTPException(status_code=503, detail={"code": "registry_unavailable",

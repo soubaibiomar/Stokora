@@ -14,9 +14,9 @@ from pipelines.adapters import dataset_registry
 from services.api import frn_routes
 from services.api.auth import PrincipalContext, get_principal
 
-ANALYST = PrincipalContext(sub="a", tenant_id="T1", roles=("analyst",), allowed_sites=(), allowed_products=None, allowed_datasets=())
-OTHER_TENANT = PrincipalContext(sub="b", tenant_id="T2", roles=("analyst",), allowed_sites=(), allowed_products=None, allowed_datasets=())
-SCOPED_OUT = PrincipalContext(sub="c", tenant_id="T1", roles=("analyst",), allowed_sites=(),
+ANALYST = PrincipalContext(sub="a", tenant_id="T1", roles=("analyst",), allowed_sites=None, allowed_products=None, allowed_datasets=None)
+OTHER_TENANT = PrincipalContext(sub="b", tenant_id="T2", roles=("analyst",), allowed_sites=None, allowed_products=None, allowed_datasets=None)
+SCOPED_OUT = PrincipalContext(sub="c", tenant_id="T1", roles=("analyst",), allowed_sites=None,
                               allowed_datasets=("synthetic_demo",))
 
 SNAP = {
@@ -114,9 +114,13 @@ class FrnRouteTests(unittest.TestCase):
 
     def test_dataset_scope_and_tenant_independence(self):
         self._open()
-        with self.assertRaises(HTTPException) as ctx:
-            self.call("/overview", principal=SCOPED_OUT, workload=None)
-        self.assertEqual(ctx.exception.status_code, 403)
+        for denied_ctx in (
+            SCOPED_OUT,
+            PrincipalContext(sub="d", tenant_id="T1", roles=("analyst",), allowed_sites=(), allowed_datasets=()),
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                self.call("/overview", principal=denied_ctx, workload=None)
+            self.assertEqual(ctx.exception.status_code, 403)
         a = json.loads(self.call("/overview", principal=ANALYST, workload=None).body)
         b = json.loads(self.call("/overview", principal=OTHER_TENANT, workload=None).body)
         self.assertEqual(a, b)  # public reference data: no tenant attribute, identical for every tenant

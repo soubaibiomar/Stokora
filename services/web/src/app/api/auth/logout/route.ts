@@ -15,7 +15,8 @@ export async function POST(req: NextRequest) {
     { authenticated: false },
     { status: 200, headers: { "Cache-Control": "no-store" } }
   );
-  res.cookies.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "strict", path: "/", maxAge: 0 });
-  res.cookies.set(CSRF_COOKIE, "", { httpOnly: false, sameSite: "strict", path: "/", maxAge: 0 });
+  const secureCookie = process.env.STOKORA_COOKIE_SECURE !== "false";
+  res.cookies.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookie, path: "/", maxAge: 0 });
+  res.cookies.set(CSRF_COOKIE, "", { httpOnly: false, sameSite: "strict", secure: secureCookie, path: "/", maxAge: 0 });
   return res;
 }

@@ -1,6 +1,23 @@
 $ErrorActionPreference = 'Stop'
 $compose = @('compose', '-f', (Join-Path $PSScriptRoot '../infra/compose/compliance-monitoring.yml'))
 $env:STOKORA_MONITORING_TEST_JWT = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$secDir = Join-Path ([System.IO.Path]::GetTempPath()) ("stokora-monitoring-sec-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $secDir -Force | Out-Null
+$policyDir = Join-Path $secDir "policy"
+New-Item -ItemType Directory -Path $policyDir -Force | Out-Null
+$tokenFile = Join-Path $secDir "metrics_token"
+function ConvertTo-B64Url([byte[]]$Bytes) { [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
+$now = [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+$hdr = ConvertTo-B64Url ([Text.Encoding]::UTF8.GetBytes('{"alg":"HS256","typ":"JWT"}'))
+$claimsObj = [ordered]@{ datasets = @('*'); exp = $now + 3600; iat = $now; products = @('*'); roles = @('operator'); sites = @('*'); sub = 'prometheus_scraper'; tenant_id = 'SIM_A' }
+$pay = ConvertTo-B64Url ([Text.Encoding]::UTF8.GetBytes(($claimsObj | ConvertTo-Json -Compress)))
+$hmac = New-Object System.Security.Cryptography.HMACSHA256 (,([Text.Encoding]::UTF8.GetBytes($env:STOKORA_MONITORING_TEST_JWT)))
+$sig = ConvertTo-B64Url ($hmac.ComputeHash([Text.Encoding]::ASCII.GetBytes("$hdr.$pay")))
+Set-Content -Path $tokenFile -Value "$hdr.$pay.$sig" -NoNewline -Encoding ASCII
+$policyObj = @{ SIM_A = @{ prometheus_scraper = @{ enabled = $true; revoked_through = 0; roles = @('operator'); sites = @('*'); products = @('*'); datasets = @('*') } } }
+ConvertTo-Json -InputObject $policyObj -Depth 5 | Set-Content -Path (Join-Path $policyDir "current.json") -Encoding ASCII
+$env:STOKORA_MONITORING_POLICY_DIR = $policyDir
+$env:STOKORA_MONITORING_TOKEN_FILE = $tokenFile
 
 function Invoke-Compose([string[]]$Arguments) {
     $result = & docker @compose @Arguments
@@ -58,5 +75,6 @@ for path, status in [("/health/live", 200), ("/health/ready", 503), ("/missing-a
     Wait-Sample "absent(ALERTS{alertname='StokoraApiDown',alertstate='firing'})" '=> 1\s'
 } finally {
     Invoke-Compose @('down')
-    Remove-Item Env:STOKORA_MONITORING_TEST_JWT
+    Remove-Item Env:STOKORA_MONITORING_TEST_JWT,Env:STOKORA_MONITORING_POLICY_DIR,Env:STOKORA_MONITORING_TOKEN_FILE -ErrorAction SilentlyContinue
+    if (Test-Path $secDir) { Remove-Item -Recurse -Force $secDir }
 }

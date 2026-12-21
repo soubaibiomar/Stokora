@@ -179,8 +179,9 @@ def _authorized_forecast_mart(spark, forecast_root: Path, manifest: dict, princi
         )
     )
     df = df.where(F.col("tenant_id") == principal.tenant_id if "tenant_id" in df.columns else F.lit(False))
-    if principal.allowed_sites:
-        df = df.where(F.col("site_id").isin(*principal.allowed_sites) if "site_id" in df.columns else F.lit(False))
+    if principal.allowed_sites is not None:
+        df = df.where(F.col("site_id").isin(*principal.allowed_sites)
+                      if principal.allowed_sites and "site_id" in df.columns else F.lit(False))
     if principal.allowed_products is not None:
         df = df.where(F.col("product_id").isin(*principal.allowed_products)
                       if principal.allowed_products and "product_id" in df.columns else F.lit(False))
@@ -423,8 +424,8 @@ def query_forecast_models(spark, forecast_root: Path, manifest: dict, principal:
                     & (F.col("snapshot_id") == observed["snapshot_id"])
                     & (F.col("publish_attempt_id") == observed["publish_attempt_id"])
                     & F.col("is_simulated") & ~F.col("is_missing_observation") & F.col("units_sold").isNotNull()))
-    if principal.allowed_sites:
-        daily = daily.where(F.col("site_id").isin(*principal.allowed_sites))
+    if principal.allowed_sites is not None:
+        daily = daily.where(F.col("site_id").isin(*principal.allowed_sites) if principal.allowed_sites else F.lit(False))
     if principal.allowed_products is not None:
         daily = daily.where(F.col("product_id").isin(*principal.allowed_products))
     actual = daily.select(*keys[:-1], F.col("business_date").alias("target_date"), "units_sold")

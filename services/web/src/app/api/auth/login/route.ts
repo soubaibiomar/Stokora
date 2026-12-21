@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
   );
 
   const csrfToken = crypto.randomBytes(24).toString("hex");
-  const secureCookie = process.env.STOKORA_COOKIE_SECURE === "true";
+  const secureCookie = process.env.STOKORA_COOKIE_SECURE !== "false";
 
   const res = NextResponse.json(
     {

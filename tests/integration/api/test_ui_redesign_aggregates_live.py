@@ -31,7 +31,7 @@ RESULTS: list[tuple[str, str, str]] = []
 def token(sub: str, tenant: str, sites: list[str] | None = None, roles: list[str] | None = None) -> str:
     now = int(time.time())
     return issue_token(
-        {"sub": sub, "tenant_id": tenant, "roles": roles or ["analyst"], "sites": sites or [], "datasets": [], "products": ["*"],
+        {"sub": sub, "tenant_id": tenant, "roles": roles or ["analyst"], "sites": ["*"] if sites is None else sites, "datasets": ["*"], "products": ["*"],
          "iat": now, "exp": now + 600},
         SECRET,
     )

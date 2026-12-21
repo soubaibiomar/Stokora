@@ -12,7 +12,7 @@ from starlette.requests import Request
 from services.api import dataset_routes
 from services.api.auth import PrincipalContext, get_principal
 
-UNRESTRICTED = PrincipalContext("test", "SIM_A", ("analyst",), (), (), None)
+UNRESTRICTED = PrincipalContext("test", "SIM_A", ("analyst",), None, None, None)
 
 
 def endpoint(router):
@@ -60,9 +60,18 @@ class DatasetRouteTests(unittest.TestCase):
 
     def test_restricted_catalogue_only_lists_usable_datasets(self):
         route = endpoint(dataset_routes.build_dataset_router())
-        scoped = PrincipalContext("test", "SIM_A", ("analyst",), (), (), ("P1",))
+        scoped = PrincipalContext("test", "SIM_A", ("analyst",), None, None, ("P1",))
         body = json.loads(asyncio.run(route.endpoint(principal=scoped)).body)
         self.assertEqual([item["identity"] for item in body["datasets"]], ["synthetic_demo"])
+
+    def test_empty_site_or_dataset_scope_denies_all_datasets(self):
+        route = endpoint(dataset_routes.build_dataset_router())
+        for empty_ctx in (
+            PrincipalContext("test", "SIM_A", ("analyst",), (), None, None),
+            PrincipalContext("test", "SIM_A", ("analyst",), None, (), None),
+        ):
+            body = json.loads(asyncio.run(route.endpoint(principal=empty_ctx)).body)
+            self.assertEqual(body["datasets"], [])
 
 
 if __name__ == "__main__":
