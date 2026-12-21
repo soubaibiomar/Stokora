@@ -78,7 +78,7 @@ export function DataSourceMenu() {
           id="data-source-menu"
           role="dialog"
           aria-label="Sources de données"
-          className="fixed inset-x-3 top-[76px] z-50 flex max-h-[calc(100dvh-180px)] flex-col overflow-hidden rounded-[18px] border border-line bg-surface shadow-[var(--stk-shadow-3)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+10px)] sm:max-h-[75vh] sm:w-[400px]"
+          className="fixed inset-x-3 top-[76px] z-50 flex max-h-[calc(100dvh-180px)] flex-col overflow-hidden rounded-[18px] border border-line-2 bg-[#081326]/95 backdrop-blur-xl shadow-[var(--stk-shadow-3)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+10px)] sm:max-h-[75vh] sm:w-[400px]"
         >
           <div className="border-b border-line bg-lavender-2 px-4 py-3">
             <p className="text-sm font-bold text-midnight">Sources de données</p>
@@ -105,7 +105,7 @@ export function DataSourceMenu() {
 function SourceItem({ source, active, confirmed }: { source: DataSource; active: boolean; confirmed: boolean }) {
   const Icon = source.isSimulated ? FlaskConical : Database;
   return (
-    <li data-source-item className={cx("px-4 py-3", !source.selectable && "bg-surface")} aria-disabled={!source.selectable}>
+    <li data-source-item className={cx("px-4 py-3", !source.selectable && "bg-[#060f1e]/60")} aria-disabled={!source.selectable}>
       <div className="flex items-start gap-3">
         <span aria-hidden className={cx("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", source.selectable ? "bg-lavender text-indigo-strong" : "bg-lavender-2 text-ink-3")}>
           <Icon className="h-4 w-4" />

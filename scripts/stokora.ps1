@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   STOKORA — Authoritative Unified Docker Compose Management CLI (PowerShell 5.1 & 7+)
 .DESCRIPTION
@@ -173,7 +173,7 @@ switch ($Action) {
         Test-AuthConfig
         Invoke-DockerStrict -DockerArgs ($composeBase + @("config", "--quiet")) -StepName "compose config"
         Write-Host "[PASS] Compose project 'stokora' valid (eligible core: stokora-postgres, stokora-api, stokora-web)."
-        Write-Host "[INFO] Optional Airflow/Superset/Prometheus/Grafana profiles remain SECURITY-BLOCKED."
+        Write-Host "[INFO] Legacy Airflow/Superset/Prometheus/Grafana profiles remain BLOCKED; use isolated compliance overlays for qualified Airflow/Prometheus/Grafana."
     }
     "start" {
         Ensure-EphemeralEnv

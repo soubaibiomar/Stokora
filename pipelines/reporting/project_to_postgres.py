@@ -1,18 +1,88 @@
-"""STEP 11B: Atomic Delta-to-PostgreSQL reporting projection with exact row-count & value reconciliation."""
+"""STEP 11B: Atomic Delta-to-PostgreSQL reporting projection with exact row-count & value reconciliation.
+
+Projects the four committed Delta Gold/Forecast marts (A01, A02, P01, P02) and, when decision DB
+credentials are supplied, operational D01 decisions from ``step09.decisions`` into
+``reporting.decisions_summary_d01`` inside one ACID transaction.
+"""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from decimal import Decimal
 import json
 import os
 from pathlib import Path
 import sys
 from uuid import uuid4
 
-import pg8000.dbapi as pg_dbapi
-from pyspark.sql import functions as F
+MINOR_TO_MAJOR = Decimal("100")
 
-from pipelines.storage.bronze import spark_session
+DECISION_SOURCE_SQL = """
+    SELECT
+        decision_id,
+        scenario_id,
+        tenant_id,
+        site_id,
+        dataset,
+        forecast_snapshot_id,
+        status,
+        solver_status,
+        total_budget_minor,
+        total_expenditure_minor,
+        total_recommended_units,
+        total_uncovered_units,
+        created_at
+    FROM step09.decisions
+    ORDER BY created_at ASC, decision_id ASC
+"""
+
+
+def _minor_to_mad(value: int | str | Decimal) -> str:
+    """Convert exact integer minor units (centimes) to a 2-decimal MAD string."""
+    return f"{(Decimal(str(value)) / MINOR_TO_MAJOR).quantize(Decimal('0.01')):.2f}"
+
+
+def map_decision_row(row: tuple) -> tuple:
+    """Map one ``step09.decisions`` row to ``reporting.decisions_summary_d01`` column order."""
+    return (
+        str(row[0]),                # decision_id
+        str(row[1]),                # scenario_id
+        str(row[2]),                # tenant_id
+        str(row[3]),                # site_id
+        str(row[4]),                # dataset
+        str(row[5]),                # forecast_snapshot_id
+        str(row[6]),                # approval_status <- step09.decisions.status
+        str(row[7]),                # solver_status
+        _minor_to_mad(row[8]),      # total_budget_mad
+        _minor_to_mad(row[9]),      # total_expenditure_mad
+        int(row[10]),               # total_recommended_units
+        int(row[11]),               # total_uncovered_units
+        row[12],                    # created_at (TIMESTAMPTZ)
+    )
+
+
+def fetch_decision_rows(
+    *,
+    pg_host: str,
+    pg_port: int,
+    pg_db: str,
+    pg_user: str,
+    pg_password: str,
+    connect_fn=None,
+) -> list[tuple]:
+    """Read operational D01 decisions from ``step09.decisions`` in a read-only pass."""
+    if connect_fn is None:
+        import pg8000.dbapi as pg_dbapi
+        connect_fn = pg_dbapi.connect
+    conn = connect_fn(host=pg_host, port=pg_port, database=pg_db, user=pg_user, password=pg_password, timeout=15.0)
+    try:
+        cur = conn.cursor()
+        try:
+            cur.execute(DECISION_SOURCE_SQL)
+            return [map_decision_row(r) for r in cur.fetchall()]
+        finally:
+            cur.close()
+    finally:
+        conn.close()
 
 
 def project_reporting_marts(
@@ -23,9 +93,14 @@ def project_reporting_marts(
     pg_db: str,
     pg_user: str,
     pg_password: str,
+    decision_db: dict | None = None,
     fail_before_commit: bool = False,
 ) -> dict:
-    """Atomically project committed Gold & Forecast Delta marts into PostgreSQL reporting schema."""
+    """Atomically project committed Gold/Forecast Delta marts and optional D01 decisions into PostgreSQL."""
+    import pg8000.dbapi as pg_dbapi
+    from pyspark.sql import functions as F
+    from pipelines.storage.bronze import spark_session
+
     spark = spark_session()
     try:
         gold_root = data_root / "business_gold"
@@ -83,7 +158,10 @@ def project_reporting_marts(
             .load(str(fc_root / "demand_forecasts_7d"))
             .where((F.col("snapshot_id") == f_snap) & (F.col("publish_attempt_id") == f_att))
         )
-        latest_origins = [r["forecast_origin"] for r in p01_df.select("forecast_origin").distinct().orderBy(F.desc("forecast_origin")).limit(14).collect()]
+        latest_origins = [
+            r["forecast_origin"]
+            for r in p01_df.select("forecast_origin").distinct().orderBy(F.desc("forecast_origin")).limit(14).collect()
+        ]
         p01_rows = (
             p01_df.where(F.col("forecast_origin").isin(*latest_origins))
             .select(
@@ -109,8 +187,57 @@ def project_reporting_marts(
     finally:
         spark.stop()
 
-    # Single ACID transaction: previous committed reporting data stays visible if commit fails!
-    conn = pg_dbapi.connect(host=pg_host, port=pg_port, database=pg_db, user=pg_user, password=pg_password, timeout=15.0)
+    d01_rows: list[tuple] = []
+    if decision_db is not None:
+        d01_rows = fetch_decision_rows(
+            pg_host=decision_db["host"],
+            pg_port=int(decision_db["port"]),
+            pg_db=decision_db["db"],
+            pg_user=decision_db["user"],
+            pg_password=decision_db["password"],
+        )
+
+    return _write_reporting_transaction(
+        connect_fn=pg_dbapi.connect,
+        pg_host=pg_host,
+        pg_port=pg_port,
+        pg_db=pg_db,
+        pg_user=pg_user,
+        pg_password=pg_password,
+        dataset_id=dataset_id,
+        b_snap=b_snap,
+        f_snap=f_snap,
+        a01_rows=a01_rows,
+        a02_rows=a02_rows,
+        p01_rows=p01_rows,
+        p02_rows=p02_rows,
+        d01_rows=d01_rows,
+        include_d01=decision_db is not None,
+        fail_before_commit=fail_before_commit,
+    )
+
+
+def _write_reporting_transaction(
+    *,
+    connect_fn,
+    pg_host: str,
+    pg_port: int,
+    pg_db: str,
+    pg_user: str,
+    pg_password: str,
+    dataset_id: str,
+    b_snap: str,
+    f_snap: str,
+    a01_rows,
+    a02_rows,
+    p01_rows,
+    p02_rows,
+    d01_rows,
+    include_d01: bool,
+    fail_before_commit: bool = False,
+) -> dict:
+    """Single ACID transaction: previous committed reporting data stays visible if commit fails."""
+    conn = connect_fn(host=pg_host, port=pg_port, database=pg_db, user=pg_user, password=pg_password, timeout=15.0)
     conn.autocommit = False
     refresh_id = f"rep-{uuid4().hex[:16]}"
     try:
@@ -184,6 +311,23 @@ def project_reporting_marts(
             "forecasts_7d_p01": len(p01_rows),
             "seasonal_predictions_p02": len(p02_rows),
         }
+
+        if include_d01:
+            cur.execute("DELETE FROM reporting.decisions_summary_d01")
+            for r in d01_rows:
+                cur.execute(
+                    """
+                    INSERT INTO reporting.decisions_summary_d01
+                    (decision_id, scenario_id, tenant_id, site_id, dataset,
+                     forecast_snapshot_id, approval_status, solver_status,
+                     total_budget_mad, total_expenditure_mad,
+                     total_recommended_units, total_uncovered_units, created_at)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    """,
+                    r,
+                )
+            counts["decisions_summary_d01"] = len(d01_rows)
+
         cur.execute(
             """
             INSERT INTO reporting.reporting_snapshot_manifest
@@ -209,6 +353,7 @@ def project_reporting_marts(
             "dataset": dataset_id,
             "business_snapshot_id": b_snap,
             "forecast_snapshot_id": f_snap,
+            "decisions_projected": include_d01,
             "reconciled": reconciled,
             "all_match": all(v["match"] for v in reconciled.values()),
         }
@@ -219,6 +364,19 @@ def project_reporting_marts(
         conn.close()
 
 
+def _decision_db_from_env() -> dict | None:
+    password = os.environ.get("STOKORA_DECISION_DB_PASSWORD")
+    if not password:
+        return None
+    return {
+        "host": os.environ.get("STOKORA_DECISION_DB_HOST", "postgres"),
+        "port": int(os.environ.get("STOKORA_DECISION_DB_PORT", "5432")),
+        "db": os.environ.get("STOKORA_DECISION_DB_NAME", "stokora_step09"),
+        "user": os.environ.get("STOKORA_DECISION_DB_USER", "stokora_api_user"),
+        "password": password,
+    }
+
+
 if __name__ == "__main__":
     res = project_reporting_marts(
         data_root=Path(os.environ.get("STOKORA_REPORTING_DATA_DIR", "/data")),
@@ -227,6 +385,7 @@ if __name__ == "__main__":
         pg_db=os.environ.get("STOKORA_REPORTING_DB_NAME", "stokora_reporting"),
         pg_user=os.environ.get("STOKORA_REPORTING_DB_USER", "stokora_reporting_writer"),
         pg_password=os.environ["STOKORA_REPORTING_DB_PASSWORD"],
+        decision_db=_decision_db_from_env(),
         fail_before_commit=os.environ.get("STOKORA_REPORTING_INJECT_FAIL", "false").lower() == "true",
     )
     print("REPORTING_PROJECTION:", json.dumps(res, sort_keys=True), flush=True)

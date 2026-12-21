@@ -122,12 +122,12 @@ function LoginFormInner() {
   const invalid = error?.kind === "invalid" || error?.kind === "input";
 
   return (
-    <div ref={rootRef} data-login-state="playing" className="grid min-h-screen bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.04fr)] lg:p-3">
-      {/* Left — authentication */}
+    <div ref={rootRef} data-login-state="playing" className="app-backdrop grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.04fr)] lg:p-3">
+      {/* Left — frosted glass authentication panel */}
       <main className="relative flex flex-col items-center justify-center px-6 py-10 sm:px-10 lg:py-8">
-        <div ref={formRef} className="w-full max-w-[400px]">
+        <div ref={formRef} className="panel w-full max-w-[440px] p-7 sm:p-9">
           <div className="flex justify-center">
-            <AnimatedStokoraLogo width="min(340px, 78vw)" delay={0.1} />
+            <AnimatedStokoraLogo surface="dark" width="min(320px, 76vw)" delay={0.1} />
           </div>
 
           <div className="mt-10 text-center">
@@ -140,14 +140,14 @@ function LoginFormInner() {
           </div>
 
           {expired && !error && !success ? (
-            <div role="status" className="mt-6 flex items-start gap-2.5 rounded-[14px] border border-[#f0dcb5] bg-warning-soft px-3.5 py-3 text-[13px] text-warning-ink">
+            <div role="status" className="mt-6 flex items-start gap-2.5 rounded-[14px] border border-amber-400/35 bg-warning-soft px-3.5 py-3 text-[13px] text-warning-ink">
               <Clock3 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>Votre session a expiré. Reconnectez-vous pour reprendre là où vous en étiez.</span>
             </div>
           ) : null}
 
           {error ? (
-            <div ref={errRef} id={errId} role="alert" className="mt-6 flex items-start gap-2.5 rounded-[14px] border border-[#f5c6cd] bg-critical-soft px-3.5 py-3 text-[13px] text-critical-ink">
+            <div ref={errRef} id={errId} role="alert" className="mt-6 flex items-start gap-2.5 rounded-[14px] border border-rose-400/35 bg-critical-soft px-3.5 py-3 text-[13px] text-critical-ink">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>{error.message}</span>
             </div>
@@ -243,11 +243,11 @@ function LoginFormInner() {
         </div>
       </main>
 
-      {/* Right — midnight composition */}
+      {/* Right — midnight glass composition */}
       <section
         data-login="panel"
         aria-label="Présentation de STOKORA"
-        className="relative isolate order-last flex min-h-[560px] flex-col overflow-hidden rounded-[28px] bg-[#0c0f26] px-7 pb-8 pt-10 text-white sm:px-12 lg:min-h-[calc(100vh-24px)] lg:pt-14"
+        className="panel relative isolate order-last flex min-h-[560px] flex-col overflow-hidden rounded-[28px] px-7 pb-8 pt-10 text-white sm:px-12 lg:min-h-[calc(100vh-24px)] lg:pt-14"
       >
         <div aria-hidden className="scene-stars absolute inset-0 -z-10 opacity-80" />
         <div

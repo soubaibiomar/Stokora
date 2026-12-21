@@ -217,7 +217,7 @@ export default function DecisionsPage() {
         {/* Review */}
         <div ref={detailRef} className="min-w-0 scroll-mt-24 space-y-5">
           {feedback && (
-            <div role="status" className="flex items-start gap-2.5 rounded-[14px] border border-[#bfe3d6] bg-healthy-soft px-4 py-3 text-[13px] text-healthy-ink">
+            <div role="status" className="flex items-start gap-2.5 rounded-[14px] border border-emerald-400/35 bg-healthy-soft px-4 py-3 text-[13px] text-healthy-ink">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>{feedback.text}</span>
             </div>

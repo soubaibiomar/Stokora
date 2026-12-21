@@ -14,12 +14,12 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "success" | "danger" | "dark";
 const BTN: Record<ButtonVariant, string> = {
-  primary: "bg-indigo text-white hover:bg-indigo-strong shadow-[0_10px_22px_-12px_rgba(96,53,231,0.85)]",
-  dark: "bg-midnight text-white hover:bg-[#1b2150]",
-  secondary: "bg-surface text-ink border border-line-2 hover:border-[#c3bcdf] hover:bg-lavender-2",
+  primary: "bg-indigo text-white hover:bg-[#493ad8] shadow-[0_10px_22px_-12px_rgba(91,76,240,0.85)]",
+  dark: "bg-[#0c1a33] text-white border border-line-2 hover:bg-[#132647]",
+  secondary: "bg-surface-2 text-ink border border-line-2 hover:border-cyan-300/40 hover:bg-lavender-2",
   ghost: "text-ink-2 hover:bg-lavender",
-  success: "bg-healthy text-white hover:bg-healthy-ink",
-  danger: "bg-surface text-critical-ink border border-[#f5c6cd] hover:bg-critical-soft",
+  success: "bg-healthy text-white hover:bg-[#0d9668]",
+  danger: "bg-critical-soft text-critical-ink border border-rose-400/35 hover:bg-rose-500/25",
 };
 
 export function Button({
@@ -116,7 +116,7 @@ export function Panel({
       id={id}
       aria-labelledby={title ? headingId : undefined}
       className={cx(
-        dark ? "rounded-[22px] bg-midnight text-white shadow-[var(--stk-shadow-2)]" : "panel",
+        dark ? "rounded-[22px] border border-cyan-300/20 bg-[#071224]/88 text-white shadow-[var(--stk-shadow-2)] backdrop-blur-xl" : "panel",
         "min-w-0",
         className
       )}
@@ -149,7 +149,7 @@ const PILL: Record<Tone, string> = {
   critical: "bg-critical-soft text-critical-ink",
   neutral: "bg-sunken text-ink-2",
   brand: "bg-lavender text-indigo-strong",
-  info: "bg-[#e8f1fe] text-blue-ink",
+  info: "bg-cyan-500/15 text-cyan-200",
 };
 const DOT: Record<Tone, string> = {
   healthy: "bg-healthy",
@@ -282,7 +282,7 @@ export function ActiveFilters({
           key={it.key}
           type="button"
           onClick={it.onClear}
-          className="inline-flex h-7 items-center gap-1.5 rounded-full bg-lavender px-3 text-[12px] font-semibold text-indigo-strong transition-colors hover:bg-[#e6dfff]"
+          className="inline-flex h-7 items-center gap-1.5 rounded-full bg-lavender px-3 text-[12px] font-semibold text-indigo-strong transition-colors hover:bg-cyan-400/25"
           aria-label={`Retirer le filtre ${it.label}`}
         >
           {it.label}
@@ -380,7 +380,7 @@ export function SegmentedControl<T extends string>({
         ref={indRef}
         aria-hidden="true"
         className={cx(
-          "absolute left-0 rounded-full bg-surface shadow-[0_2px_8px_-2px_rgba(75,37,200,0.28)]",
+          "absolute left-0 rounded-full border border-cyan-300/25 bg-[#0e2240] shadow-[0_2px_10px_-2px_rgba(34,211,238,0.28)]",
           fill ? "top-0" : "top-1 bottom-1"
         )}
         style={{ width: 0 }}
@@ -508,10 +508,10 @@ export function Notice({
 }) {
   const style =
     tone === "warning"
-      ? "border-[#f0dcb3] bg-warning-soft text-[#5c3d07]"
+      ? "border-amber-400/30 bg-warning-soft text-amber-200"
       : tone === "brand"
-        ? "border-[#dcd6fa] bg-lavender-2 text-[#2b2185]"
-        : "border-[#e4defa] bg-lavender-2 text-[#2b2185]";
+        ? "border-cyan-300/25 bg-lavender text-cyan-100"
+        : "border-cyan-300/20 bg-lavender-2 text-ink-2";
   const Icon = tone === "warning" ? TriangleAlert : Info;
   return (
     <div role="note" className={cx("flex items-start gap-3 rounded-[16px] border px-4 py-3 text-[13px] leading-relaxed", style, className)}>
@@ -555,12 +555,12 @@ export function ErrorState({ status, message, onRetry }: { status?: number; mess
               ? "L'état a changé entre-temps"
               : "Impossible de charger ces données";
   return (
-    <div role="alert" className="flex flex-col gap-3 rounded-[14px] border border-[#f0c9cf] bg-critical-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div role="alert" className="flex flex-col gap-3 rounded-[14px] border border-rose-400/35 bg-critical-soft p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-3">
         <Icon className="mt-0.5 h-5 w-5 shrink-0 text-critical" aria-hidden="true" />
         <div>
           <p className="text-[13.5px] font-bold text-critical-ink">{title}</p>
-          <p className="mt-0.5 text-[12.5px] text-[#7a2232]">{message}</p>
+          <p className="mt-0.5 text-[12.5px] text-rose-200/90">{message}</p>
         </div>
       </div>
       {onRetry ? (
@@ -663,8 +663,8 @@ export function KpiCard({
     warning: "bg-warning-soft text-warning-ink",
     critical: "bg-critical-soft text-critical-ink",
     neutral: "bg-sunken text-ink-2",
-    brand: "bg-lavender text-indigo",
-    info: "bg-[#e8f1fe] text-blue-ink",
+    brand: "bg-lavender text-indigo-strong",
+    info: "bg-cyan-500/15 text-cyan-200",
   };
   return (
     <div data-reveal className={cx("panel min-w-0 p-5 sm:p-6", featured && "diffuse", className)}>

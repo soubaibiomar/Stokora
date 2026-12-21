@@ -406,7 +406,7 @@ export default function ReplenishmentPage() {
                   ]}
                 />
               </div>
-              <div className="rounded-[14px] border border-[#d9d4fa] bg-lavender-2 p-5">
+              <div className="rounded-[14px] border border-cyan-300/25 bg-lavender-2 p-5">
                 <p className="flex items-center gap-2 text-sm font-bold text-midnight">
                   <ShieldCheck className="h-4 w-4 text-indigo" aria-hidden /> Étape suivante
                 </p>
@@ -447,7 +447,7 @@ function Stepper({ step, onStep, canGo }: { step: number; onStep: (i: number) =>
                 aria-current={current ? "step" : undefined}
                 className={cx(
                   "group flex w-full flex-col items-start gap-2 rounded-[12px] border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed",
-                  current ? "border-indigo bg-surface shadow-[var(--stk-shadow-1)]" : done ? "border-line bg-surface hover:border-[#c9c3f5]" : "border-transparent bg-transparent"
+                  current ? "border-indigo bg-surface-2 shadow-[var(--stk-shadow-1)]" : done ? "border-line bg-surface hover:border-cyan-300/35" : "border-transparent bg-transparent"
                 )}
               >
                 <span className="flex items-center gap-2">

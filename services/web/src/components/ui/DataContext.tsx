@@ -66,7 +66,7 @@ export function DataContext({
   ];
 
   return (
-    <div data-reveal className={cx("rounded-[18px] border border-line bg-surface/80", className)}>
+    <div data-reveal className={cx("panel-quiet rounded-[18px]", className)}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-[12.5px]">
         {provenance.is_simulated ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-lavender px-2.5 py-1 text-[11.5px] font-bold text-indigo-strong">

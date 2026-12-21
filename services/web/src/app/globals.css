@@ -1,61 +1,60 @@
 @import "tailwindcss";
 
 /*
- * STOKORA — Design tokens (visual redesign V2).
- * Direction: white surfaces, soft lavender canvas, deep midnight type, controlled violet accent.
- * Brand anchors sampled from the original logo (box face ≈ #4030B0–#5040E0, bars ≈ #1080F0–#2080F0):
- *   primary violet #6035e7 · deep violet #4b25c8 · soft violet #a78bfa · lavender #f1edff · canvas #f8f7fc.
- * Text pairings were chosen for WCAG 2.2 AA contrast on their intended surfaces (see docs/evidence/ui-redesign-v2/functional).
- * All colours, radii, shadows and motion parameters are centralised here; Tailwind aliases are in @theme below.
+ * STOKORA — Full-App Dark Frosted Glass UI Tokens.
+ * Direction: deep ambient obsidian-navy canvas, translucent frosted glass cards (backdrop-filter),
+ * 1 px specular hairline borders, cyan/teal/indigo operational accents, and near-opaque tabular-nums data tables.
+ * Note: -webkit-backdrop-filter MUST precede backdrop-filter so LightningCSS preserves standard backdrop-filter.
  */
 :root {
-  /* Brand — token names kept stable so every page inherits the new palette */
-  --stk-midnight: #10152f;          /* primary text / dark surfaces */
-  --stk-midnight-2: #1b2150;
-  --stk-indigo: #6035e7;            /* primary violet (actions, active state) */
-  --stk-indigo-strong: #4b25c8;     /* deep violet (hover, text on lavender: 7.4:1) */
-  --stk-violet: #a78bfa;            /* soft violet (decorative series, rings) */
-  --stk-blue: #2f80f5;              /* logo bars — data accent */
-  --stk-blue-ink: #1a5fc7;          /* blue usable for text on white (5.3:1) */
-  --stk-sky: #6cc4ff;               /* highlight on dark surfaces only */
-  --stk-lavender: #f1edff;
-  --stk-lavender-2: #f7f5ff;
+  /* Brand & operational accents on dark glass */
+  --stk-midnight: #f1f7fd;          /* primary display/KPI heading text on dark surfaces */
+  --stk-midnight-2: #12213f;
+  --stk-indigo: #5b4cf0;            /* primary interactive CTA fill (white text >= 5.1:1) */
+  --stk-indigo-strong: #67e8f9;     /* cyan-sky highlight for links, active chips & accents on dark */
+  --stk-violet: #a78bfa;            /* soft violet (decorative series, secondary accents) */
+  --stk-blue: #38bdf8;              /* operational sky-cyan accent */
+  --stk-blue-ink: #7dd3fc;          /* readable blue text on dark surfaces */
+  --stk-sky: #67e8f9;
+  --stk-lavender: rgba(34, 211, 238, 0.14);
+  --stk-lavender-2: rgba(16, 33, 60, 0.78);
 
-  /* Surfaces */
-  --stk-canvas: #f8f7fc;
-  --stk-surface: #ffffff;
-  --stk-surface-2: #fbfaff;
-  --stk-sunken: #f1eff8;
+  /* Glass Surfaces */
+  --stk-canvas: #040914;
+  --stk-surface: rgba(10, 20, 38, 0.64);
+  --stk-surface-2: rgba(13, 27, 50, 0.76);
+  --stk-surface-solid: rgba(7, 14, 27, 0.93);
+  --stk-sunken: rgba(15, 29, 54, 0.84);
 
-  /* Ink */
-  --stk-ink: #10152f;
-  --stk-ink-2: #3a4160;
-  --stk-ink-3: #58607a;             /* 6.2:1 on white, 4.85:1 on the strongest backdrop lavender (230,223,252) */
-  --stk-ink-4: #8d93aa;             /* decorative / disabled only */
+  /* Ink (WCAG AA+ on dark glass) */
+  --stk-ink: #e6f1f8;
+  --stk-ink-2: #c5d7e8;
+  --stk-ink-3: #8ea9c4;
+  --stk-ink-4: #65809d;
 
-  /* Lines */
-  --stk-line: #e9e6f2;
-  --stk-line-2: #dcd8ea;
+  /* Specular Rim Lines */
+  --stk-line: rgba(186, 230, 253, 0.14);
+  --stk-line-2: rgba(186, 230, 253, 0.24);
 
   /* Semantic */
-  --stk-healthy: #16866d;
-  --stk-healthy-ink: #0f6652;
-  --stk-healthy-soft: #e5f4ef;
-  --stk-warning: #d97706;
-  --stk-warning-ink: #8a4b04;
-  --stk-warning-soft: #fdf1df;
-  --stk-critical: #e5485d;
-  --stk-critical-ink: #b3243a;
-  --stk-critical-soft: #fde9ec;
+  --stk-healthy: #10b981;
+  --stk-healthy-ink: #6ee7b7;
+  --stk-healthy-soft: rgba(16, 185, 129, 0.16);
+  --stk-warning: #f59e0b;
+  --stk-warning-ink: #fcd34d;
+  --stk-warning-soft: rgba(245, 158, 11, 0.16);
+  --stk-critical: #fb7185;
+  --stk-critical-ink: #fda4af;
+  --stk-critical-soft: rgba(244, 63, 94, 0.16);
 
   /* Charts — ordered categorical */
-  --stk-chart-1: #6035e7;
+  --stk-chart-1: #6366f1;
   --stk-chart-2: #a78bfa;
-  --stk-chart-3: #2f80f5;
-  --stk-chart-4: #16866d;
-  --stk-chart-5: #d97706;
-  --stk-chart-6: #e5485d;
-  --stk-chart-grid: #eeebf7;
+  --stk-chart-3: #38bdf8;
+  --stk-chart-4: #10b981;
+  --stk-chart-5: #f59e0b;
+  --stk-chart-6: #fb7185;
+  --stk-chart-grid: rgba(148, 210, 235, 0.12);
 
   /* Radii */
   --stk-radius-xs: 8px;
@@ -65,12 +64,12 @@
   --stk-radius-xl: 28px;
 
   /* Elevation */
-  --stk-shadow-1: 0 1px 2px rgba(31, 22, 92, 0.04);
-  --stk-shadow-2: 0 1px 2px rgba(31, 22, 92, 0.04), 0 14px 34px -18px rgba(75, 37, 200, 0.22);
-  --stk-shadow-3: 0 30px 70px -28px rgba(16, 21, 47, 0.42);
+  --stk-shadow-1: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --stk-shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 40px -22px rgba(0, 0, 0, 0.68);
+  --stk-shadow-3: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 28px 68px -24px rgba(0, 0, 0, 0.85);
 
   /* Focus */
-  --stk-focus: #6035e7;
+  --stk-focus: #22d3ee;
 
   /* Motion (mirrored in src/lib/motion.ts) */
   --stk-dur-micro: 150ms;
@@ -122,6 +121,7 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    color-scheme: dark;
   }
   html,
   body {
@@ -133,8 +133,8 @@
     overflow-x: clip;
   }
   ::selection {
-    background: var(--stk-lavender);
-    color: var(--stk-midnight);
+    background: rgba(34, 211, 238, 0.28);
+    color: #ffffff;
   }
   :focus-visible {
     outline: 2px solid var(--stk-focus);
@@ -156,17 +156,21 @@
     font-feature-settings: "tnum" 1, "lnum" 1;
   }
 
-  /* Surfaces */
+  /* Frosted Glass Surfaces (-webkit-backdrop-filter placed BEFORE backdrop-filter for LightningCSS retention) */
   .panel {
     background: var(--stk-surface);
     border: 1px solid var(--stk-line);
     border-radius: var(--stk-radius-lg);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
     box-shadow: var(--stk-shadow-2);
   }
   .panel-quiet {
     background: var(--stk-surface-2);
     border: 1px solid var(--stk-line);
     border-radius: var(--stk-radius-md);
+    -webkit-backdrop-filter: blur(14px) saturate(130%);
+    backdrop-filter: blur(14px) saturate(130%);
   }
   .eyebrow {
     font-size: 0.6875rem;
@@ -175,15 +179,16 @@
     text-transform: uppercase;
   }
 
-  /* Application backdrop: lavender wash + faint brand curves (decorative, aria-hidden) */
+  /* Application backdrop: deep ambient dark canvas with subtle cyan/teal/indigo light diffusion */
   .app-backdrop {
     background:
-      radial-gradient(1100px 420px at 100% -8%, rgba(167, 139, 250, 0.22), transparent 62%),
-      radial-gradient(760px 360px at 0% 0%, rgba(96, 53, 231, 0.07), transparent 60%),
-      var(--stk-canvas);
+      radial-gradient(1050px 460px at 92% -6%, rgba(34, 211, 238, 0.14), transparent 62%),
+      radial-gradient(820px 420px at 8% 4%, rgba(91, 76, 240, 0.16), transparent 60%),
+      radial-gradient(700px 440px at 54% 98%, rgba(20, 184, 166, 0.12), transparent 66%),
+      linear-gradient(180deg, #040914 0%, #071324 55%, #050c18 100%);
   }
 
-  /* Subtle multicolour diffusion for highlighted summary cards (violet · blue · lavender) */
+  /* Subtle multicolour diffusion for highlighted summary cards (cyan · indigo · teal) */
   .diffuse {
     position: relative;
     isolation: isolate;
@@ -197,35 +202,42 @@
     height: 150%;
     z-index: -1;
     background:
-      radial-gradient(closest-side at 70% 40%, rgba(96, 53, 231, 0.2), transparent 70%),
-      radial-gradient(closest-side at 35% 60%, rgba(47, 128, 245, 0.16), transparent 72%),
-      radial-gradient(closest-side at 90% 75%, rgba(167, 139, 250, 0.28), transparent 70%);
-    filter: blur(18px);
+      radial-gradient(closest-side at 70% 40%, rgba(34, 211, 238, 0.18), transparent 70%),
+      radial-gradient(closest-side at 35% 60%, rgba(91, 76, 240, 0.2), transparent 72%),
+      radial-gradient(closest-side at 90% 75%, rgba(20, 184, 166, 0.18), transparent 70%);
+    filter: blur(22px);
     pointer-events: none;
   }
 
-  /* Inputs */
+  /* Near-opaque high-contrast Inputs */
   .field {
     display: block;
     width: 100%;
     min-height: 44px;
     border-radius: var(--stk-radius-sm);
     border: 1px solid var(--stk-line-2);
-    background-color: var(--stk-surface);
+    background-color: var(--stk-surface-solid);
     padding: 0 14px;
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--stk-ink);
     transition: border-color var(--stk-dur-micro) var(--stk-ease-out), box-shadow var(--stk-dur-micro) var(--stk-ease-out);
   }
+  .field::placeholder {
+    color: var(--stk-ink-3);
+  }
+  .field option {
+    background-color: #071122;
+    color: #e6f1f8;
+  }
   .field:hover {
-    border-color: #c3bcdf;
+    border-color: rgba(103, 232, 249, 0.42);
   }
   .field:focus,
   .field:focus-visible {
     outline: none;
-    border-color: var(--stk-indigo);
-    box-shadow: 0 0 0 4px rgba(96, 53, 231, 0.14);
+    border-color: var(--stk-focus);
+    box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.16);
   }
   .field[aria-invalid="true"] {
     border-color: var(--stk-critical);
@@ -234,25 +246,26 @@
     appearance: none;
     -webkit-appearance: none;
     padding-right: 36px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23626b85' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394b4d4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
     cursor: pointer;
     text-overflow: ellipsis;
   }
 
-  /* Data tables (Orbix-style: quiet header, hairline rows, no heavy borders) */
+  /* Data tables (Near-opaque dark surface, hairline rows, zero heavy blur behind rows) */
   .data-table {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
     font-size: 0.8125rem;
+    background: var(--stk-surface-solid);
   }
   .data-table thead th {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--stk-surface);
+    background: #091528;
     color: var(--stk-ink-3);
     font-size: 0.6875rem;
     font-weight: 700;
@@ -264,7 +277,7 @@
   }
   .data-table tbody td {
     white-space: nowrap;
-    border-bottom: 1px solid var(--stk-line);
+    border-bottom: 1px solid rgba(186, 230, 253, 0.08);
     color: var(--stk-ink-2);
     vertical-align: middle;
   }
@@ -275,7 +288,7 @@
     transition: background-color var(--stk-dur-micro) var(--stk-ease-out);
   }
   .data-table tbody tr:hover {
-    background: var(--stk-lavender-2);
+    background: rgba(34, 211, 238, 0.07);
   }
   .data-table th,
   .data-table td {
@@ -314,12 +327,8 @@
 
   /*
    * Mobile card presentation for tables (≤ 639px): add data-stack on the <table> and data-label on each <td>.
-   * Each row becomes a labelled card — every value and control stays present. A <td> without data-label is the
-   * card heading (full width). data-stack="sortable" keeps the header row as a horizontally scrollable strip of
-   * sort chips (the only localized scroll); plain data-stack hides the redundant header visually only.
    */
   @media (max-width: 639px) {
-    /* No nested vertical scroll box around stacked cards: the page scrolls. */
     .scroll-area:has(> .data-table[data-stack]) {
       max-height: none !important;
       overflow: visible !important;
@@ -327,6 +336,7 @@
     .data-table[data-stack] {
       min-width: 0 !important;
       display: block;
+      background: transparent;
     }
     .data-table[data-stack] thead {
       position: absolute;
@@ -343,7 +353,7 @@
       height: auto;
       clip: auto;
       overflow-x: auto;
-      background: var(--stk-surface);
+      background: #091528;
       border-bottom: 1px solid var(--stk-line);
       scrollbar-width: none;
     }
@@ -368,7 +378,7 @@
       border: 1px solid var(--stk-line);
       border-radius: 999px;
       padding: 0 12px;
-      background: var(--stk-surface);
+      background: var(--stk-surface-solid);
       font-size: 11px;
     }
     .data-table[data-stack] tbody {
@@ -384,7 +394,7 @@
       padding: 12px 14px;
       border: 1px solid var(--stk-line);
       border-radius: 16px;
-      background: var(--stk-surface);
+      background: var(--stk-surface-solid);
       box-shadow: var(--stk-shadow-1);
     }
     .data-table[data-stack] tbody td,
@@ -399,7 +409,6 @@
       gap: 2px;
       padding: 6px 0;
       border: 0;
-      /* !important: beats the per-cell text-right / whitespace-nowrap / max-w utilities (utilities layer) */
       text-align: left !important;
       white-space: normal !important;
       max-width: none !important;
@@ -428,7 +437,7 @@
 
   .scroll-area {
     scrollbar-width: thin;
-    scrollbar-color: #d2cde6 transparent;
+    scrollbar-color: rgba(142, 169, 196, 0.35) transparent;
   }
 
   /* Recharts typography alignment */
@@ -453,6 +462,47 @@
       radial-gradient(1px 1px at 52% 34%, rgba(255, 255, 255, 0.4), transparent),
       radial-gradient(1.5px 1.5px at 8% 88%, rgba(255, 255, 255, 0.4), transparent),
       radial-gradient(1px 1px at 66% 90%, rgba(255, 255, 255, 0.35), transparent);
+  }
+
+  /* Glass UI — Explicit Translucent Telemetry Classes */
+  .stk-glass-canvas {
+    position: relative;
+    isolation: isolate;
+    color: var(--stk-ink);
+    background:
+      radial-gradient(900px 420px at 8% -6%, rgba(34, 211, 238, 0.16), transparent 62%),
+      radial-gradient(760px 380px at 94% 8%, rgba(20, 184, 166, 0.14), transparent 60%),
+      radial-gradient(640px 420px at 52% 96%, rgba(91, 76, 240, 0.14), transparent 68%),
+      rgba(6, 13, 25, 0.65);
+    border: 1px solid var(--stk-line);
+    border-radius: 26px;
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: var(--stk-shadow-3);
+    overflow: hidden;
+  }
+  .stk-glass-card {
+    background: rgba(11, 22, 40, 0.62);
+    border: 1px solid rgba(186, 230, 253, 0.13);
+    border-radius: 18px;
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 18px 40px -24px rgba(0, 0, 0, 0.65);
+  }
+  .stk-glass-pill {
+    background: rgba(13, 30, 52, 0.72);
+    border: 1px solid rgba(103, 232, 249, 0.24);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  /* Near-opaque table surface: NO heavy blur behind dense SKU rows for WCAG contrast & scan clarity */
+  .stk-glass-table-shell {
+    background: var(--stk-surface-solid);
+    border: 1px solid rgba(186, 230, 253, 0.14);
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
 } /* end @layer components */
 
