@@ -592,7 +592,7 @@ class DecisionStore:
                 SELECT decision_id, scenario_id, tenant_id, site_id, dataset, forecast_snapshot_id,
                        budget_allocation_key, status, solver_status, total_budget_minor,
                        total_expenditure_minor, total_recommended_units, created_by, created_at,
-                       decided_by, decided_at
+                       decided_by, decided_at, final_expenditure_minor
                 FROM step09.decisions
                 WHERE {where_sql}
                 ORDER BY created_at DESC, decision_id ASC
@@ -620,6 +620,7 @@ class DecisionStore:
                 "created_at": r[13].isoformat(),
                 "decided_by": r[14],
                 "decided_at": r[15].isoformat() if r[15] else None,
+                "final_expenditure_minor": int(r[16]) if r[16] is not None else None,
             }
             for r in rows
         ]

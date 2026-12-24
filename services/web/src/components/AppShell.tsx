@@ -71,7 +71,7 @@ export const NAV_GROUPS: Array<{ id: string; items: NavItem[] }> = [
     ],
   },
   { id: "compte", items: [
-    { href: "/telemetry", label: "Télémétrie Glass UI", icon: Activity },
+    { href: "/telemetry", label: "Télémétrie", icon: Activity },
     { href: "/parametres", label: "Profil et paramètres", icon: Settings },
   ] },
 ];
@@ -158,14 +158,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Desktop sidebar: dark frosted glass, sticky. */}
       <div
         className={cx(
-          "hidden shrink-0 border-r border-line bg-[#060f1e]/82 backdrop-blur-xl lg:block",
+          "hidden shrink-0 border-r border-line bg-surface lg:block",
           collapsed ? "w-[var(--stk-sidebar-collapsed)]" : "w-[var(--stk-sidebar)]"
         )}
       >
         <aside ref={sidebarRef} aria-label="Navigation principale" className="sticky top-0 flex h-screen w-full flex-col overflow-hidden">
           <div className={cx("flex shrink-0 items-center", collapsed ? "h-[88px] justify-center" : "h-[100px] px-6")}>
             <Link href="/" aria-label="STOKORA — vue d'ensemble" className="flex min-w-0 items-center rounded-xl">
-              {collapsed ? <StokoraLogo symbolOnly height={44} /> : <StokoraLogo surface="dark" height={52} />}
+              {collapsed ? <StokoraLogo symbolOnly height={44} /> : <StokoraLogo height={52} />}
             </Link>
           </div>
 
@@ -233,12 +233,12 @@ function SidebarGeometry() {
       <svg viewBox="0 0 272 132" className="absolute inset-x-0 bottom-0 h-full w-full" preserveAspectRatio="xMidYMax slice">
         <defs>
           <linearGradient id="sb-g1" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#22d3ee" stopOpacity="0.16" />
-            <stop offset="1" stopColor="#5b4cf0" stopOpacity="0.06" />
+            <stop offset="0" stopColor="#c4b5fd" stopOpacity="0.42" />
+            <stop offset="1" stopColor="#ede9fe" stopOpacity="0.1" />
           </linearGradient>
           <linearGradient id="sb-g2" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" stopColor="#14b8a6" stopOpacity="0.14" />
-            <stop offset="1" stopColor="#14b8a6" stopOpacity="0" />
+            <stop offset="0" stopColor="#a78bfa" stopOpacity="0.22" />
+            <stop offset="1" stopColor="#a78bfa" stopOpacity="0" />
           </linearGradient>
         </defs>
         <path d="M-20 132 L-20 40 C40 60 90 120 300 70 L300 132 Z" fill="url(#sb-g1)" />
@@ -309,7 +309,7 @@ function SidebarNav({ pathname, collapsed, onNavigate }: { pathname: string; col
       <span
         ref={indRef}
         aria-hidden="true"
-        className="pointer-events-none absolute left-0 top-0 rounded-[12px] bg-[linear-gradient(135deg,#0891b2_0%,#5b4cf0_100%)] shadow-[0_10px_22px_-10px_rgba(34,211,238,0.45)]"
+        className="pointer-events-none absolute left-0 top-0 rounded-[12px] bg-[linear-gradient(135deg,#6d4ff2_0%,#5530e0_100%)] shadow-[0_10px_22px_-10px_rgba(85,48,224,0.75)]"
         style={{ opacity: 0 }}
       />
       {NAV_GROUPS.map((group, gi) => (
@@ -341,7 +341,7 @@ function SidebarNav({ pathname, collapsed, onNavigate }: { pathname: string; col
                   {collapsed && (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-lg border border-line-2 bg-[#091529] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/nav:opacity-100 group-focus-within/nav:opacity-100"
+                      className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-lg bg-midnight px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/nav:opacity-100 group-focus-within/nav:opacity-100"
                     >
                       {item.label}
                     </span>
@@ -365,17 +365,17 @@ function MobileNav({ open, onClose, pathname }: { open: boolean; onClose: () => 
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
-      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-[#02060e]/70 backdrop-blur-[3px]" />
+      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-midnight/45" />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Menu de navigation"
         tabIndex={-1}
-        className="absolute inset-y-0 left-0 flex w-[308px] max-w-[88vw] flex-col border-r border-line bg-[#071122]/95 backdrop-blur-xl shadow-2xl"
+        className="absolute inset-y-0 left-0 flex w-[308px] max-w-[88vw] flex-col bg-surface shadow-2xl"
       >
         <div className="flex h-[88px] shrink-0 items-center justify-between px-5">
-          <StokoraLogo surface="dark" height={52} />
+          <StokoraLogo height={52} />
           <button
             type="button"
             onClick={onClose}
@@ -424,7 +424,7 @@ function BottomNav({ pathname }: { pathname: string }) {
     <nav
       ref={ref}
       aria-label="Navigation mobile"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-[#060f1e]/92 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <span ref={indRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-1.5 h-[calc(var(--stk-bottom-nav)-14px)] rounded-2xl bg-lavender" style={{ opacity: 0 }} />
       <ul className="relative grid h-[var(--stk-bottom-nav)] grid-cols-5 items-center">
@@ -459,7 +459,7 @@ function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const { snapshot } = useWorkspace();
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-[#060f1e]/78 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b border-line bg-surface">
       <div className="flex h-[68px] items-center gap-3 px-4 sm:px-6 lg:h-[var(--stk-topbar)] lg:gap-4 lg:px-9">
         <button
           type="button"
@@ -577,7 +577,7 @@ function HeaderSearch() {
         ))}
       </datalist>
       {miss ? (
-        <p id="global-search-miss" role="status" className="absolute left-4 top-[calc(100%+6px)] z-10 rounded-lg border border-line-2 bg-[#091529] px-3 py-1.5 text-xs text-white shadow-lg">
+        <p id="global-search-miss" role="status" className="absolute left-4 top-[calc(100%+6px)] z-10 rounded-lg bg-midnight px-3 py-1.5 text-xs text-white shadow-lg">
           Aucun produit autorisé ne correspond à « {q.trim()} ».
         </p>
       ) : null}
@@ -642,7 +642,7 @@ function ProfileMenu() {
         <div
           ref={menuRef}
           id="profile-menu"
-          className="absolute right-0 top-[calc(100%+10px)] z-50 w-72 overflow-hidden rounded-[18px] border border-line-2 bg-[#081326]/95 backdrop-blur-xl shadow-[var(--stk-shadow-3)]"
+          className="absolute right-0 top-[calc(100%+10px)] z-50 w-72 overflow-hidden rounded-[18px] border border-line bg-surface shadow-[var(--stk-shadow-3)]"
         >
           <div data-menu-item className="border-b border-line bg-lavender-2 px-4 py-3.5">
             <p className="text-sm font-bold text-midnight">{session.sub}</p>

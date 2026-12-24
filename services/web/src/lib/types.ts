@@ -521,6 +521,7 @@ export interface DecisionListItem {
   created_at: string;
   decided_by: string | null;
   decided_at: string | null;
+  final_expenditure_minor: number | null;
 }
 
 export interface DecisionListResponse {
@@ -559,6 +560,7 @@ export interface DecisionDetailResponse {
   decision_reason: string | null;
   result: OptimizationResultPayload;
   row_version: number;
+  final_expenditure_minor: number | null;
 }
 
 export interface DecisionModification {

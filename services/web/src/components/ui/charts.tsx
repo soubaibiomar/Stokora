@@ -12,19 +12,19 @@ import { DUR, gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
  */
 
 export const CHART = {
-  indigo: "#6366f1",
-  blue: "#38bdf8",
-  sky: "#67e8f9",
+  indigo: "#6035e7",
+  blue: "#2f80f5",
+  sky: "#6cc4ff",
   violet: "#a78bfa",
-  lavender: "rgba(34, 211, 238, 0.25)",
-  midnight: "#e6f1f8",
-  stockout: "#fb7185",
-  overstock: "#f59e0b",
-  healthy: "#10b981",
-  grid: "rgba(148, 210, 235, 0.12)",
-  axis: "#94b4d4",
-  muted: "#65809d",
-  series: ["#6366f1", "#38bdf8", "#a78bfa", "#10b981", "#f59e0b", "#fb7185"],
+  lavender: "#d9d0fb",
+  midnight: "#10152f",
+  stockout: "#e5485d",
+  overstock: "#d97706",
+  healthy: "#16866d",
+  grid: "#eeebf7",
+  axis: "#626b85",
+  muted: "#c3bcdf",
+  series: ["#6035e7", "#2f80f5", "#a78bfa", "#16866d", "#d97706", "#e5485d"],
 } as const;
 
 export const axisProps = {
@@ -66,7 +66,7 @@ export function ChartTooltip({
   if (!active || !payload || payload.length === 0) return null;
   const list = rows(payload);
   return (
-    <div className="min-w-44 rounded-[14px] border border-line-2 bg-[#081326]/95 px-3.5 py-3 text-xs shadow-[var(--stk-shadow-3)] backdrop-blur-md">
+    <div className="min-w-44 rounded-[14px] border border-line bg-surface px-3.5 py-3 text-xs shadow-[var(--stk-shadow-3)]">
       <p className="mb-1.5 font-semibold text-ink">{title ? title(label, payload) : String(label ?? "")}</p>
       <ul className="space-y-1">
         {list.map((r) => (

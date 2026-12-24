@@ -23,6 +23,7 @@ import {
   cx,
 } from "@/components/ui/primitives";
 import { ApiClientError, apiClient } from "@/lib/api-client";
+import { modifiedExpenditureMinor } from "@/lib/decision-expenditure";
 import { formatDecimal, formatInt, formatIsoDateTimeFr, formatMinor, shortHash } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
 import { PRIORITY_LABELS, approvalStatus, roleLabel, siteLabel, solverStatus } from "@/lib/labels";
@@ -182,6 +183,7 @@ export default function DecisionsPage() {
               {filtered.map((item) => {
                 const st = approvalStatus(item.approval_status);
                 const active = item.decision_id === activeId;
+                const finalMinor = modifiedExpenditureMinor(item);
                 return (
                   <li key={item.decision_id}>
                     <button
@@ -202,8 +204,20 @@ export default function DecisionsPage() {
                         <span className="truncate">
                           {siteLabel(item.site_id)} · {item.budget_allocation_key}
                         </span>
-                        <span className="num shrink-0 font-semibold text-ink-2">{formatMinor(item.total_expenditure_minor)}</span>
+                        {finalMinor === null && (
+                          <span className="num shrink-0 font-semibold text-ink-2">{formatMinor(item.total_expenditure_minor)}</span>
+                        )}
                       </span>
+                      {finalMinor !== null && (
+                        <span className="mt-1 block space-y-0.5 text-[12.5px]">
+                          <span className="flex justify-between gap-2 font-bold text-midnight">
+                            Dépense finale <span className="num shrink-0">{formatMinor(finalMinor)}</span>
+                          </span>
+                          <span className="flex justify-between gap-2 text-ink-3">
+                            Dépense recommandée <span className="num shrink-0">{formatMinor(item.total_expenditure_minor)}</span>
+                          </span>
+                        </span>
+                      )}
                       <span className="mt-0.5 block text-[11.5px] text-ink-3">
                         {formatIsoDateTimeFr(item.created_at)} · {item.created_by}
                       </span>
@@ -218,7 +232,7 @@ export default function DecisionsPage() {
         {/* Review */}
         <div ref={detailRef} className="min-w-0 scroll-mt-24 space-y-5">
           {feedback && (
-            <div role="status" className="flex items-start gap-2.5 rounded-[14px] border border-emerald-400/35 bg-healthy-soft px-4 py-3 text-[13px] text-healthy-ink">
+            <div role="status" className="flex items-start gap-2.5 rounded-[14px] border border-[#bfe3d6] bg-healthy-soft px-4 py-3 text-[13px] text-healthy-ink">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>{feedback.text}</span>
             </div>
@@ -272,6 +286,8 @@ function ReviewPanel({ d, canApprove, onAction }: { d: DecisionDetailResponse; c
   const st = approvalStatus(d.approval_status);
   const solver = solverStatus(d.solver_status);
   const pending = d.approval_status === "pending_human_approval";
+  const finalMinor = modifiedExpenditureMinor(d);
+  const finalSpan = finalMinor === null ? undefined : "md:col-span-2";
   const ratio = d.total_budget_minor > 0 ? d.total_expenditure_minor / d.total_budget_minor : 0;
   return (
     <Panel
@@ -299,6 +315,13 @@ function ReviewPanel({ d, canApprove, onAction }: { d: DecisionDetailResponse; c
       }
     >
       <div className="grid gap-5 md:grid-cols-4">
+        {finalMinor !== null && (
+          <div className="md:col-span-2">
+            <p className="text-[12.5px] font-semibold text-ink-3">Dépense finale</p>
+            <p className="num mt-2 text-[32px] font-extrabold leading-none tracking-[-0.03em] text-indigo">{formatMinor(finalMinor)}</p>
+            <p className="mt-2 text-xs text-ink-3">après modification des quantités</p>
+          </div>
+        )}
         <div className="md:col-span-2">
           <p className="text-[12.5px] font-semibold text-ink-3">Dépense recommandée</p>
           <p className="num mt-2 text-[32px] font-extrabold leading-none tracking-[-0.03em] text-midnight">{formatMinor(d.total_expenditure_minor)}</p>
@@ -309,8 +332,8 @@ function ReviewPanel({ d, canApprove, onAction }: { d: DecisionDetailResponse; c
             sur {formatMinor(d.total_budget_minor)} · reste {formatMinor(d.remaining_budget_minor)}
           </p>
         </div>
-        <Metric size="md" label="Quantité" value={formatInt(d.total_recommended_units)} unit="u" />
-        <Metric size="md" label="Non couvert" value={formatInt(d.total_uncovered_units)} unit="u" tone={d.total_uncovered_units > 0 ? "critical" : "healthy"} />
+        <Metric size="md" className={finalSpan} label="Quantité" value={formatInt(d.total_recommended_units)} unit="u" />
+        <Metric size="md" className={finalSpan} label="Non couvert" value={formatInt(d.total_uncovered_units)} unit="u" tone={d.total_uncovered_units > 0 ? "critical" : "healthy"} />
       </div>
 
       <Notice

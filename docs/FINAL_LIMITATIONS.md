@@ -1,7 +1,7 @@
 # STOKORA — Final Honest Limitations & Open Blockers
 
 1. **Supply-Chain Security (Canonical & Production `BLOCKED`):**
-   - Active images: `web` (`sha256:e8538d48bf17…`), `api` (`sha256:35a7faf44501…`), `postgres` (`sha256:25ab9d9a690a…`) and on-demand `spark` (`sha256:2b9e13adfe9f…`) each scanned at `0` CRITICAL / `0` HIGH. A scan covers one image ID and one database date. Any rebuilt image, including a new web build, needs its own scan before promotion.
+   - Active images: `web` (`sha256:b9ce048b42d9…`), `api` (`sha256:35a7faf44501…`), `postgres` (`sha256:25ab9d9a690a…`) and on-demand `spark` (`sha256:2b9e13adfe9f…`) each scanned at `0` CRITICAL / `0` HIGH. A scan covers one image ID and one database date. Any rebuilt image, including a new web build, needs its own scan before promotion.
    - Isolated CDC, Prometheus, Grafana and Airflow overlays use separately scanned images at `0` / `0`. See the [compliance report](../reports/audits/STOKORA_FINAL_CAHIER_DES_CHARGES_COMPLIANCE.md).
    - Legacy profiles stay refused by `scripts/stokora.ps1`. Their last recorded scans: `prom/prometheus:v3.16.0` `0` / `2`, `grafana/grafana:13.4.0` `0` / `9`, `apache/airflow:slim-3.4.0-python3.12` `6` / `460`, `apache/superset:6.1.0` `21` / `876`. Superset has no qualified replacement.
    - Under the zero-CRITICAL / zero-HIGH policy, **no waivers or suppressions** are granted.

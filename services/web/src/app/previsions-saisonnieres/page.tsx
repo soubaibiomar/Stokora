@@ -318,7 +318,7 @@ function agreementText(k: keyof typeof COLOR): string {
 
 function AgreementMatrix({ counts }: { counts: { both: number; regOnly: number; clsOnly: number; none: number; unknown: number } }) {
   const cell = (n: number, label: string, color: string, strong?: boolean) => (
-    <div className={cx("rounded-[12px] border p-4", strong ? "border-cyan-300/30 bg-lavender-2" : "border-line bg-surface-2")}>
+    <div className={cx("rounded-[12px] border p-4", strong ? "border-[#cfc8f7] bg-lavender-2" : "border-line bg-surface-2")}>
       <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-3">
         <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: color }} />
         {label}

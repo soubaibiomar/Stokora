@@ -7,7 +7,7 @@ poste local, HTTP sur 127.0.0.1. Tout déploiement distant exige une autorisatio
 
 | Service | Image | Identifiant | Statut sécurité |
 |---|---|---|---|
-| `web` | `stokora-web:current` | `sha256:e8538d48bf17844ff1779bab4f51cf9661e9f63aadd9ef0e919f9b0c3834f337` | 0 C / 0 H |
+| `web` | `stokora-web:current` | `sha256:b9ce048b42d9e819e03d5377d981af766b1e6034283524c76c8113622f949383` | 0 C / 0 H |
 | `api` | `stokora-api:current` (= `rd2-sec01-d2`) | `sha256:35a7faf44501dfddb338cc5b39a823c1469bc9a09ec049fba2cb3ad126612dc6` | 0 C / 0 H |
 | `postgres` | `stokora-postgres:16` (= `sec01-cycle05-f1`) | `sha256:25ab9d9a690aa8c5d2a2d7e026670d459cf597543291ea47f33ede0e96f444fd` | 0 C / 0 H |
 | `spark` (profil) | `stokora-spark:rd2-sec01-d2` | `sha256:2b9e13adfe9fb4d80b445d62ae9cacfddce307189d1c5913eb05dbd735d692b7` | 0 C / 0 H |

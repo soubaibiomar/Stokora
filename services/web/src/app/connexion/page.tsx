@@ -123,11 +123,11 @@ function LoginFormInner() {
 
   return (
     <div ref={rootRef} data-login-state="playing" className="app-backdrop grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.04fr)] lg:p-3">
-      {/* Left — frosted glass authentication panel */}
+      {/* Left — authentication panel */}
       <main className="relative flex flex-col items-center justify-center px-6 py-10 sm:px-10 lg:py-8">
         <div ref={formRef} className="panel w-full max-w-[440px] p-7 sm:p-9">
           <div className="flex justify-center">
-            <AnimatedStokoraLogo surface="dark" width="min(320px, 76vw)" delay={0.1} />
+            <AnimatedStokoraLogo width="min(320px, 76vw)" delay={0.1} />
           </div>
 
           <div className="mt-10 text-center">
@@ -140,14 +140,14 @@ function LoginFormInner() {
           </div>
 
           {expired && !error && !success ? (
-            <div role="status" className="mt-6 flex items-start gap-2.5 rounded-[14px] border border-amber-400/35 bg-warning-soft px-3.5 py-3 text-[13px] text-warning-ink">
+            <div role="status" className="mt-6 flex items-start gap-2.5 rounded-[14px] border border-[#f0dcb5] bg-warning-soft px-3.5 py-3 text-[13px] text-warning-ink">
               <Clock3 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>Votre session a expiré. Reconnectez-vous pour reprendre là où vous en étiez.</span>
             </div>
           ) : null}
 
           {error ? (
-            <div ref={errRef} id={errId} role="alert" className="mt-6 flex items-start gap-2.5 rounded-[14px] border border-rose-400/35 bg-critical-soft px-3.5 py-3 text-[13px] text-critical-ink">
+            <div ref={errRef} id={errId} role="alert" className="mt-6 flex items-start gap-2.5 rounded-[14px] border border-[#f5c6cd] bg-critical-soft px-3.5 py-3 text-[13px] text-critical-ink">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>{error.message}</span>
             </div>
@@ -243,43 +243,42 @@ function LoginFormInner() {
         </div>
       </main>
 
-      {/* Right — midnight glass composition */}
+      {/* Right — light brand composition */}
       <section
         data-login="panel"
         aria-label="Présentation de STOKORA"
-        className="panel relative isolate order-last flex min-h-[560px] flex-col overflow-hidden rounded-[28px] px-7 pb-8 pt-10 text-white sm:px-12 lg:min-h-[calc(100vh-24px)] lg:pt-14"
+        className="panel relative isolate order-last flex min-h-[560px] flex-col overflow-hidden rounded-[28px] px-7 pb-8 pt-10 text-midnight sm:px-12 lg:min-h-[calc(100vh-24px)] lg:pt-14"
       >
-        <div aria-hidden className="scene-stars absolute inset-0 -z-10 opacity-80" />
         <div
           aria-hidden
           className="absolute inset-0 -z-10"
           style={{
             background:
-              "radial-gradient(900px 520px at 78% 78%, rgba(96,53,231,0.5), transparent 62%), radial-gradient(640px 420px at 12% 6%, rgba(47,128,245,0.18), transparent 60%), linear-gradient(180deg, #0c0f26 0%, #151047 100%)",
+              "radial-gradient(900px 520px at 78% 78%, rgba(167,139,250,0.38), transparent 62%), radial-gradient(640px 420px at 12% 6%, rgba(47,128,245,0.12), transparent 60%), linear-gradient(180deg, #f7f5ff 0%, #ece6ff 100%)",
           }}
         />
 
         <div className="mx-auto w-full max-w-[560px] text-center">
-          <p data-login="fade" className="text-[12px] font-bold uppercase tracking-[0.2em] text-[#b9a6ff]">
+          <p data-login="fade" className="text-[12px] font-bold uppercase tracking-[0.2em] text-indigo-strong">
             Intelligence des stocks
           </p>
           <h2 className="mt-4 text-[32px] font-extrabold leading-[1.12] tracking-[-0.012em] [word-spacing:0.06em] sm:text-[40px] xl:text-[46px]">
             <span data-login="line" className="block">
               Anticipez la demande.
             </span>
-            <span data-login="line" className="block bg-gradient-to-r from-[#c9b8ff] via-[#9db8ff] to-[#6cc4ff] bg-clip-text text-transparent">
+            <span data-login="line" className="block bg-gradient-to-r from-[#4b25c8] via-[#6035e7] to-[#1a5fc7] bg-clip-text text-transparent">
               Maîtrisez vos stocks.
             </span>
           </h2>
-          <p data-login="fade" className="mx-auto mt-5 max-w-[470px] text-[14.5px] leading-relaxed text-white/68">
+          <p data-login="fade" className="mx-auto mt-5 max-w-[470px] text-[14.5px] leading-relaxed text-ink-2">
             Analysez vos performances, anticipez les besoins et optimisez vos décisions de réapprovisionnement.
           </p>
         </div>
 
         <InventoryScene className="pointer-events-none relative mx-auto mt-2 min-h-[300px] w-full max-w-[640px] flex-1" delay={0.9} />
 
-        <p data-login="fade" className="mx-auto flex w-fit items-center gap-2 rounded-full bg-white/[0.07] px-3.5 py-1.5 text-[12px] text-white/70 ring-1 ring-white/10">
-          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#6cc4ff]" />
+        <p data-login="fade" className="mx-auto flex w-fit items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 text-[12px] text-ink-2 ring-1 ring-line-2">
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-blue" />
           Aucune commande automatique : chaque recommandation est validée par un humain.
         </p>
       </section>

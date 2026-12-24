@@ -95,7 +95,7 @@ export function Dialog({
   if (!open || typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-end justify-center p-0 sm:items-center sm:p-6">
-      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-[#02060e]/72 backdrop-blur-[3px]" />
+      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-midnight/50" />
       <div
         ref={panelRef}
         role={role}
@@ -104,7 +104,7 @@ export function Dialog({
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cx(
-          "relative z-[1] max-h-[92vh] w-full overflow-y-auto rounded-t-[22px] border border-line-2 bg-[#081326]/94 shadow-[var(--stk-shadow-3)] backdrop-blur-xl outline-none sm:rounded-[22px]",
+          "relative z-[1] max-h-[92vh] w-full overflow-y-auto rounded-t-[22px] bg-surface shadow-[var(--stk-shadow-3)] outline-none sm:rounded-[22px]",
           size === "lg" ? "sm:max-w-2xl" : "sm:max-w-lg"
         )}
       >
@@ -157,14 +157,14 @@ export function Drawer({
   if (!open || typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[70]">
-      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-[#02060e]/70 backdrop-blur-[3px]" />
+      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-midnight/45" />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="absolute inset-y-0 right-0 flex w-full max-w-[520px] flex-col border-l border-line-2 bg-[#081326]/94 shadow-[var(--stk-shadow-3)] backdrop-blur-xl outline-none"
+        className="absolute inset-y-0 right-0 flex w-full max-w-[520px] flex-col bg-surface shadow-[var(--stk-shadow-3)] outline-none"
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
           <div className="min-w-0">

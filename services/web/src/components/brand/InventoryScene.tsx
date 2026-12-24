@@ -134,7 +134,7 @@ export function InventoryScene({ className, delay = 0.35 }: { className?: string
         </defs>
 
         <ellipse data-glow cx={OX} cy={OY + 96} rx={300} ry={128} fill="url(#floor-glow)" style={{ transformBox: "fill-box" }} />
-        <ellipse cx={OX} cy={OY + 112} rx={190} ry={46} fill="#0a0d24" opacity="0.28" />
+        <ellipse cx={OX} cy={OY + 112} rx={190} ry={46} fill="#4b25c8" opacity="0.12" />
 
         {ordered.map((o) => (
           <g key={o.id} data-obj={o.id}>

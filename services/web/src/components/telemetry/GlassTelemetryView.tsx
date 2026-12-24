@@ -178,37 +178,37 @@ export function GlassTelemetryView() {
   const badges = status?.provenance ?? DEFAULT_PROVENANCE;
 
   return (
-    <section aria-label="Console télémétrique Glass UI" className="space-y-5">
+    <section aria-label="Console télémétrique" className="space-y-5">
       {/* Top translucent operational bar */}
-      <header className="stk-glass-card flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+      <header className="panel flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-300/35 bg-cyan-400/12 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-lavender px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-strong">
               <Activity className="h-3.5 w-3.5" aria-hidden />
-              Glass UI · Telemetry
+              Télémétrie
             </span>
             {session && (
-              <span className="stk-glass-pill rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold text-teal-100">
+              <span className="rounded-full border border-line-2 bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink-2">
                 tenant_id: {session.tenant_id}
               </span>
             )}
             <span
               className={
                 pipelineState === "ready"
-                  ? "inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200"
+                  ? "inline-flex items-center gap-1.5 rounded-full border border-[#bfe3d6] bg-healthy-soft px-2.5 py-0.5 text-[11px] font-semibold text-healthy-ink"
                   : pipelineState === "degraded"
-                  ? "inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200"
-                  : "inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-200"
+                  ? "inline-flex items-center gap-1.5 rounded-full border border-[#f0dcb5] bg-warning-soft px-2.5 py-0.5 text-[11px] font-semibold text-warning-ink"
+                  : "inline-flex items-center gap-1.5 rounded-full border border-[#f5c6cd] bg-critical-soft px-2.5 py-0.5 text-[11px] font-semibold text-critical-ink"
               }
             >
               <span
                 aria-hidden
                 className={
                   pipelineState === "ready"
-                    ? "h-2 w-2 rounded-full bg-emerald-300"
+                    ? "h-2 w-2 rounded-full bg-healthy"
                     : pipelineState === "degraded"
-                    ? "h-2 w-2 rounded-full bg-amber-300"
-                    : "h-2 w-2 rounded-full bg-rose-300"
+                    ? "h-2 w-2 rounded-full bg-warning"
+                    : "h-2 w-2 rounded-full bg-critical"
                 }
               />
               {pipelineState === "ready"
@@ -218,10 +218,10 @@ export function GlassTelemetryView() {
                 : "Services arrêtés / hors ligne"}
             </span>
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+          <h1 className="text-xl font-bold tracking-tight text-midnight sm:text-2xl">
             Supervision &amp; Lignage STOKORA
           </h1>
-          <p className="text-xs text-slate-300/85">
+          <p className="text-xs text-ink-3">
             {status?.checkedAt
               ? `Dernière sonde : ${formatIsoDateTimeFr(status.checkedAt)}. `
               : "En attente de la sonde runtime. "}
@@ -234,7 +234,7 @@ export function GlassTelemetryView() {
             ref={drawerTriggerRef}
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-cyan-300/35 bg-cyan-400/15 px-4 text-xs font-semibold text-cyan-100 transition-colors hover:bg-cyan-400/25"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-indigo px-4 text-xs font-semibold text-white transition-colors hover:bg-indigo-strong"
           >
             <GitBranch className="h-4 w-4" aria-hidden />
             Lignage CDC → Delta
@@ -243,7 +243,7 @@ export function GlassTelemetryView() {
             type="button"
             onClick={() => void loadAll()}
             disabled={loading}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-white/15 bg-white/8 px-4 text-xs font-semibold text-white transition-colors hover:border-teal-300/40 hover:bg-white/12 disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-line-2 bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:border-[#c3bcdf] hover:bg-lavender-2 disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden />
             Resonder
@@ -258,90 +258,90 @@ export function GlassTelemetryView() {
             key={badge.id}
             className={
               badge.tone === "cyan"
-                ? "stk-glass-pill inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs text-cyan-100"
+                ? "inline-flex items-center gap-2 rounded-xl border border-[#dcd6fa] bg-lavender-2 px-3.5 py-2 text-xs text-indigo-strong"
                 : badge.tone === "teal"
-                ? "inline-flex items-center gap-2 rounded-xl border border-teal-300/25 bg-teal-500/12 px-3.5 py-2 text-xs text-teal-100 backdrop-blur-md"
-                : "inline-flex items-center gap-2 rounded-xl border border-slate-400/25 bg-slate-500/12 px-3.5 py-2 text-xs text-slate-200 backdrop-blur-md"
+                ? "inline-flex items-center gap-2 rounded-xl border border-[#bfe3d6] bg-healthy-soft px-3.5 py-2 text-xs text-healthy-ink"
+                : "inline-flex items-center gap-2 rounded-xl border border-line-2 bg-surface px-3.5 py-2 text-xs text-ink-2"
             }
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden />
             <span className="font-bold tracking-wide">{badge.label}</span>
             <span aria-hidden className="opacity-40">·</span>
-            <span className="text-[11.5px] opacity-85">{badge.detail}</span>
+            <span className="text-[11.5px]">{badge.detail}</span>
           </div>
         ))}
       </div>
 
       {dataError && (
-        <div role="status" className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+        <div role="status" className="mt-4 rounded-xl border border-[#f0dcb5] bg-warning-soft px-4 py-3 text-xs text-warning-ink">
           {dataError}
         </div>
       )}
 
       {/* KPI Strip */}
       <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="stk-glass-card p-5">
-          <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.12em] text-cyan-200/80">
+        <div className="panel p-5">
+          <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.12em] text-ink-3">
             Unités vendues (scope)
-            <TrendingUp className="h-4 w-4 text-cyan-300" aria-hidden />
+            <TrendingUp className="h-4 w-4 text-indigo" aria-hidden />
           </p>
-          <p className="num mt-3 text-2xl font-bold text-white">
+          <p className="num mt-3 text-2xl font-bold text-midnight">
             {overview ? formatCompact(overview.total_units_sold) : "—"}
           </p>
-          <p className="mt-1 text-[11.5px] text-slate-300/80">
+          <p className="mt-1 text-[11.5px] text-ink-3">
             {overview ? `Snapshot ${overview.snapshot_id.slice(0, 10)}` : "Hors ligne (aucune donnée fictive)"}
           </p>
         </div>
 
-        <div className="stk-glass-card p-5">
-          <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.12em] text-teal-200/80">
+        <div className="panel p-5">
+          <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.12em] text-ink-3">
             Taux de disponibilité
-            <Layers className="h-4 w-4 text-teal-300" aria-hidden />
+            <Layers className="h-4 w-4 text-healthy" aria-hidden />
           </p>
-          <p className="num mt-3 text-2xl font-bold text-white">
+          <p className="num mt-3 text-2xl font-bold text-midnight">
             {overview ? formatRatePct(overview.aggregate_availability_rate) : "—"}
           </p>
-          <p className="mt-1 text-[11.5px] text-slate-300/80">
+          <p className="mt-1 text-[11.5px] text-ink-3">
             {overview ? `Complétude ${formatRatePct(overview.completeness_rate)}` : "En attente API /health/ready"}
           </p>
         </div>
 
-        <div className="stk-glass-card p-5">
-          <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.12em] text-amber-200/85">
+        <div className="panel p-5">
+          <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.12em] text-ink-3">
             Taux de rupture
-            <AlertTriangle className="h-4 w-4 text-amber-300" aria-hidden />
+            <AlertTriangle className="h-4 w-4 text-warning" aria-hidden />
           </p>
-          <p className="num mt-3 text-2xl font-bold text-white">
+          <p className="num mt-3 text-2xl font-bold text-midnight">
             {overview ? formatRatePct(overview.aggregate_stockout_rate) : "—"}
           </p>
-          <p className="mt-1 text-[11.5px] text-slate-300/80">
+          <p className="mt-1 text-[11.5px] text-ink-3">
             {overview ? `${combinedRows.length} SKU exceptions chargés` : "Périmètre filtré par tenant_id"}
           </p>
         </div>
 
-        <div className="stk-glass-card p-5">
-          <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.12em] text-cyan-200/80">
+        <div className="panel p-5">
+          <p className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.12em] text-ink-3">
             Projection D01
-            <Database className="h-4 w-4 text-cyan-300" aria-hidden />
+            <Database className="h-4 w-4 text-indigo" aria-hidden />
           </p>
-          <p className="num mt-3 text-2xl font-bold text-white">
+          <p className="num mt-3 text-2xl font-bold text-midnight">
             {status?.projection.liveRowCount !== null && status?.projection.liveRowCount !== undefined
               ? status.projection.liveRowCount
               : describeProjection(status?.components.database ?? "unknown")}
           </p>
-          <p className="mt-1 text-[11.5px] leading-snug text-slate-300/80">
+          <p className="mt-1 text-[11.5px] leading-snug text-ink-3">
             {status?.projection.note ?? "reporting.decisions_summary_d01"}
           </p>
         </div>
       </div>
 
       {/* Near-opaque tabular-nums SKU forecast & exception table */}
-      <div className="stk-glass-table-shell mt-6 overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="panel mt-6 overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-sm font-bold text-white">Exceptions &amp; risques SKU (tenant scopé)</h2>
-            <p className="text-[11.5px] text-slate-300/85">
-              Surface quasi-opaque à contraste élevé et chiffres alignés, sans flou derrière les données.
+            <h2 className="text-sm font-bold text-midnight">Exceptions &amp; risques SKU (tenant scopé)</h2>
+            <p className="text-[11.5px] text-ink-3">
+              Produits en rupture ou en surstock dans votre périmètre autorisé.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -384,18 +384,18 @@ export function GlassTelemetryView() {
               {filteredRows.length > 0 ? (
                 filteredRows.map((row) => (
                   <tr key={`${row.site_id}-${row.product_id}`}>
-                    <td className="font-mono font-semibold text-cyan-200">{row.product_id}</td>
+                    <td className="font-mono font-semibold text-indigo-strong">{row.product_id}</td>
                     <td data-label="Site">{row.site_id}</td>
                     <td data-label="Catégorie">{row.category_id}</td>
-                    <td data-label="Jours rupture" className="num text-right font-semibold text-amber-300">{row.stockout_days}</td>
-                    <td data-label="Jours surstock" className="num text-right text-teal-300">{row.overstock_days}</td>
+                    <td data-label="Jours rupture" className="num text-right font-semibold text-critical-ink">{row.stockout_days}</td>
+                    <td data-label="Jours surstock" className="num text-right text-warning-ink">{row.overstock_days}</td>
                     <td data-label="Taux rupture" className="num text-right">{formatRatePct(row.stockout_rate)}</td>
                     <td data-label="Taux surstock" className="num text-right">{formatRatePct(row.overstock_rate)}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7} data-wide className="px-5 py-10 text-center text-xs text-slate-300">
+                  <td colSpan={7} data-wide className="px-5 py-10 text-center text-xs text-ink-3">
                     {pipelineState === "ready"
                       ? "Aucune exception SKU correspondant aux filtres pour ce tenant."
                       : "Backend STOKORA hors ligne : démarrez l'environnement applicatif pour charger les lignes scopées par tenant."}

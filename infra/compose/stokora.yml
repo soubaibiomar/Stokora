@@ -4,7 +4,7 @@
 # DEFAULT OPERATIONAL SERVICES (Security-Eligible Isolated Core):
 #   - stokora-postgres (stokora-postgres:16 = sec01-cycle05-f1 sha256:25ab9d9a690a… — 0 CRITICAL / 0 HIGH, persistent volume stokora_app_pgdata)
 #   - stokora-api      (stokora-api:current = rd2-sec01-d2 sha256:35a7faf44501… — qualified runtime, 0 CRITICAL / 0 HIGH (RD2-SEC-01 Option D); application code = this checkout mounted read-only at /app (the image's baked code is older and must not run alone); published FreshRetailNet-LT serving snapshot mounted read-only; rollback: stokora-api:ui-redesign-s1 (24 HIGH, without the 84e74cb pool fix — emergency only))
-#   - stokora-web      (stokora-web:current sha256:e8538d48bf17… — full-app dark frosted Glass UI across all 13 routes, CSP nonce enforced, bound to 127.0.0.1:3012; rollback: stokora-web:final-r2, final-r1, real-data-v1, ui-redesign-v3)
+#   - stokora-web      (stokora-web:current sha256:b9ce048b42d9… — full-app light theme with solid surfaces across all 13 routes, CSP nonce enforced, bound to 127.0.0.1:3012; rollback: stokora-web:final-r2, final-r1, real-data-v1, ui-redesign-v3)
 #
 # PROFILED ON-DEMAND SERVICES (same project `stokora`, never started by default):
 #   - spark: stokora-spark (stokora-spark:rd2-sec01-d2 sha256:2b9e13ad… — qualified runtime; real-data jobs run through the hardened launcher with exact image ID and source manifest)
