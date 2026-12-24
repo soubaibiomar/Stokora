@@ -26,6 +26,8 @@ async function login(browser, username) {
   return page;
 }
 
+const csvLines = (text) => text.trimEnd().split(/\r?\n/);
+
 async function request(page, route, payload) {
   return page.evaluate(async (route, payload) => {
     const options = payload === undefined ? {} : {
@@ -92,7 +94,7 @@ async function verifyDashboard(browser, page, oraclePath) {
   assert.deepEqual(metadata.body.sites, []);
   const csv = await request(denied, "exports/alerts.csv");
   assert.equal(csv.status, 200);
-  assert.equal(csv.body.trim().split(/\r?\n/).length, 1);
+  assert.equal(csvLines(csv.body).length, 1);
   assert.equal((await request(page, "inventory/metrics?site_id=SIM_SITE_2")).status, 403);
   console.log("PASS Gold/API/browser inventory values and stockout duration; scoped metadata and alert export");
 }
@@ -177,7 +179,7 @@ async function verifyRestricted(browser,page) {
       "forecasts/metadata","datasets/capabilities","exports/alerts.csv","exports/recommendations.csv"]) {
     const {status,body} = await request(denied,route);
     assert.equal(status,200,route);
-    if (route.endsWith(".csv")) assert.equal(body.trim().split(/\\r?\\n/).length,1);
+    if (route.endsWith(".csv")) assert.equal(csvLines(body).length,1,route);
     else if (route === "sales/summary") {
       assert.equal(body.source_row_count,0);
       assert.deepEqual(body.top_products_by_revenue,[]);

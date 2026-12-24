@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { ArrowRight, CheckCircle2, Clock, Database, Layers, Radio, Server, X, XCircle } from "lucide-react";
+import { useModal } from "@/components/ui/overlays";
 
 export interface LineageStage {
   id: string;
@@ -35,26 +36,22 @@ export function LineageDrawer({
   triggerRef: React.RefObject<HTMLButtonElement | null>;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  useModal(open, onClose, panelRef, backdropRef, "drawer");
 
+  // Safari does not focus a clicked button, so the shared hook alone could not restore focus to the trigger.
   useEffect(() => {
     if (!open) return;
-    const prevFocus = triggerRef.current;
-    panelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      prevFocus?.focus();
-    };
-  }, [open, onClose, triggerRef]);
+    const trigger = triggerRef.current;
+    return () => trigger?.focus();
+  }, [open, triggerRef]);
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="lineage-drawer-title">
       <div
+        ref={backdropRef}
         aria-hidden="true"
         onClick={onClose}
         className="absolute inset-0 bg-[#02060e]/70 backdrop-blur-[3px]"
@@ -84,7 +81,8 @@ export function LineageDrawer({
           </button>
         </div>
 
-        <ol className="flex-1 space-y-3 overflow-y-auto px-6 py-5">
+        {/* Focusable so that the list can be scrolled from the keyboard. */}
+        <ol tabIndex={0} aria-label="Étapes du lignage" className="flex-1 space-y-3 overflow-y-auto px-6 py-5">
           {stages.map((stage, idx) => (
             <li key={stage.id} className="relative">
               <div className="rounded-2xl border border-white/10 bg-[#0b182d]/85 p-4">

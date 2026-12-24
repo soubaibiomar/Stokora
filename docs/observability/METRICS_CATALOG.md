@@ -16,5 +16,5 @@
 | **Optimization (D01)** | `stokora_solver_duration_seconds_{bucket,count,sum}` | Histogram | HiGHS MILP solver execution latency |
 | **Cache & DB** | `stokora_cache_hits_total`, `stokora_cache_misses_total` | Counter | Forecast/Gold read cache effectiveness |
 | **Cache & DB** | `stokora_db_queries_total`, `stokora_db_tx_commits_total`, `stokora_db_tx_rollbacks_total`, `stokora_query_timeouts_total` | Counter | PostgreSQL transaction & timeout telemetry |
-| **CDC & Orchestration** | `stokora_cdc_healthy_idle`, `stokora_cdc_stalled`, `stokora_airflow_last_dag_success` | Gauge | Streaming CDC & Airflow DAG health |
+| **Orchestration** | `stokora_airflow_last_dag_success` | Gauge | Airflow DAG health (CDC health is not exported: use `scripts/ops/cdc_health.py`) |
 | **ML & Reporting** | `stokora_p01_locked_test_mae`, `stokora_p01_locked_test_wape`, `stokora_p02_locked_test_f1`, `stokora_forecast_complete_7d_total`, `stokora_forecast_incomplete_7d_total`, `stokora_reporting_projection_rows` | Gauge | Locked ML quality metrics & reporting projection row counts |

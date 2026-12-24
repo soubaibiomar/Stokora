@@ -18,6 +18,17 @@ from services.api.decision_store import DecisionStore
 
 SECRET = b"synthetic authorization fixture key"
 MISSING = object()
+_ENV = patch.dict(os.environ)
+
+
+def setUpModule():
+    """A live API container sets STOKORA_AUTHORIZATION_FILE; these tests choose their own policy, or none."""
+    _ENV.start()
+    os.environ.pop("STOKORA_AUTHORIZATION_FILE", None)
+
+
+def tearDownModule():
+    _ENV.stop()
 
 
 def principal(products=MISSING, *, tenant="SIM_A", sites=("*",), datasets=("*",), roles=("approver",)):

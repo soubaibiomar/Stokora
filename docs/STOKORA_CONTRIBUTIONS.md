@@ -6,10 +6,10 @@ Le cahier des charges (`cahier_des_charges_STOKORA_Salma-Chah.pdf`) et le dossie
 
 ## Références techniques vérifiées
 
-- Branche canonique : `compliance/cdc-full` / `origin/main` @ `49a8a5d8989f73731d02e8e0f57bd30ed3faa40a` (descendant de `v1.0.0` @ `e9e2f701ab024b336daa20262014e95d4636c89d`).
+- Branche canonique : `compliance/cdc-full` / `origin/main` @ `47b60d970ee8b035f7e2857d0255b2e76f6ac7db` (descendant de `v1.0.0` @ `e9e2f701ab024b336daa20262014e95d4636c89d`).
 - Checkout local historique non fusionné : `C:/Users/omar/Documents/STOKORA` (`main` @ `a304005`, conservé sans réécriture d'historique).
 - Guide technique Big Data : `docs/guide-comprehension-big-data/tex/main.pdf` (**40 pages**, vérifié via `pypdf`, non suivi par Git).
-- Historique Git (`git shortlog -sne --all`) : `128` commits sous `Omar Soubaibi <soubaibiomar7@gmail.com>`, `1` commit sous `soubaibiomar <125706884+soubaibiomar@users.noreply.github.com>`. Aucun co-auteur IA.
+- Historique Git (`git shortlog -sne --all`) : `132` commits sous `Omar Soubaibi <soubaibiomar7@gmail.com>`, `1` commit sous `soubaibiomar <125706884+soubaibiomar@users.noreply.github.com>`. Aucun co-auteur IA.
 - Correctif de clôture (2026-12-20) : projection `reporting.decisions_summary_d01` (`pipelines/reporting/project_to_postgres.py`), vue télémétrique Glass UI (`services/web/src/app/telemetry/page.tsx`), alignement des commentaires Compose (`infra/compose/stokora.yml`, `scripts/stokora.ps1`).
 
 ## Tableau d'attribution individuelle (à confirmer par chaque auteur)

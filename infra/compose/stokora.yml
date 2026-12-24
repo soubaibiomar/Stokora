@@ -4,7 +4,7 @@
 # DEFAULT OPERATIONAL SERVICES (Security-Eligible Isolated Core):
 #   - stokora-postgres (stokora-postgres:16 = sec01-cycle05-f1 sha256:25ab9d9a690a… — 0 CRITICAL / 0 HIGH, persistent volume stokora_app_pgdata)
 #   - stokora-api      (stokora-api:current = rd2-sec01-d2 sha256:35a7faf44501… — qualified runtime, 0 CRITICAL / 0 HIGH (RD2-SEC-01 Option D); application code = this checkout mounted read-only at /app (the image's baked code is older and must not run alone); published FreshRetailNet-LT serving snapshot mounted read-only; rollback: stokora-api:ui-redesign-s1 (24 HIGH, without the 84e74cb pool fix — emergency only))
-#   - stokora-web      (stokora-web:current sha256:a4eba6a12a6a… — full-app dark frosted Glass UI across all 13 routes, CSP nonce enforced, bound to 127.0.0.1:3012; rollback: stokora-web:final-r2, final-r1, real-data-v1, ui-redesign-v3)
+#   - stokora-web      (stokora-web:current sha256:e8538d48bf17… — full-app dark frosted Glass UI across all 13 routes, CSP nonce enforced, bound to 127.0.0.1:3012; rollback: stokora-web:final-r2, final-r1, real-data-v1, ui-redesign-v3)
 #
 # PROFILED ON-DEMAND SERVICES (same project `stokora`, never started by default):
 #   - spark: stokora-spark (stokora-spark:rd2-sec01-d2 sha256:2b9e13ad… — qualified runtime; real-data jobs run through the hardened launcher with exact image ID and source manifest)
@@ -73,10 +73,11 @@ services:
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE superset_sim_a_ro LOGIN PASSWORD '$$SUPERSET_A_PASSWORD';"
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE ROLE superset_sim_b_ro LOGIN PASSWORD '$$SUPERSET_B_PASSWORD';"
           /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT USAGE ON SCHEMA reporting TO superset_sim_a_ro, superset_sim_b_ro;"
-          /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT SELECT ON ALL TABLES IN SCHEMA reporting TO superset_sim_a_ro, superset_sim_b_ro;"
+          # Superset roles read only the tables protected by row-level security: the refresh manifest counts rows across tenants.
           for t in stock_performance_a01 commercial_events_a02 forecasts_7d_p01 seasonal_predictions_p02 decisions_summary_d01; do
             /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE POLICY pol_sim_a ON reporting.$$t FOR SELECT TO superset_sim_a_ro USING (tenant_id = 'SIM_A');"
             /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "CREATE POLICY pol_sim_b ON reporting.$$t FOR SELECT TO superset_sim_b_ro USING (tenant_id = 'SIM_B');"
+            /usr/pgsql-16/bin/psql -v ON_ERROR_STOP=1 -h /tmp -U stokora_admin -d stokora_reporting -c "GRANT SELECT ON reporting.$$t TO superset_sim_a_ro, superset_sim_b_ro;"
           done
           /usr/pgsql-16/bin/pg_ctl -D "$$PGDATA" -w stop
         fi
@@ -119,6 +120,8 @@ services:
       STOKORA_DECISION_DB_PASSWORD: ${STOKORA_DEMO_DB_API_PW}
       STOKORA_AUTHORIZATION_FILE: /policy/current.json
       STOKORA_FRN_SERVING_DIR: /frn-serving
+      # Startup warmup deadline in seconds; 0 disables it.
+      STOKORA_API_WARMUP_TIMEOUT_S: ${STOKORA_API_WARMUP_TIMEOUT_S:-90}
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - ${STOKORA_DEMO_DATA_DIR}:/data:ro
@@ -136,6 +139,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 24
+      # /health/ready stays 503 during the startup warmup (at most 90 s, see services/api/warmup.py).
+      start_period: 120s
     networks:
       - stokora-net
 

@@ -41,6 +41,7 @@ from services.api.serving import (
 from services.api.dataset_routes import build_dataset_router
 from services.api.frn_routes import build_frn_router
 from services.api.step09_routes import build_step09_router
+from services.api.warmup import DEFAULT_TIMEOUT_S, StartupWarmup
 
 ID_PAT = r"^[A-Za-z0-9_:-]{1,64}$"
 MONTH_PAT = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
@@ -78,9 +79,15 @@ def create_app(
             else None
         )
         app.state.decision_store = DecisionStore.from_env()
+        app.state.warmup = StartupWarmup(
+            engine, app.state.forecast_engine,
+            timeout_s=float(os.environ.get("STOKORA_API_WARMUP_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
+        )
+        app.state.warmup.start()
         try:
             yield
         finally:
+            app.state.warmup.cancel()
             if app.state.decision_store is not None:
                 app.state.decision_store.close()
             engine.stop()
@@ -148,7 +155,7 @@ def create_app(
 
     @app.get("/health/ready", response_model=HealthResponse, tags=["Health"])
     async def health_ready(request: Request):
-        """503 when the snapshot is missing or the configured database is unreachable.
+        """503 while the startup warmup runs, when the snapshot is missing or the configured database is unreachable.
 
         An API started without a decision database (read-only analytics) stays ready and says `not_configured`.
         """
@@ -162,11 +169,16 @@ def create_app(
                 reachable = False
             return "ready" if reachable else "unreachable"
 
+        warmup = getattr(request.app.state, "warmup", None)
+        warming = warmup is not None and warmup.in_progress
         snapshot_ready, database = await asyncio.gather(
             asyncio.to_thread(request.app.state.engine.is_ready_sync), database_state()
         )
-        components = {"snapshot": "ready" if snapshot_ready else "unavailable", "database": database}
+        snapshot = "unavailable" if not snapshot_ready else "warming" if warming else "ready"
+        components = {"snapshot": snapshot, "database": database}
         problems = []
+        if snapshot == "warming":
+            problems.append("Startup warmup in progress")
         if not snapshot_ready:
             problems.append("Committed business snapshot unavailable")
         if database == "unreachable":

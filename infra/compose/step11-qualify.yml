@@ -1,3 +1,7 @@
+# HISTORICAL — not an active stack. Kept as the record of the STEP 11 qualification; no script or test starts it.
+# Its Prometheus cannot scrape the current API: /metrics now needs a bearer token (metrics_token) that is not mounted here,
+# and its images predate the zero-CRITICAL / zero-HIGH policy. Use infra/compose/compliance-monitoring.yml instead.
+#
 # STOKORA STEP 11 Isolated Operational Qualification Stack (Disposable — NEVER touches canonical stokora-local)
 # Profiles allow RAM-safe phased qualification on 16 GiB hosts while sharing one isolated PostgreSQL 16.16 UBI instance
 # with 4 strictly separated databases and least-privilege roles (including PostgreSQL RLS for Superset reporting).

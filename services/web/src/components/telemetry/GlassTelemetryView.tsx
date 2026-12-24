@@ -14,7 +14,7 @@ import {
 import { useSession } from "@/components/SessionContext";
 import { apiClient } from "@/lib/api-client";
 import { formatCompact, formatIsoDateTimeFr, formatRatePct } from "@/lib/format";
-import { describeDatabase, describeDegraded, UNKNOWN_COMPONENTS, type PipelineState, type ReadinessComponents } from "@/lib/telemetry";
+import { describeDatabase, describeDegraded, describeProjection, UNKNOWN_COMPONENTS, type PipelineState, type ReadinessComponents } from "@/lib/telemetry";
 import type { DashboardOverviewResponse, StockRiskRow } from "@/lib/types";
 import { LineageDrawer, type LineageStage } from "./LineageDrawer";
 
@@ -99,7 +99,7 @@ export function GlassTelemetryView() {
         title: "PostgreSQL Opérationnel",
         tech: "WAL · pgoutput · slot persistant",
         sourcePath: "infra/db/migrations/001_operational.sql & 002_cdc.sh",
-        contract: "Source transactionnelle des ventes (`operational.sales_events`) et des décisions (`step09.decisions`).",
+        contract: "Source transactionnelle des ventes (operational.sales_events) et des décisions (step09.decisions).",
         status: db.status,
         statusLabel: db.label,
         icon: "db",
@@ -109,7 +109,7 @@ export function GlassTelemetryView() {
         title: "Debezium / Kafka Connect",
         tech: "PostgresConnector · errors.tolerance=none",
         sourcePath: "infra/kafka/connectors/sales.json",
-        contract: "Capture `INSERT/UPDATE/DELETE` + tombstones. Mot de passe monté via fichier secret (aucun secret en clair).",
+        contract: "Capture des insertions, mises à jour et suppressions, avec tombstones. Mot de passe monté via fichier secret (aucun secret en clair).",
         status: "historical",
         statusLabel: "Non sondé (profil CDC)",
         icon: "cdc",
@@ -117,9 +117,9 @@ export function GlassTelemetryView() {
       {
         id: "kafka",
         title: "Apache Kafka",
-        tech: "Topic `stokora.operational.sales_events`",
+        tech: "Topic stokora.operational.sales_events",
         sourcePath: "scripts/smoke_cdc.py",
-        contract: "Readiness validée uniquement quand le WAL sender est en `streaming` et l'offset de fin Kafka est joignable.",
+        contract: "Disponibilité validée uniquement quand le WAL sender est en mode streaming et l'offset de fin Kafka est joignable.",
         status: "historical",
         statusLabel: "Non sondé (profil CDC)",
         icon: "kafka",
@@ -129,7 +129,7 @@ export function GlassTelemetryView() {
         title: "Spark Structured Streaming",
         tech: "availableNow · failOnDataLoss=true",
         sourcePath: "pipelines/streaming/consume_cdc.py",
-        contract: "Verrou exclusif `flock`, liaison d'incarnation Kafka, `maxOffsetsPerTrigger=1000`, pools bornés à 16 threads.",
+        contract: "Verrou exclusif flock, liaison d'incarnation Kafka, 1 000 offsets maximum par déclenchement, pools bornés à 16 threads.",
         status: "historical",
         statusLabel: "Non sondé (on-demand)",
         icon: "spark",
@@ -139,7 +139,7 @@ export function GlassTelemetryView() {
         title: "Delta Lake (Bronze / Silver / Gold)",
         tech: "ACID · Quarantaine · Manifests",
         sourcePath: "pipelines/gold/publish.py & pipelines/reporting/project_to_postgres.py",
-        contract: "Snapshots versionnés + projection atomique vers `reporting.*` incluant désormais `decisions_summary_d01`.",
+        contract: "Snapshots versionnés + projection atomique vers le schéma reporting, décisions D01 comprises.",
         status: snapshotReady ? "online" : "offline",
         statusLabel: snapshotReady ? "Snapshot prêt" : "Hors ligne",
         icon: "delta",
@@ -327,7 +327,7 @@ export function GlassTelemetryView() {
           <p className="num mt-3 text-2xl font-bold text-white">
             {status?.projection.liveRowCount !== null && status?.projection.liveRowCount !== undefined
               ? status.projection.liveRowCount
-              : "PATCHÉ"}
+              : describeProjection(status?.components.database ?? "unknown")}
           </p>
           <p className="mt-1 text-[11.5px] leading-snug text-slate-300/80">
             {status?.projection.note ?? "reporting.decisions_summary_d01"}

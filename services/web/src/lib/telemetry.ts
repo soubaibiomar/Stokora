@@ -34,6 +34,11 @@ export function describeDatabase(state: DatabaseState): { status: "online" | "of
   return { status: "offline", label: state === "not_configured" ? "Base non configurée" : "État inconnu" };
 }
 
+/** D01 tile while no row count is read: says whether the projection can run, never that rows were projected. */
+export function describeProjection(database: DatabaseState): string {
+  return database === "ready" ? "DISPONIBLE" : database === "unreachable" ? "HORS LIGNE" : "NON VÉRIFIÉ";
+}
+
 /** Short reason shown when the pipeline is degraded. */
 export function describeDegraded(c: ReadinessComponents): string {
   const reasons = [

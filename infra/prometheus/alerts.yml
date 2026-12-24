@@ -32,14 +32,8 @@ groups:
         annotations:
           summary: "Latence p95 API supérieure à 3s (seuil provisoire)"
 
-      - alert: StokoraCdcStalled
-        expr: stokora_cdc_stalled == 1 and stokora_cdc_healthy_idle == 0
-        for: 30s
-        labels:
-          severity: critical
-          component: cdc
-        annotations:
-          summary: "Pipeline CDC véritablement bloqué (distingué de HEALTHY_IDLE)"
+      # No CDC rule: nothing exports CDC metrics. The CDC stack (infra/compose/local.yml + compliance-cdc.yml) is checked
+      # with scripts/ops/cdc_health.py, whose exit code is 2 when the pipeline is STALLED or FAILED.
 
       - alert: StokoraAirflowDagFailed
         expr: stokora_airflow_last_dag_success == 0

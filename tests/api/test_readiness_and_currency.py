@@ -45,10 +45,11 @@ class _Conn:
         self.closed = True
 
 
-def get_ready(store, snapshot=True):
+def get_ready(store, snapshot=True, warmup=None):
     app = app_module.create_app()
     app.state.engine = SimpleNamespace(is_ready_sync=lambda: snapshot)
     app.state.decision_store = store
+    app.state.warmup = warmup
     sent = []
 
     async def receive():

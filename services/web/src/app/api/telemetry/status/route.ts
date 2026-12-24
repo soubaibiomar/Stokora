@@ -50,7 +50,7 @@ export async function GET() {
         script: "pipelines/reporting/project_to_postgres.py",
         codePatched: true,
         liveRowCount: null,
-        note: "Code de projection D01 corrigé (transaction ACID + conversion centimes→MAD). Comptage réel non vérifié tant que PostgreSQL/API est hors ligne.",
+        note: "Projection D01 en une transaction ACID, centimes convertis en MAD. Comptage réel non vérifié tant que PostgreSQL/API est hors ligne.",
       },
       provenance: [
         { id: "synthetic", label: "SYNTHETIC", detail: "14/14 exigences · 9/9 scénarios (49a8a5d)", tone: "cyan" },

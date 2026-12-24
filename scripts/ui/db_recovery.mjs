@@ -9,7 +9,11 @@
  * page through the BFF, as the application does. Credentials come from the ephemeral env file and are NEVER printed;
  * the database password reaches psql only through the docker exec environment. Disposable stack only.
  *
- * Usage: STOKORA_DB_CONTAINER=finalui-postgres node scripts/ui/db_recovery.mjs <outDir>
+ * The script stops and restarts the database container it is given, so STOKORA_DB_CONTAINER has no default.
+ * STOKORA_CONTAINER_PREFIX (default "stokora-") is the only accepted name prefix; the API container defaults to the
+ * "-api" container of the same project.
+ *
+ * Usage: STOKORA_DB_CONTAINER=stokora-qa-postgres node scripts/ui/db_recovery.mjs <outDir>
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -22,11 +26,12 @@ const npmRoot = process.env.NPM_GLOBAL_ROOT || path.join(os.homedir(), "AppData"
 const puppeteer = require(path.join(npmRoot, "puppeteer-core"));
 const BASE = process.env.STOKORA_UI_BASE || "http://127.0.0.1:3014";
 const DB = process.env.STOKORA_DB_CONTAINER;
-const API = process.env.STOKORA_API_CONTAINER || "finalui-api";
+const PREFIX = process.env.STOKORA_CONTAINER_PREFIX || "stokora-";
+const API = process.env.STOKORA_API_CONTAINER || DB?.replace(/postgres$/, "api");
 const POOL = Number(process.env.STOKORA_DECISION_DB_POOL_SIZE || 8);
 const CHROME = process.env.CHROME_PATH || path.join(os.homedir(), "AppData", "Local", "ms-playwright", "chromium-1243", "chrome-win64", "chrome.exe");
 const outDir = process.argv[2];
-if (!outDir || !DB || !DB.startsWith("finalui-")) throw new Error("usage: STOKORA_DB_CONTAINER=finalui-... node db_recovery.mjs <outDir>");
+if (!outDir || !DB || !DB.startsWith(PREFIX)) throw new Error(`usage: STOKORA_DB_CONTAINER=${PREFIX}... node db_recovery.mjs <outDir>`);
 fs.mkdirSync(outDir, { recursive: true });
 
 const results = [];

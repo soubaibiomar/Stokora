@@ -17,9 +17,9 @@ La démonstration part d’un jeu synthétique. Les mesures FreshRetailNet-LT d�
 
 ### Profil de recette avec révocation
 
-Ajouter `-f infra/compose/compliance-authorization.yml` après `-f infra/compose/stokora.yml`. Construire le web avec `docker build -t stokora-web:scoped-acceptance services/web`. Définir STOKORA_POLICY_DIR hors Git. Dans current.json, indexer les droits par tenant puis identifiant de connexion. Chaque fiche contient enabled (booléen), revoked_through (secondes Unix, initialement 0) et les listes roles, sites, products, datasets du compte, sans mot de passe. Réserver les écritures à l’administrateur.
+La politique d’accès fait partie de `infra/compose/stokora.yml`. `./scripts/stokora.ps1 -Action validate` crée au besoin le fichier d’environnement et `current.json` hors Git, puis `-Action start` lance `stokora-web:current`. Choisir le répertoire avec `-PolicyDir` à la première exécution, ou STOKORA_POLICY_DIR dans le fichier d’environnement. Pour une session HTTP locale, définir `$env:STOKORA_COOKIE_SECURE = "false"` avant le lancement si le navigateur refuse les cookies `Secure`. Dans current.json, indexer les droits par tenant puis identifiant de connexion. Chaque fiche contient enabled (booléen), revoked_through (secondes Unix, initialement 0) et les listes roles, sites, products, datasets du compte, sans mot de passe. Réserver les écritures à l’administrateur.
 
-Lors de chaque retrait ou réduction, remplacer atomiquement le fichier en avançant revoked_through à la seconde courante et en modifiant les droits ou en mettant enabled à false. Conserver ce seuil à la restauration, synchroniser les droits du compte puis se reconnecter après cette seconde. Sans le profil, les jetons historiques restent valides jusqu’à expiration. Tester exclusivement avec des comptes et un répertoire jetables.
+Lors de chaque retrait ou réduction, remplacer atomiquement le fichier en avançant revoked_through à la seconde courante et en modifiant les droits ou en mettant enabled à false. Conserver ce seuil à la restauration, synchroniser les droits du compte puis se reconnecter après cette seconde. L’API relit la politique et refuse les jetons émis avant ce seuil. Tester exclusivement avec des comptes et un répertoire jetables.
 
 ## Chaîne et preuves
 

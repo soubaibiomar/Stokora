@@ -28,14 +28,14 @@ check("server catalogue accepted; selectability from server", () => {
   const merged = lib.mergeServerCatalogue(server);
   assert.ok(merged);
   assert.deepEqual(merged.map((s) => [s.identity, s.selectable]),
-    [["synthetic_demo", true], ["freshretailnet_lt", false], ["rts_mendeley", false]]);
+    [["synthetic_demo", true], ["freshretailnet_lt", true], ["rts_mendeley", false]]);
   assert.equal(lib.activeDataSource(merged).identity, "synthetic_demo");
 });
 
 check("server wins over a drifted local mirror", () => {
-  const drifted = lib.DATA_SOURCES.map((s) => (s.identity === "freshretailnet_lt" ? { ...s, selectable: true } : s));
+  const drifted = lib.DATA_SOURCES.map((s) => ({ ...s, selectable: !s.selectable }));
   const merged = lib.mergeServerCatalogue(server, drifted);
-  assert.equal(merged.find((s) => s.identity === "freshretailnet_lt").selectable, false);
+  assert.deepEqual(merged.map((s) => s.selectable), [true, true, false]);
 });
 
 check("server can block every source: no active source, nothing assumed", () => {
@@ -46,7 +46,7 @@ check("server can block every source: no active source, nothing assumed", () => 
 });
 
 check("lifecycle change on server drops stale local facts and status", () => {
-  const moved = { ...server, datasets: server.datasets.map((d) => (d.identity === "freshretailnet_lt" ? { ...d, lifecycle: "BRONZE_READY" } : d)) };
+  const moved = { ...server, datasets: server.datasets.map((d) => (d.identity === "freshretailnet_lt" ? { ...d, lifecycle: "BRONZE_READY", selectable: false } : d)) };
   const frn = lib.mergeServerCatalogue(moved).find((s) => s.identity === "freshretailnet_lt");
   assert.equal(frn.facts, undefined);
   assert.match(frn.statusLabel, /BRONZE_READY/);

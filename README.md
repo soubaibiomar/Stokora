@@ -1,6 +1,11 @@
 # STOKORA
 
-STOKORA transforme des ventes synthétiques en prévisions quotidiennes par tenant, magasin et produit. Le projet Docker Compose **stokora-local** exécute quatre services dédiés sur un réseau privé. Le profil cible la démonstration et le développement académique sur une seule machine.
+STOKORA transforme des ventes synthétiques en prévisions quotidiennes par tenant, magasin et produit, pour la démonstration et le développement académique sur une seule machine. Deux projets Docker Compose sont fournis :
+
+- **stokora** (`infra/compose/stokora.yml`), l'application web, l'API et PostgreSQL, piloté par `scripts/stokora.ps1`.
+- **stokora-local** (`infra/compose/local.yml`), la chaîne CDC et Spark décrite ci-dessous, pilotée directement par Docker Compose.
+
+Les deux projets utilisent le nom de conteneur `stokora-postgres`. Arrêter et retirer les conteneurs du premier avant de lancer le second. Les volumes nommés sont conservés.
 
 ~~~mermaid
 flowchart LR
@@ -13,29 +18,50 @@ flowchart LR
   end
 ~~~
 
-## Démarrer
+## Application web
+
+Les images qualifiées et les données de démonstration doivent être présentes sur la machine ([runbook de déploiement](docs/DEPLOYMENT_RUNBOOK.md)).
+
+~~~powershell
+./scripts/stokora.ps1 -Action validate
+./scripts/stokora.ps1 -Action start
+./scripts/stokora.ps1 -Action refresh-reporting
+~~~
+
+| `-Action` | Effet |
+|---|---|
+| `validate` | Contrôle les comptes, les secrets, la politique d'accès et le fichier Compose |
+| `start`, `stop`, `restart` | Démarre, arrête ou redémarre les services. Les données sont conservées |
+| `status` (par défaut), `logs` | Affiche l'état ou les 60 dernières lignes de journal |
+| `refresh-reporting` | Projette Gold, prévisions et décisions vers le schéma de reporting |
+| `backup` | Écrit une sauvegarde SQL UTF-8 de `stokora_step09` dans `%TEMP%` |
+| `recover` | Redémarre l'API puis attend le retour des trois services |
+| `cleanup` | Retire conteneurs et réseau. Les volumes nommés sont conservés |
+
+L'application répond sur `http://127.0.0.1:3012`. L'API se déclare prête après le préchauffage de ses premières requêtes Spark.
+
+## Chaîne locale CDC et Spark
 
 Docker Desktop en mode Linux amd64, Docker Compose v2 et PowerShell 7. Prévoir au moins 8 Gio de mémoire pour le moteur Docker et un noyau Linux compatible avec Landlock réseau (ABI 4+). Le premier build récupère des dépendances publiques épinglées. Les traitements utilisent le CPU. Python, Java, Spark et PostgreSQL sont fournis par Docker.
 
 ~~~powershell
-./scripts/stokora.ps1 build
-./scripts/stokora.ps1 up
-./scripts/stokora.ps1 status
-./scripts/stokora.ps1 test
-./scripts/stokora.ps1 generate
-./scripts/stokora.ps1 pipeline
-./scripts/stokora.ps1 forecast
+docker compose -f infra/compose/local.yml build
+docker compose -f infra/compose/local.yml up -d --wait
+docker compose -f infra/compose/local.yml ps
+docker compose -f infra/compose/local.yml exec spark stokora test
+docker compose -f infra/compose/local.yml exec postgres stokora generate
+docker compose -f infra/compose/local.yml exec spark stokora pipeline
+docker compose -f infra/compose/local.yml exec spark stokora forecast
 ~~~
 
-Le fichier canonique est infra/compose/local.yml. Le générateur applique la graine 42 une seule fois. Le pipeline effectue la lecture CDC, publie Bronze/Silver/Gold et vérifie la correction du calendrier. La prévision publie un manifeste et ses métriques dans le volume dédié. La commande recover vérifie une interruption après le commit Delta puis un rejeu depuis le début sur des fichiers temporaires.
+Le générateur applique la graine 42 une seule fois. Le pipeline effectue la lecture CDC, publie Bronze/Silver/Gold et vérifie la correction du calendrier. La prévision publie un manifeste et ses métriques dans le volume dédié. La commande `exec spark stokora recover` vérifie une interruption après le commit Delta puis un rejeu depuis le début sur des fichiers temporaires.
 
-## Exploitation
+### Exploitation
 
 ~~~powershell
-./scripts/stokora.ps1 logs
-./scripts/stokora.ps1 stop
-./scripts/stokora.ps1 restart
-./scripts/verify_local_compose.ps1
+docker compose -f infra/compose/local.yml logs --tail 60
+docker compose -f infra/compose/local.yml stop
+docker compose -f infra/compose/local.yml restart
 ~~~
 
 Un second lancement réutilise les services de stokora-local. Les tests et les traitements exécutent des commandes dans Spark. L’arrêt préserve les données. Les volumes nommés stockent séparément PostgreSQL, la métadonnée et les offsets Kafka, les identités TLS, les checkpoints, les tables Delta et la prévision. Le provisionnement de la nouvelle instance échoue si son format est partiel ou inconnu. La destruction d’un volume retire les données correspondantes.

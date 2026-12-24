@@ -256,7 +256,8 @@ switch ($Action) {
         Ensure-EphemeralEnv
         Test-AuthConfig
         Invoke-DockerStrict -DockerArgs ($composeBase + @("restart")) -StepName "compose restart"
-        Assert-LiveReadiness -TimeoutSeconds 90
+        # Includes the API startup warmup, bounded at 90 s.
+        Assert-LiveReadiness -TimeoutSeconds 180
     }
     "status" {
         Ensure-EphemeralEnv
@@ -270,7 +271,8 @@ switch ($Action) {
         Ensure-EphemeralEnv
         Test-AuthConfig
         Invoke-DockerStrict -DockerArgs ($composeBase + @("restart", "api")) -StepName "restart api"
-        Assert-LiveReadiness -TimeoutSeconds 90
+        # Includes the API startup warmup, bounded at 90 s.
+        Assert-LiveReadiness -TimeoutSeconds 180
     }
     "refresh-reporting" {
         Ensure-EphemeralEnv
@@ -304,11 +306,28 @@ switch ($Action) {
         $envMap = @{}
         Get-Content $EnvFile | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { $envMap[$matches[1]] = $matches[2] } }
         $backupPath = Join-Path $env:TEMP "stokora_step09_backup.sql"
-        & docker exec -e "PGPASSWORD=$($envMap['STOKORA_DEMO_DB_ADMIN_PW'])" stokora-postgres /usr/pgsql-16/bin/pg_dump -h /tmp -U stokora_admin -d stokora_step09 > $backupPath
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "[FAIL] pg_dump failed with exit code $LASTEXITCODE." -ForegroundColor Red
-            exit $LASTEXITCODE
+        $partialPath = "$backupPath.partial"
+        # Copy the raw bytes of pg_dump: ">" would decode and re-encode them, as UTF-16 under Windows PowerShell 5.1.
+        $dump = New-Object System.Diagnostics.ProcessStartInfo
+        $dump.FileName = "docker"
+        $dump.Arguments = "exec -e PGPASSWORD stokora-postgres /usr/pgsql-16/bin/pg_dump -h /tmp -U stokora_admin -d stokora_step09 --encoding=UTF8"
+        $dump.EnvironmentVariables["PGPASSWORD"] = $envMap['STOKORA_DEMO_DB_ADMIN_PW']
+        $dump.UseShellExecute = $false
+        $dump.RedirectStandardOutput = $true
+        $file = [System.IO.File]::Create($partialPath)
+        try {
+            $process = [System.Diagnostics.Process]::Start($dump)
+            $process.StandardOutput.BaseStream.CopyTo($file)
+            $process.WaitForExit()
+        } finally {
+            $file.Dispose()
         }
+        if ($process.ExitCode -ne 0) {
+            Remove-Item $partialPath
+            Write-Host "[FAIL] pg_dump failed with exit code $($process.ExitCode)." -ForegroundColor Red
+            exit $process.ExitCode
+        }
+        Move-Item $partialPath $backupPath -Force
         Write-Host "[BACKUP] Saved logical dump to $backupPath ($((Get-Item $backupPath).Length) bytes)"
     }
     "cleanup" {

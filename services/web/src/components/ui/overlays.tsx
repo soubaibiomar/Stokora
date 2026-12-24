@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { trapTarget } from "@/lib/focus-trap";
 import { DUR, EASE, gsap, prefersReducedMotion } from "@/lib/motion";
 import { cx } from "./primitives";
 
@@ -53,14 +54,10 @@ export function useModal(open: boolean, onClose: () => void, panelRef: React.Ref
         e.preventDefault();
         return;
       }
-      const first = nodes[0];
-      const last = nodes[nodes.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      const target = trapTarget(nodes, document.activeElement as HTMLElement | null, e.shiftKey);
+      if (target) {
         e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
+        target.focus();
       }
     };
     document.addEventListener("keydown", onKey, true);
