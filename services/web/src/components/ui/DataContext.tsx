@@ -3,9 +3,11 @@
 import React, { useId, useRef, useState } from "react";
 import { ChevronDown, Database, FlaskConical } from "lucide-react";
 import { formatIsoDateTimeFr } from "@/lib/format";
-import { siteLabel } from "@/lib/labels";
+import { allSitesLabel, siteLabel } from "@/lib/labels";
 import { DUR, EASE, gsap, prefersReducedMotion } from "@/lib/motion";
+import { useSession } from "@/components/SessionContext";
 import { useWorkspace } from "@/components/WorkspaceContext";
+import type { SessionInfo } from "@/lib/types";
 import { cx } from "./primitives";
 
 export interface ProvenanceLike {
@@ -37,6 +39,7 @@ export function DataContext({
   extra?: Array<{ k: string; v: string }>;
   className?: string;
 }) {
+  const { session } = useSession();
   const { snapshot } = useWorkspace();
   const [open, setOpen] = useState(false);
   const detailsRef = useRef<HTMLDivElement>(null);
@@ -75,7 +78,7 @@ export function DataContext({
           </span>
         ) : null}
         <span className="min-w-0 truncate text-ink-3">
-          Périmètre <strong className="font-semibold text-ink">{scope ?? `Tenant ${provenance.tenant_id ?? "—"} · tous les sites autorisés`}</strong>
+          Périmètre <strong className="font-semibold text-ink">{scope ?? scopeLabel(session, "")}</strong>
         </span>
         <button
           type="button"
@@ -115,8 +118,8 @@ export function DataContext({
   );
 }
 
-export function scopeLabel(tenant: string | undefined, site: string, extra?: string): string {
-  const parts = [`Tenant ${tenant ?? "—"}`, site ? siteLabel(site) : "tous les sites autorisés"];
+export function scopeLabel(session: Pick<SessionInfo, "tenant_id" | "sites"> | null | undefined, site: string, extra?: string): string {
+  const parts = [`Tenant ${session?.tenant_id ?? "—"}`, site ? siteLabel(site) : allSitesLabel(session?.sites, "tous les sites autorisés")];
   if (extra) parts.push(extra);
   return parts.join(" · ");
 }

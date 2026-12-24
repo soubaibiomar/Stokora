@@ -6,6 +6,10 @@
  *  - Unknown values fall back to the raw identifier (never to an invented label).
  */
 
+import { describeGrant, isDenyAll, isUnrestricted, selectableValues, type Grant } from "./scope";
+
+export const NO_SITE = "Aucun site";
+
 export const CATEGORY_LABELS: Record<string, string> = {
   CAT_BEV: "Boissons",
   CAT_DRY: "Produits secs",
@@ -148,15 +152,25 @@ export function modelLabel(m: string | null | undefined): string {
 
 export type Tone = "healthy" | "warning" | "critical" | "neutral" | "brand" | "info";
 
-/**
- * Sites a principal may filter on. An empty `sites` claim means "every site of the tenant" (server-side rule),
- * so the list then comes from the tenant's own filter metadata, never from another tenant.
- */
-export function authorizedSites(sessionSites: string[] | undefined, known: string[] | undefined): string[] {
-  return sessionSites && sessionSites.length > 0 ? sessionSites : known ?? [];
+/** Sites a principal may filter on (see lib/scope.ts for the grant rules). */
+export function authorizedSites(sessionSites: Grant, known: string[] | undefined): string[] {
+  return selectableValues(sessionSites, known);
 }
 
-export function sitesScopeLabel(sessionSites: string[] | undefined): string {
-  if (!sessionSites || sessionSites.length === 0) return "Tous les sites de l'espace";
-  return sessionSites.length === 1 ? siteLabel(sessionSites[0]) : `${sessionSites.length} sites autorisés`;
+/** Full wording of the site grant: every site, the named sites, or none. */
+export function describeSites(sessionSites: Grant): string {
+  return describeGrant(sessionSites, { all: "Tous les sites de l'espace", none: NO_SITE, item: siteLabel });
+}
+
+/** Compact wording of the site grant (header pill). */
+export function sitesScopeLabel(sessionSites: Grant): string {
+  return !isUnrestricted(sessionSites) && sessionSites && sessionSites.length > 1
+    ? `${sessionSites.length} sites autorisés`
+    : describeSites(sessionSites);
+}
+
+/** Label of the "no site filter" option: a deny-all principal has no site, so it is never offered "every site". */
+export function allSitesLabel(sessionSites: Grant, all = "Tous les sites"): string {
+  if (!sessionSites) return "Chargement…";
+  return isDenyAll(sessionSites) ? NO_SITE : all;
 }

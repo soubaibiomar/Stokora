@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { apiClient, ApiClientError, clearClientCache, setClientCacheScope } from "@/lib/api-client";
+import { resolveDataset } from "@/lib/scope";
 import type { SessionInfo } from "@/lib/types";
 
 interface SessionContextValue {
@@ -45,10 +46,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const s = await apiClient.getSession();
       setClientCacheScope(s);
       setSession(s);
-      setSelectedDataset((prev) => {
-        if (prev && (s.datasets.length === 0 || s.datasets.includes(prev))) return prev;
-        return s.datasets[0] || "";
-      });
+      setSelectedDataset((prev) => resolveDataset(s.datasets, prev));
     } catch (err) {
       clearClientCache();
       setSession(null);

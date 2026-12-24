@@ -21,7 +21,7 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { formatCurrency, formatDecimal, formatInt, formatSignedRatio } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
-import { SEASON_ORDER, authorizedSites, categoryLabel, eventNameLabel, eventTypeLabel, seasonLabel, siteLabel } from "@/lib/labels";
+import { SEASON_ORDER, allSitesLabel, authorizedSites, categoryLabel, eventNameLabel, eventTypeLabel, seasonLabel, siteLabel } from "@/lib/labels";
 import type { EventSalesRow } from "@/lib/types";
 
 const SITE_COLORS = [CHART.indigo, CHART.sky, CHART.violet, CHART.blue];
@@ -76,7 +76,7 @@ export default function EventsPage() {
         description="Ventes observées pendant les jours fériés et événements commerciaux, comparées aux jours réguliers de même catégorie et de même site."
         actions={
           <div className="flex flex-wrap items-end gap-2">
-            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel={allSitesLabel(session?.sites)} options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
             <FilterSelect
               label="Type de jour"
               value={eventType}
@@ -97,7 +97,7 @@ export default function EventsPage() {
         </span>
       </div>
 
-      <DataContext provenance={events.error ? null : (events.data ?? undefined)} scope={scopeLabel(session?.tenant_id, siteId, eventType ? eventTypeLabel(eventType) : undefined)} />
+      <DataContext provenance={events.error ? null : (events.data ?? undefined)} scope={scopeLabel(session, siteId, eventType ? eventTypeLabel(eventType) : undefined)} />
 
       {events.error ? (
         <ErrorState status={events.error.status} message={events.error.message} onRetry={events.reload} />

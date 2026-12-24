@@ -12,7 +12,7 @@ import { ActiveFilters, ErrorState, FilterSelect, LoadingBlock, PageHeader, Stat
 import { apiClient } from "@/lib/api-client";
 import { formatBusinessDate, formatDecimal, formatInt, formatMoneyAmount, formatMonth, formatRatePct, formatSignedRatio } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
-import { authorizedSites, categoryLabel, eventNameLabel, siteLabel } from "@/lib/labels";
+import { allSitesLabel, authorizedSites, categoryLabel, eventNameLabel, siteLabel } from "@/lib/labels";
 import type { EventSalesRow, ForecastDailyItem, ForecastDailyResponse, StockRiskRow } from "@/lib/types";
 
 /**
@@ -66,7 +66,7 @@ export default function DashboardPage() {
         description="Intelligence des stocks : suivi, risques, performances et prévisions."
         actions={
           <div className="flex flex-wrap items-end gap-3">
-            <FilterSelect label="Site" value={siteId} onChange={setSiteId} options={siteOptions} allLabel="Tous les sites autorisés" />
+            <FilterSelect label="Site" value={siteId} onChange={setSiteId} options={siteOptions} allLabel={allSitesLabel(session?.sites, "Tous les sites autorisés")} />
             <FilterSelect label="Catégorie" value={categoryId} onChange={setCategoryId} options={catOptions} allLabel="Toutes les catégories" />
           </div>
         }
@@ -160,7 +160,7 @@ export default function DashboardPage() {
 
       <DataContext
         provenance={overview.error ? null : (o ?? undefined)}
-        scope={scopeLabel(session?.tenant_id, siteId, categoryId ? categoryLabel(categoryId) : undefined)}
+        scope={scopeLabel(session, siteId, categoryId ? categoryLabel(categoryId) : undefined)}
         businessDate={businessDate ? formatBusinessDate(businessDate) : undefined}
       />
     </div>

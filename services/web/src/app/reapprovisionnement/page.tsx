@@ -21,7 +21,8 @@ import {
 import { ApiClientError, apiClient } from "@/lib/api-client";
 import { formatBusinessDate, formatCurrency, formatDecimal, formatInt, formatIsoDateTimeFr, shortHash } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import { PRIORITY_LABELS, approvalStatus, eligibilityLabel, siteLabel, solverStatus } from "@/lib/labels";
+import { PRIORITY_LABELS, allSitesLabel, approvalStatus, eligibilityLabel, siteLabel, solverStatus } from "@/lib/labels";
+import { grantedValues } from "@/lib/scope";
 import { DUR, EASE, STAGGER, gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
 import type { ForecastWeeklyItem, OperationalProductInput, OptimizeDecisionResponse } from "@/lib/types";
 
@@ -58,7 +59,7 @@ export default function ReplenishmentPage() {
   const { forecastMeta } = useWorkspace();
   const ds = selectedDataset || undefined;
   const sites = useMemo(
-    () => (forecastMeta?.available_sites ?? []).filter((s) => !session || session.sites.length === 0 || session.sites.includes(s)),
+    () => grantedValues(session?.sites, forecastMeta?.available_sites),
     [forecastMeta, session]
   );
   const origins = forecastMeta?.latest_complete_origins ?? [];
@@ -194,6 +195,7 @@ export default function ReplenishmentPage() {
             <div className="grid gap-5 md:grid-cols-2">
               <Field label="Site" htmlFor="d01-site">
                 <select id="d01-site" className="field field-select" value={site} onChange={(e) => setSiteId(e.target.value)}>
+                  {sites.length === 0 && <option value="">{allSitesLabel(session?.sites, "Aucun site publié")}</option>}
                   {sites.map((s) => (
                     <option key={s} value={s}>
                       {siteLabel(s)}

@@ -22,7 +22,7 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { formatCurrency, formatDecimal, formatInt, formatSignedRatio } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
-import { SEASON_ORDER, authorizedSites, categoryLabel, seasonLabel, siteLabel } from "@/lib/labels";
+import { SEASON_ORDER, allSitesLabel, authorizedSites, categoryLabel, seasonLabel, siteLabel } from "@/lib/labels";
 import type { SalesAggregateRow, SalesSummaryResponse } from "@/lib/types";
 
 const PAGE = 25;
@@ -65,7 +65,7 @@ export default function SalesPage() {
         description="Chiffre d'affaires et volumes par saison, catégorie, site et produit — agrégés côté serveur sur toute la population filtrée."
         actions={
           <div className="flex flex-wrap items-end gap-2">
-            <FilterSelect className="w-[184px]" label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect className="w-[184px]" label="Site" value={siteId} onChange={setSiteId} allLabel={allSitesLabel(session?.sites)} options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
             <FilterSelect className="w-[184px]" label="Catégorie" value={categoryId} onChange={setCategoryId} allLabel="Toutes" options={(filters.data?.categories ?? []).map((c) => ({ value: c, label: categoryLabel(c) }))} />
             <FilterSelect className="w-[184px]" label="Saison" value={season} onChange={setSeason} allLabel="Toutes" options={SEASON_ORDER.map((s) => ({ value: s, label: seasonLabel(s) }))} />
           </div>
@@ -74,7 +74,7 @@ export default function SalesPage() {
       <ActiveFilters items={chips} onClearAll={() => { setSiteId(""); setCategoryId(""); setSeason(""); }} />
       <DataContext
         provenance={summary.error ? null : (d ?? undefined)}
-        scope={scopeLabel(session?.tenant_id, siteId, [categoryId && categoryLabel(categoryId), season && seasonLabel(season)].filter(Boolean).join(" · ") || undefined)}
+        scope={scopeLabel(session, siteId, [categoryId && categoryLabel(categoryId), season && seasonLabel(season)].filter(Boolean).join(" · ") || undefined)}
         extra={d ? [{ k: "Lignes agrégées", v: formatInt(d.source_row_count) }, { k: "Calendrier", v: d.calendar_source_type === "simulated" ? "simulé" : d.calendar_source_type }] : undefined}
       />
 

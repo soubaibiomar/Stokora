@@ -8,7 +8,8 @@ import { Button, KeyValue, PageHeader, Panel, StatusPill } from "@/components/ui
 import { apiClient } from "@/lib/api-client";
 import { formatBusinessDate, formatIsoDateTimeFr } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
-import { roleLabel, siteLabel } from "@/lib/labels";
+import { describeSites, roleLabel } from "@/lib/labels";
+import { describeGrant } from "@/lib/scope";
 
 const SECTIONS = [
   { id: "profil", label: "Profil", icon: User },
@@ -84,8 +85,8 @@ export default function SettingsPage() {
             <KeyValue
               items={[
                 { k: "Espace (tenant)", v: session.tenant_id },
-                { k: "Sites autorisés", v: session.sites.length ? session.sites.map(siteLabel).join(", ") : "Tous les sites de l’espace" },
-                { k: "Jeux de données autorisés", v: session.datasets.length ? session.datasets.join(", ") : "Jeu par défaut de l'espace", mono: true },
+                { k: "Sites autorisés", v: describeSites(session.sites) },
+                { k: "Jeux de données autorisés", v: describeGrant(session.datasets, { all: "Tous les jeux de données de l'espace", none: "Aucun jeu de données" }), mono: true },
                 { k: "Date métier simulée", v: businessDate ? formatBusinessDate(businessDate) : "—" },
               ]}
             />

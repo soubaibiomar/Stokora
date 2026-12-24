@@ -32,7 +32,7 @@ import {
   formatTurnover,
 } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
-import { authorizedSites, categoryLabel, siteLabel } from "@/lib/labels";
+import { allSitesLabel, authorizedSites, categoryLabel, siteLabel } from "@/lib/labels";
 import { refreshCue } from "@/lib/motion";
 import type { InventoryPeriodRow, InventorySortKey } from "@/lib/types";
 
@@ -189,7 +189,7 @@ export default function StocksPage() {
               </datalist>
             </div>
           </div>
-          <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
+          <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel={allSitesLabel(session?.sites)} options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
           <FilterSelect label="Catégorie" value={categoryId} onChange={setCategoryId} allLabel="Toutes" options={(filters.data?.categories ?? []).map((c) => ({ value: c, label: categoryLabel(c) }))} />
           <FilterSelect label="Du mois" value={monthFrom} onChange={setMonthFrom} allLabel="Début" options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
           <FilterSelect label="Au mois" value={monthTo} onChange={setMonthTo} allLabel="Fin" options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
@@ -204,7 +204,7 @@ export default function StocksPage() {
         </div>
       </div>
 
-      <DataContext provenance={metrics.error ? null : (metrics.data ?? undefined)} scope={scopeLabel(session?.tenant_id, siteId, categoryId ? categoryLabel(categoryId) : undefined)} />
+      <DataContext provenance={metrics.error ? null : (metrics.data ?? undefined)} scope={scopeLabel(session, siteId, categoryId ? categoryLabel(categoryId) : undefined)} />
 
       {/* Population summary */}
       <div data-reveal className="grid grid-cols-2 gap-4 lg:grid-cols-4">

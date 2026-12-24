@@ -16,6 +16,16 @@ from pipelines.realdata.api_contracts import capability_catalogue
 from services.api.auth import PrincipalContext, get_principal
 
 ROUTE = "/api/v1/datasets/capabilities"
+# Grants name published dataset ids; the catalogue lists source identities. Every simulator publication
+# (pipelines/generators/business_dataset.py) belongs to the single synthetic source.
+SYNTHETIC_IDENTITY = "synthetic_demo"
+SIMULATOR_DATASET_PREFIX = "simulator:sim-spec-v1-"
+
+
+def _dataset_granted(allowed: tuple[str, ...] | None, identity: str) -> bool:
+    if allowed is None or identity in allowed:
+        return True
+    return identity == SYNTHETIC_IDENTITY and any(d.startswith(SIMULATOR_DATASET_PREFIX) for d in allowed)
 
 
 def build_dataset_router(registry_path=None) -> APIRouter:
@@ -28,7 +38,7 @@ def build_dataset_router(registry_path=None) -> APIRouter:
             body = capability_catalogue(registry)
             body["datasets"] = [
                 entry for entry in body["datasets"]
-                if (principal.allowed_datasets is None or entry["identity"] in principal.allowed_datasets)
+                if _dataset_granted(principal.allowed_datasets, entry["identity"])
                 and (entry.get("is_simulated") or (principal.allowed_products is None and principal.allowed_sites is None))
                 and principal.allowed_products != ()
                 and principal.allowed_sites != ()

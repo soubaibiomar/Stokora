@@ -34,7 +34,7 @@ import { StokoraLogo } from "./brand/StokoraLogo";
 import { DataSourceMenu } from "./DataSourceMenu";
 import { apiClient } from "@/lib/api-client";
 import { formatIsoDateTimeFr } from "@/lib/format";
-import { roleLabel, siteLabel, sitesScopeLabel } from "@/lib/labels";
+import { describeSites, roleLabel, sitesScopeLabel } from "@/lib/labels";
 import { DUR, EASE, STAGGER, gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
 
 interface NavItem {
@@ -484,7 +484,7 @@ function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
               <span className="font-bold text-midnight">Espace {session.tenant_id}</span>
               <span aria-hidden className="text-ink-4">·</span>
               <MapPin className="h-3.5 w-3.5 text-ink-3" aria-hidden />
-              <span title={session.sites.map(siteLabel).join(", ") || undefined}>{sitesScopeLabel(session.sites)}</span>
+              <span title={describeSites(session.sites)}>{sitesScopeLabel(session.sites)}</span>
             </span>
           )}
           <DataSourceMenu />
@@ -649,7 +649,7 @@ function ProfileMenu() {
             <p className="mt-0.5 text-xs text-ink-3">
               {roles} · Espace {session.tenant_id}
             </p>
-            <p className="mt-1 text-xs text-ink-3">Sites : {session.sites.length ? session.sites.map(siteLabel).join(", ") : "tous les sites de l’espace"}</p>
+            <p className="mt-1 text-xs text-ink-3">Sites : {describeSites(session.sites)}</p>
           </div>
           <div className="p-1.5">
             <Link

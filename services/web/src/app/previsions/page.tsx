@@ -23,14 +23,15 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { formatBusinessDate, formatDecimal, formatInt, formatWeekday, shortHash } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
-import { categoryLabel, eligibilityLabel, horizonLabel, modelLabel, siteLabel } from "@/lib/labels";
+import { allSitesLabel, categoryLabel, eligibilityLabel, horizonLabel, modelLabel, siteLabel } from "@/lib/labels";
+import { grantedValues } from "@/lib/scope";
 
 export default function ForecastPage() {
   const { session, selectedDataset } = useSession();
   const { forecastMeta } = useWorkspace();
   const ds = selectedDataset || undefined;
   const sites = useMemo(
-    () => (forecastMeta?.available_sites ?? []).filter((s) => !session || session.sites.length === 0 || session.sites.includes(s)),
+    () => grantedValues(session?.sites, forecastMeta?.available_sites),
     [forecastMeta, session]
   );
   const origins = forecastMeta?.latest_complete_origins ?? [];
@@ -79,7 +80,7 @@ export default function ForecastPage() {
         description="Ventes observables prévues jour par jour, par produit et par site, à partir d'une date d'origine."
         actions={
           <div className="flex flex-wrap items-end gap-2">
-            <FilterSelect label="Site" value={site} onChange={setSiteId} options={sites.map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect label="Site" value={site} onChange={setSiteId} allLabel={sites.length ? undefined : allSitesLabel(session?.sites, "Aucun site publié")} options={sites.map((s) => ({ value: s, label: siteLabel(s) }))} />
             <FilterSelect
               label="Origine de prévision"
               value={org}
@@ -98,7 +99,7 @@ export default function ForecastPage() {
               ? null
               : undefined
         }
-        scope={scopeLabel(session?.tenant_id, site)}
+        scope={scopeLabel(session, site)}
         businessDate={org ? formatBusinessDate(org) : undefined}
         extra={[
           { k: "Modèle", v: activeWeekly?.model_name ?? p01?.model_name ?? "—" },

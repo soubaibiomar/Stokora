@@ -64,6 +64,20 @@ class DatasetRouteTests(unittest.TestCase):
         body = json.loads(asyncio.run(route.endpoint(principal=scoped)).body)
         self.assertEqual([item["identity"] for item in body["datasets"]], ["synthetic_demo"])
 
+    def test_published_simulator_grant_lists_only_the_synthetic_source(self):
+        route = endpoint(dataset_routes.build_dataset_router())
+        for granted, expected in (
+            (("simulator:sim-spec-v1-seasonal_ml-42",), ["synthetic_demo"]),
+            (("synthetic_demo",), ["synthetic_demo"]),
+            (("freshretailnet_lt",), ["freshretailnet_lt"]),
+            (("simulator:other",), []),
+            (("unrelated",), []),
+        ):
+            with self.subTest(granted=granted):
+                scoped = PrincipalContext("test", "SIM_A", ("analyst",), None, granted, None)
+                body = json.loads(asyncio.run(route.endpoint(principal=scoped)).body)
+                self.assertEqual([item["identity"] for item in body["datasets"]], expected)
+
     def test_empty_site_or_dataset_scope_denies_all_datasets(self):
         route = endpoint(dataset_routes.build_dataset_router())
         for empty_ctx in (

@@ -23,7 +23,7 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { formatCurrency, formatDecimal, formatInt, formatRatePct } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
-import { authorizedSites, categoryLabel, siteLabel } from "@/lib/labels";
+import { allSitesLabel, authorizedSites, categoryLabel, siteLabel } from "@/lib/labels";
 import type { StockRiskRow } from "@/lib/types";
 
 type View = "ruptures" | "surstocks";
@@ -83,7 +83,7 @@ function RiskPageInner() {
         description="Produits les plus exposés, classés séparément pour chaque site sur toute la période observée."
         actions={
           <div className="flex flex-wrap items-end gap-2">
-            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel={allSitesLabel(session?.sites)} options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
             <a className="inline-flex h-10 items-center rounded border border-line px-4 text-sm"
               href={`/api/proxy/api/v1/exports/alerts.csv?${new URLSearchParams({
                 alert_type: alertType,
@@ -111,7 +111,7 @@ function RiskPageInner() {
 
       <DataContext
         provenance={risk.error ? null : (risk.data ?? undefined)}
-        scope={scopeLabel(session?.tenant_id, siteId, categoryId ? categoryLabel(categoryId) : undefined)}
+        scope={scopeLabel(session, siteId, categoryId ? categoryLabel(categoryId) : undefined)}
         extra={risk.data ? [{ k: "Dimension de classement", v: risk.data.ranking_dimension }] : undefined}
       />
 

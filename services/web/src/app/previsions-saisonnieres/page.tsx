@@ -22,7 +22,7 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { formatDecimal, formatInt, formatSignedRatio } from "@/lib/format";
 import { useApi, usePageReveal } from "@/lib/hooks";
-import { SEASON_ORDER, categoryLabel, modelLabel, seasonLabel, siteLabel } from "@/lib/labels";
+import { SEASON_ORDER, allSitesLabel, authorizedSites, categoryLabel, modelLabel, seasonLabel, siteLabel } from "@/lib/labels";
 import type { ForecastModelMetricItem, ForecastSeasonalItem } from "@/lib/types";
 
 type Filter = "all" | "disagree" | "both";
@@ -94,7 +94,7 @@ export default function SeasonalForecastPage() {
         description="Quels produits devraient connaître une hausse marquée de la demande à la prochaine saison ? Deux modèles indépendants, comparés."
         actions={
           <div className="flex flex-wrap items-end gap-2">
-            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel="Tous les sites" options={(forecastMeta?.available_sites ?? session?.sites ?? []).map((s) => ({ value: s, label: siteLabel(s) }))} />
+            <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel={allSitesLabel(session?.sites)} options={authorizedSites(session?.sites, forecastMeta?.available_sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
             <FilterSelect label="Saison" value={season} onChange={setSeason} allLabel="Toutes" options={SEASON_ORDER.map((s) => ({ value: s, label: seasonLabel(s) }))} />
           </div>
         }
@@ -102,7 +102,7 @@ export default function SeasonalForecastPage() {
 
       <DataContext
         provenance={seasonal.data ? { dataset: seasonal.data.dataset, snapshot_id: seasonal.data.snapshot_id, is_simulated: seasonal.data.is_simulated, tenant_id: session?.tenant_id } : seasonal.error ? null : undefined}
-        scope={scopeLabel(session?.tenant_id, siteId, season ? seasonLabel(season) : undefined)}
+        scope={scopeLabel(session, siteId, season ? seasonLabel(season) : undefined)}
         extra={[{ k: "Exécution MLflow P02", v: forecastMeta?.p02_mlflow_run_id ?? "—" }]}
       />
 
