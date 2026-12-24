@@ -1,5 +1,6 @@
 """STOKORA Analytical Business FastAPI Application (API-01 — A01 & A02)."""
 
+import asyncio
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from services.api.auth import PrincipalContext, enforce_metrics_role, enforce_site_scope, get_principal, load_jwt_secret
-from services.api.decision_store import DecisionStore
+from services.api.decision_store import PROBE_TIMEOUT_S, DecisionStore
 from services.api.compliance_routes import build_compliance_router
 from services.api.forecast_serving import ForecastServingEngine
 from services.api.metrics import REGISTRY
@@ -147,10 +148,32 @@ def create_app(
 
     @app.get("/health/ready", response_model=HealthResponse, tags=["Health"])
     async def health_ready(request: Request):
-        ready = request.app.state.engine.is_ready_sync()
-        if not ready:
-            raise HTTPException(status_code=503, detail={"code": "not_ready", "message": "Committed business snapshot unavailable"})
-        return HealthResponse(status="ready", snapshot_ready=True)
+        """503 when the snapshot is missing or the configured database is unreachable.
+
+        An API started without a decision database (read-only analytics) stays ready and says `not_configured`.
+        """
+        async def database_state() -> str:
+            store = getattr(request.app.state, "decision_store", None)
+            if store is None:
+                return "not_configured"
+            try:  # the outer deadline also bounds name resolution, which ignores the socket timeout
+                reachable = await asyncio.wait_for(asyncio.to_thread(store.probe), timeout=PROBE_TIMEOUT_S + 0.5)
+            except asyncio.TimeoutError:
+                reachable = False
+            return "ready" if reachable else "unreachable"
+
+        snapshot_ready, database = await asyncio.gather(
+            asyncio.to_thread(request.app.state.engine.is_ready_sync), database_state()
+        )
+        components = {"snapshot": "ready" if snapshot_ready else "unavailable", "database": database}
+        problems = []
+        if not snapshot_ready:
+            problems.append("Committed business snapshot unavailable")
+        if database == "unreachable":
+            problems.append("Decision database unreachable")
+        if problems:
+            raise HTTPException(status_code=503, detail={"code": "not_ready", "message": "; ".join(problems), "components": components})
+        return HealthResponse(status="ready", snapshot_ready=True, components=components)
 
     @app.get("/api/v1/snapshots/current", response_model=SnapshotMeta, tags=["Metadata"])
     async def get_current_snapshot(

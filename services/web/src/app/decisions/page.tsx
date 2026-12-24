@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, Loader2, Search, ShieldCheck, XCircle } from "lucide-react";
 import { useSession } from "@/components/SessionContext";
+import { ExportLink } from "@/components/ui/ExportLink";
 import { Dialog } from "@/components/ui/overlays";
 import {
   Button,
@@ -106,7 +107,7 @@ export default function DecisionsPage() {
         description="Examiner, approuver, modifier ou rejeter les recommandations de réapprovisionnement et consulter leur historique."
         actions={
           <div className="flex flex-wrap gap-2">
-          <a className="inline-flex h-10 items-center rounded border border-line px-4 text-sm" href={`/api/proxy/api/v1/exports/recommendations.csv${status ? "?status=" + encodeURIComponent(status) : ""}`}>Exporter les recommandations</a>
+          <ExportLink href={`/api/proxy/api/v1/exports/recommendations.csv${status ? "?status=" + encodeURIComponent(status) : ""}`}>Exporter les recommandations</ExportLink>
           <Link href="/reapprovisionnement" className="inline-flex h-10 items-center rounded-[10px] border border-line-2 bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-2">
             Nouveau scénario
           </Link>

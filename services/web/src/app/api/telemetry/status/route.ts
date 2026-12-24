@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
+import { derivePipelineState, parseComponents, UNKNOWN_COMPONENTS } from "@/lib/telemetry";
 
 export const dynamic = "force-dynamic";
+
+// The API bounds its own database probe (about 2.5 s): wait longer than that, or an outage would read as a timeout.
+const READY_TIMEOUT_MS = 4000;
 
 interface ProbeResult {
   reachable: boolean;
@@ -9,21 +13,21 @@ interface ProbeResult {
   error: string | null;
 }
 
-async function probe(url: string, timeoutMs = 1500): Promise<ProbeResult> {
+async function probe(url: string, timeoutMs = 1500): Promise<{ result: ProbeResult; body: unknown }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const t0 = Date.now();
   try {
     const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+    const latencyMs = Date.now() - t0;
+    const body: unknown = await res.json().catch(() => null);
     return {
-      reachable: res.ok,
-      status: res.status,
-      latencyMs: Date.now() - t0,
-      error: res.ok ? null : `HTTP ${res.status}`,
+      result: { reachable: res.ok, status: res.status, latencyMs, error: res.ok ? null : `HTTP ${res.status}` },
+      body,
     };
   } catch (err) {
     const msg = err instanceof Error ? (err.name === "AbortError" ? "timeout" : err.message) : "unreachable";
-    return { reachable: false, status: null, latencyMs: Date.now() - t0, error: msg };
+    return { result: { reachable: false, status: null, latencyMs: Date.now() - t0, error: msg }, body: null };
   } finally {
     clearTimeout(timer);
   }
@@ -39,6 +43,7 @@ export async function GET() {
       apiConfigured: false,
       apiLive: { reachable: false, status: null, latencyMs: null, error: "STOKORA_API_INTERNAL_URL not configured" },
       apiReady: { reachable: false, status: null, latencyMs: null, error: "STOKORA_API_INTERNAL_URL not configured" },
+      components: UNKNOWN_COMPONENTS,
       pipelineState: "offline",
       projection: {
         table: "reporting.decisions_summary_d01",
@@ -55,25 +60,30 @@ export async function GET() {
     });
   }
 
-  const [apiLive, apiReady] = await Promise.all([
+  const [{ result: apiLive }, { result: apiReady, body: readyBody }] = await Promise.all([
     probe(`${apiBase}/health/live`),
-    probe(`${apiBase}/health/ready`),
+    probe(`${apiBase}/health/ready`, READY_TIMEOUT_MS),
   ]);
+  const components = parseComponents(readyBody);
 
   return NextResponse.json({
     checkedAt,
     apiConfigured: true,
     apiLive,
     apiReady,
-    pipelineState: apiReady.reachable ? "ready" : apiLive.reachable ? "degraded" : "offline",
+    components,
+    pipelineState: derivePipelineState(apiLive.reachable, apiReady.reachable, components),
     projection: {
       table: "reporting.decisions_summary_d01",
       script: "pipelines/reporting/project_to_postgres.py",
       codePatched: true,
       liveRowCount: null,
-      note: apiReady.reachable
-        ? "API prête — rafraîchissement reporting disponible pour réconcilier les lignes D01."
-        : "API/PostgreSQL arrêté — aucune télémétrie en direct simulée.",
+      note:
+        components.database === "ready"
+          ? "PostgreSQL joint — rafraîchissement reporting disponible pour réconcilier les lignes D01."
+          : components.database === "unreachable"
+          ? "PostgreSQL hors ligne — projection D01 impossible, aucune télémétrie en direct simulée."
+          : "État de PostgreSQL non confirmé par l'API — aucune télémétrie en direct simulée.",
     },
     provenance: [
       { id: "synthetic", label: "SYNTHETIC", detail: "14/14 exigences · 9/9 scénarios (49a8a5d)", tone: "cyan" },

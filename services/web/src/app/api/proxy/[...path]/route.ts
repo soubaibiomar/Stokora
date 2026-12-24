@@ -156,7 +156,7 @@ async function handleProxy(
         "Content-Type": upstream.headers.get("content-type") || "application/json",
         "Cache-Control": "no-store",
         ...Object.fromEntries(
-          ["content-disposition", "x-export-rows", "x-export-truncated"]
+          ["content-disposition", "x-stokora-rows", "x-stokora-truncated"]
             .map((name) => [name, upstream.headers.get(name)] as const)
             .filter((pair): pair is readonly [string, string] => pair[1] !== null)
         ),

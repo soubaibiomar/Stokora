@@ -14,6 +14,7 @@ import {
 import { useSession } from "@/components/SessionContext";
 import { apiClient } from "@/lib/api-client";
 import { formatCompact, formatIsoDateTimeFr, formatRatePct } from "@/lib/format";
+import { describeDatabase, describeDegraded, UNKNOWN_COMPONENTS, type PipelineState, type ReadinessComponents } from "@/lib/telemetry";
 import type { DashboardOverviewResponse, StockRiskRow } from "@/lib/types";
 import { LineageDrawer, type LineageStage } from "./LineageDrawer";
 
@@ -22,7 +23,8 @@ interface TelemetryStatusPayload {
   apiConfigured: boolean;
   apiLive: { reachable: boolean; status: number | null; latencyMs: number | null; error: string | null };
   apiReady: { reachable: boolean; status: number | null; latencyMs: number | null; error: string | null };
-  pipelineState: "ready" | "degraded" | "offline";
+  components: ReadinessComponents;
+  pipelineState: PipelineState;
   projection: {
     table: string;
     script: string;
@@ -58,7 +60,8 @@ export function GlassTelemetryView() {
       if (res.ok) {
         const json = (await res.json()) as TelemetryStatusPayload;
         setStatus(json);
-        if (json.apiReady.reachable && session) {
+        // Analytics read the Delta snapshot only: they stay available while PostgreSQL is down.
+        if (json.components.snapshot === "ready" && session) {
           try {
             const ov = await apiClient.getDashboardOverview({ dataset: selectedDataset || undefined });
             setOverview(ov);
@@ -86,7 +89,10 @@ export function GlassTelemetryView() {
   }, [loadAll]);
 
   const lineageStages: LineageStage[] = useMemo(() => {
-    const apiOnline = Boolean(status?.apiReady.reachable);
+    const components = status?.components ?? UNKNOWN_COMPONENTS;
+    const apiOnline = Boolean(status?.apiLive.reachable);
+    const db = apiOnline ? describeDatabase(components.database) : ({ status: "offline", label: "API hors ligne" } as const);
+    const snapshotReady = components.snapshot === "ready";
     return [
       {
         id: "pg",
@@ -94,8 +100,8 @@ export function GlassTelemetryView() {
         tech: "WAL · pgoutput · slot persistant",
         sourcePath: "infra/db/migrations/001_operational.sql & 002_cdc.sh",
         contract: "Source transactionnelle des ventes (`operational.sales_events`) et des décisions (`step09.decisions`).",
-        status: apiOnline ? "online" : "offline",
-        statusLabel: apiOnline ? "API jointe" : "Hors ligne",
+        status: db.status,
+        statusLabel: db.label,
         icon: "db",
       },
       {
@@ -134,8 +140,8 @@ export function GlassTelemetryView() {
         tech: "ACID · Quarantaine · Manifests",
         sourcePath: "pipelines/gold/publish.py & pipelines/reporting/project_to_postgres.py",
         contract: "Snapshots versionnés + projection atomique vers `reporting.*` incluant désormais `decisions_summary_d01`.",
-        status: apiOnline ? "online" : "offline",
-        statusLabel: apiOnline ? "Snapshot prêt" : "Hors ligne",
+        status: snapshotReady ? "online" : "offline",
+        statusLabel: snapshotReady ? "Snapshot prêt" : "Hors ligne",
         icon: "delta",
       },
     ];
@@ -208,7 +214,7 @@ export function GlassTelemetryView() {
               {pipelineState === "ready"
                 ? `Pipeline prêt (${status?.apiReady.latencyMs ?? 0} ms)`
                 : pipelineState === "degraded"
-                ? "API vivante · snapshot non prêt"
+                ? describeDegraded(status?.components ?? UNKNOWN_COMPONENTS)
                 : "Services arrêtés / hors ligne"}
             </span>
           </div>

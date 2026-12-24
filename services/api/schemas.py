@@ -35,6 +35,7 @@ class HealthResponse(BaseModel):
     status: str
     service: str = "stokora-business-api"
     snapshot_ready: bool | None = None
+    components: dict[str, str] | None = None
 
 
 class FilterMetadataResponse(ProvenanceEnvelope):

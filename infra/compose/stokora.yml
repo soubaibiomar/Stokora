@@ -4,11 +4,11 @@
 # DEFAULT OPERATIONAL SERVICES (Security-Eligible Isolated Core):
 #   - stokora-postgres (stokora-postgres:16 = sec01-cycle05-f1 sha256:25ab9d9a690a… — 0 CRITICAL / 0 HIGH, persistent volume stokora_app_pgdata)
 #   - stokora-api      (stokora-api:current = rd2-sec01-d2 sha256:35a7faf44501… — qualified runtime, 0 CRITICAL / 0 HIGH (RD2-SEC-01 Option D); application code = this checkout mounted read-only at /app (the image's baked code is older and must not run alone); published FreshRetailNet-LT serving snapshot mounted read-only; rollback: stokora-api:ui-redesign-s1 (24 HIGH, without the 84e74cb pool fix — emergency only))
-#   - stokora-web      (stokora-web:current sha256:200349704ee3… — full-app dark frosted Glass UI across all 13 routes, CSP nonce enforced, bound to 127.0.0.1:3012; rollback: stokora-web:final-r2, final-r1, real-data-v1, ui-redesign-v3)
+#   - stokora-web      (stokora-web:current sha256:a4eba6a12a6a… — full-app dark frosted Glass UI across all 13 routes, CSP nonce enforced, bound to 127.0.0.1:3012; rollback: stokora-web:final-r2, final-r1, real-data-v1, ui-redesign-v3)
 #
 # PROFILED ON-DEMAND SERVICES (same project `stokora`, never started by default):
 #   - spark: stokora-spark (stokora-spark:rd2-sec01-d2 sha256:2b9e13ad… — qualified runtime; real-data jobs run through the hardened launcher with exact image ID and source manifest)
-#   - cdc:   stokora-kafka (stokora-kafka:sec01-cycle05-f1), stokora-connect (stokora-connect:sec01-cycle05-f1)
+#   - CDC (Kafka, Connect) is not part of this file: see infra/compose/compliance-cdc.yml (overlay of infra/compose/local.yml).
 #
 # SECURITY-BLOCKED LEGACY OPTIONAL PROFILES (refused by scripts/stokora.ps1 under zero-CRITICAL/zero-HIGH policy):
 #   - blocked-airflow    (legacy stokora-airflow:step11-s1 — superseded by isolated compliance overlay infra/docker/airflow-compliance.Dockerfile)
@@ -174,7 +174,7 @@ services:
       - stokora-net
       - stokora-edge
 
-  # --- On-demand Spark & CDC profiles (same `stokora` project, not started by default) ---
+  # --- On-demand Spark profile (same `stokora` project, not started by default) ---
   spark:
     image: stokora-spark:rd2-sec01-d2
     container_name: ${COMPOSE_PROJECT_NAME:-stokora}-spark
@@ -195,31 +195,8 @@ services:
     networks:
       - stokora-net
 
-  kafka:
-    image: stokora-kafka:sec01-cycle05-f1
-    container_name: ${COMPOSE_PROJECT_NAME:-stokora}-kafka
-    profiles: ["cdc"]
-    read_only: true
-    cap_drop: ["ALL"]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 1024m
-    cpus: 1.0
-    networks:
-      - stokora-net
-
-  connect:
-    image: stokora-connect:sec01-cycle05-f1
-    container_name: ${COMPOSE_PROJECT_NAME:-stokora}-connect
-    profiles: ["cdc"]
-    read_only: true
-    cap_drop: ["ALL"]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 1024m
-    cpus: 1.0
-    depends_on:
-      - kafka
-    networks:
-      - stokora-net
+  # Kafka and Connect are not defined here: without their credentials, certificates and configuration they exit with code 2.
+  # The CDC stack is infra/compose/local.yml + infra/compose/compliance-cdc.yml, run with -p stokora-compliance-cdc.
 
   # --- Security-blocked optional profiles (DO NOT LAUNCH until 0 CRITICAL / 0 HIGH verified) ---
   airflow:

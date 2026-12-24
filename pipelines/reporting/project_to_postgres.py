@@ -15,25 +15,81 @@ import sys
 from uuid import uuid4
 
 MINOR_TO_MAJOR = Decimal("100")
+# The reporting columns are named *_mad: no other currency may ever be written into them.
+REPORTING_CURRENCY = "MAD"
 
+# final_* are the figures after the human decision (NULL until decided, see compliance_01_decision_modification.sql).
+# `currencies` gathers every currency recorded for the decision: scenario, optimizer result and modified lines.
 DECISION_SOURCE_SQL = """
     SELECT
-        decision_id,
-        scenario_id,
-        tenant_id,
-        site_id,
-        dataset,
-        forecast_snapshot_id,
-        status,
-        solver_status,
-        total_budget_minor,
-        total_expenditure_minor,
-        total_recommended_units,
-        total_uncovered_units,
-        created_at
-    FROM step09.decisions
-    ORDER BY created_at ASC, decision_id ASC
+        d.decision_id,
+        d.scenario_id,
+        d.tenant_id,
+        d.site_id,
+        d.dataset,
+        d.forecast_snapshot_id,
+        d.status,
+        d.solver_status,
+        d.total_budget_minor,
+        d.total_expenditure_minor,
+        d.total_recommended_units,
+        d.total_uncovered_units,
+        d.created_at,
+        d.final_expenditure_minor,
+        d.final_total_units,
+        ARRAY(
+            SELECT s.currency
+            UNION
+            SELECT COALESCE(d.result_json->>'currency', s.currency)
+            UNION
+            SELECT m.currency FROM step09.decision_modifications m WHERE m.decision_id = d.decision_id
+        ) AS currencies
+    FROM step09.decisions d
+    LEFT JOIN step09.decision_scenarios s ON s.scenario_id = d.scenario_id
+    ORDER BY d.created_at ASC, d.decision_id ASC
 """
+
+# Computed by PostgreSQL in the same snapshot as DECISION_SOURCE_SQL, independently of the Python row mapping.
+DECISION_TOTALS_SQL = """
+    SELECT
+        COUNT(*),
+        COALESCE(SUM(total_budget_minor), 0),
+        COALESCE(SUM(COALESCE(final_expenditure_minor, total_expenditure_minor)), 0),
+        COALESCE(SUM(COALESCE(final_total_units, total_recommended_units)), 0),
+        COALESCE(SUM(total_uncovered_units), 0)
+    FROM step09.decisions
+"""
+
+D01_TARGET_TOTALS_SQL = """
+    SELECT
+        COUNT(*),
+        COALESCE(SUM(total_budget_mad), 0) * 100,
+        COALESCE(SUM(total_expenditure_mad), 0) * 100,
+        COALESCE(SUM(total_recommended_units), 0),
+        COALESCE(SUM(total_uncovered_units), 0)
+    FROM reporting.decisions_summary_d01
+"""
+
+D01_TOTAL_KEYS = ("rows", "budget_minor", "expenditure_minor", "units", "uncovered_units")
+
+
+class CurrencyProjectionError(ValueError):
+    """A decision is not (or not provably) in MAD and must not reach the *_mad columns."""
+
+
+class DecisionProjectionError(ValueError):
+    """A decision marked as modified carries no final figures."""
+
+
+def _exact_totals(row) -> dict[str, int]:
+    """Exact integer totals; a fractional centime is an error, never rounded away."""
+    totals = {}
+    for key, value in zip(D01_TOTAL_KEYS, row, strict=True):
+        exact = Decimal(str(value))
+        if exact != exact.to_integral_value():
+            raise ValueError(f"Non-integral {key} total: {value}")
+        totals[key] = int(exact)
+    return totals
 
 
 def _minor_to_mad(value: int | str | Decimal) -> str:
@@ -42,7 +98,19 @@ def _minor_to_mad(value: int | str | Decimal) -> str:
 
 
 def map_decision_row(row: tuple) -> tuple:
-    """Map one ``step09.decisions`` row to ``reporting.decisions_summary_d01`` column order."""
+    """Map one ``step09.decisions`` row to ``reporting.decisions_summary_d01`` column order.
+
+    Expenditure and units are the final human-decided figures; the recommendation is used only while no final figure
+    exists (pending, expired, superseded, or approved before final figures were recorded).
+    """
+    currencies = sorted({str(c) for c in row[15]})
+    if currencies != [REPORTING_CURRENCY]:
+        raise CurrencyProjectionError(
+            f"unsupported_currency: decision {row[0]} has currency {currencies}, only {REPORTING_CURRENCY} can be projected"
+        )
+    final_minor, final_units = row[13], row[14]
+    if row[6] == "modified" and (final_minor is None or final_units is None):
+        raise DecisionProjectionError(f"missing_final_values: decision {row[0]} is modified without final figures")
     return (
         str(row[0]),                # decision_id
         str(row[1]),                # scenario_id
@@ -53,8 +121,8 @@ def map_decision_row(row: tuple) -> tuple:
         str(row[6]),                # approval_status <- step09.decisions.status
         str(row[7]),                # solver_status
         _minor_to_mad(row[8]),      # total_budget_mad
-        _minor_to_mad(row[9]),      # total_expenditure_mad
-        int(row[10]),               # total_recommended_units
+        _minor_to_mad(row[9] if final_minor is None else final_minor),  # total_expenditure_mad (final)
+        int(row[10] if final_units is None else final_units),           # total_recommended_units (final)
         int(row[11]),               # total_uncovered_units
         row[12],                    # created_at (TIMESTAMPTZ)
     )
@@ -68,17 +136,21 @@ def fetch_decision_rows(
     pg_user: str,
     pg_password: str,
     connect_fn=None,
-) -> list[tuple]:
-    """Read operational D01 decisions from ``step09.decisions`` in a read-only pass."""
+) -> tuple[list[tuple], dict[str, int]]:
+    """Read operational D01 decisions and their exact totals from one read-only snapshot of ``step09``."""
     if connect_fn is None:
         import pg8000.dbapi as pg_dbapi
         connect_fn = pg_dbapi.connect
     conn = connect_fn(host=pg_host, port=pg_port, database=pg_db, user=pg_user, password=pg_password, timeout=15.0)
     try:
+        conn.autocommit = False
         cur = conn.cursor()
         try:
+            cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             cur.execute(DECISION_SOURCE_SQL)
-            return [map_decision_row(r) for r in cur.fetchall()]
+            rows = [map_decision_row(r) for r in cur.fetchall()]
+            cur.execute(DECISION_TOTALS_SQL)
+            return rows, _exact_totals(cur.fetchone())
         finally:
             cur.close()
     finally:
@@ -188,8 +260,9 @@ def project_reporting_marts(
         spark.stop()
 
     d01_rows: list[tuple] = []
+    d01_totals: dict[str, int] | None = None
     if decision_db is not None:
-        d01_rows = fetch_decision_rows(
+        d01_rows, d01_totals = fetch_decision_rows(
             pg_host=decision_db["host"],
             pg_port=int(decision_db["port"]),
             pg_db=decision_db["db"],
@@ -212,6 +285,7 @@ def project_reporting_marts(
         p01_rows=p01_rows,
         p02_rows=p02_rows,
         d01_rows=d01_rows,
+        d01_totals=d01_totals,
         include_d01=decision_db is not None,
         fail_before_commit=fail_before_commit,
     )
@@ -234,9 +308,12 @@ def _write_reporting_transaction(
     p02_rows,
     d01_rows,
     include_d01: bool,
+    d01_totals: dict[str, int] | None = None,
     fail_before_commit: bool = False,
 ) -> dict:
-    """Single ACID transaction: previous committed reporting data stays visible if commit fails."""
+    """Single ACID transaction: previous committed reporting data stays visible if commit or reconciliation fails."""
+    if include_d01 and d01_totals is None:
+        raise ValueError("Source decision totals are required to reconcile decisions_summary_d01")
     conn = connect_fn(host=pg_host, port=pg_port, database=pg_db, user=pg_user, password=pg_password, timeout=15.0)
     conn.autocommit = False
     refresh_id = f"rep-{uuid4().hex[:16]}"
@@ -340,13 +417,24 @@ def _write_reporting_transaction(
         if fail_before_commit:
             raise RuntimeError("Injected reporting refresh failure before commit")
 
-        conn.commit()
-        # Post-commit reconciliation check
+        # Reconcile inside the transaction: a mismatch is rolled back and never becomes visible.
         reconciled = {}
         for tbl, expected in counts.items():
             cur.execute(f"SELECT COUNT(*) FROM reporting.{tbl}")
             actual = int(cur.fetchone()[0])
             reconciled[tbl] = {"source": expected, "target": actual, "match": expected == actual}
+        if include_d01:
+            cur.execute(D01_TARGET_TOTALS_SQL)
+            target_totals = _exact_totals(cur.fetchone())
+            reconciled["decisions_summary_d01"].update(
+                source_totals=d01_totals, target_totals=target_totals,
+                match=reconciled["decisions_summary_d01"]["match"] and d01_totals == target_totals,
+            )
+        all_match = all(v["match"] for v in reconciled.values())
+        if all_match:
+            conn.commit()
+        else:
+            conn.rollback()
         cur.close()
         return {
             "refresh_id": refresh_id,
@@ -355,7 +443,8 @@ def _write_reporting_transaction(
             "forecast_snapshot_id": f_snap,
             "decisions_projected": include_d01,
             "reconciled": reconciled,
-            "all_match": all(v["match"] for v in reconciled.values()),
+            "all_match": all_match,
+            "committed": all_match,
         }
     except Exception:
         conn.rollback()

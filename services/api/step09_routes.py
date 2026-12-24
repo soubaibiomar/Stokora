@@ -20,7 +20,7 @@ from services.api.auth import (
     enforce_site_scope,
     get_principal,
 )
-from services.api.decision_store import DecisionStore, DecisionStoreError
+from services.api.decision_store import DecisionStore, DecisionStoreError, require_decision_currency
 from services.api.metrics import REGISTRY
 from services.api.forecast_serving import (
     ForecastServingEngine,
@@ -263,6 +263,7 @@ def build_step09_router() -> APIRouter:
         corr = correlation_id or f"corr-{uuid4().hex[:12]}"
 
         sc_rec = await asyncio.to_thread(store.get_scenario, principal, body.scenario_id)
+        require_decision_currency(sc_rec["currency"])  # scenarios stored before the MAD guard
         p = sc_rec["payload"]
         pids = [item["product_id"] for item in p["products"]]
 

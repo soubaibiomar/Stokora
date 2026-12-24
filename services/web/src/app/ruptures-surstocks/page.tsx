@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { PackageX, Warehouse } from "lucide-react";
 import { useSession } from "@/components/SessionContext";
 import { DataContext, scopeLabel } from "@/components/ui/DataContext";
+import { ExportLink } from "@/components/ui/ExportLink";
 import {
   ActiveFilters,
   Button,
@@ -84,12 +85,12 @@ function RiskPageInner() {
         actions={
           <div className="flex flex-wrap items-end gap-2">
             <FilterSelect label="Site" value={siteId} onChange={setSiteId} allLabel={allSitesLabel(session?.sites)} options={authorizedSites(session?.sites, filters.data?.sites).map((s) => ({ value: s, label: siteLabel(s) }))} />
-            <a className="inline-flex h-10 items-center rounded border border-line px-4 text-sm"
+            <ExportLink
               href={`/api/proxy/api/v1/exports/alerts.csv?${new URLSearchParams({
                 alert_type: alertType,
                 ...(ds ? { dataset: ds } : {}), ...(siteId ? { site_id: siteId } : {}),
                 ...(categoryId ? { category_id: categoryId } : {}),
-              })}`}>Exporter les alertes</a>
+              })}`}>Exporter les alertes</ExportLink>
             <FilterSelect label="Catégorie" value={categoryId} onChange={setCategoryId} allLabel="Toutes" options={(filters.data?.categories ?? []).map((c) => ({ value: c, label: categoryLabel(c) }))} />
           </div>
         }

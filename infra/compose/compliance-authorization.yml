@@ -1,7 +1,5 @@
 # Required overlay for the F14/R09 profile. Mount the directory so atomic replacements are visible.
 services:
-  web:
-    image: stokora-web:scoped-acceptance
   api:
     environment:
       STOKORA_AUTHORIZATION_FILE: /policy/current.json

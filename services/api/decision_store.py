@@ -9,6 +9,7 @@ import os
 from queue import LifoQueue, Empty
 import ssl
 import threading
+from time import monotonic
 from typing import Any
 from uuid import uuid4
 
@@ -47,6 +48,25 @@ def _is_connection_failure(exc: BaseException) -> bool:
 
 
 _UNREACHABLE = {"code": "decision_store_unreachable", "message": "Decision database unreachable"}
+
+# Decision amounts are stored in centimes and reported in *_mad columns: MAD (ISO 4217) is the only accepted currency.
+DECISION_CURRENCY = "MAD"
+
+PROBE_TIMEOUT_S = 2.0
+PROBE_CACHE_S = 1.0
+
+
+def require_decision_currency(*currencies: Any) -> None:
+    """Fail closed (422) unless every currency is exactly MAD; a missing currency is refused too."""
+    refused = sorted({str(c) for c in currencies if c != DECISION_CURRENCY})
+    if refused or not currencies:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "unsupported_currency",
+                "message": f"Only {DECISION_CURRENCY} (ISO 4217) is supported for decisions; received: {', '.join(refused) or 'none'}",
+            },
+        )
 
 
 def _product_predicate(principal: PrincipalContext, alias: str = "") -> tuple[str, list[Any]]:
@@ -112,6 +132,8 @@ class DecisionStore:
         self._pool: LifoQueue = LifoQueue(maxsize=pool_size)
         self._sem = threading.BoundedSemaphore(pool_size)
         self.metrics = {"db_queries": 0, "tx_commits": 0, "tx_rollbacks": 0}
+        self._probe_lock = threading.Lock()
+        self._probe_result: tuple[float, bool] | None = None
 
     @classmethod
     def from_env(cls) -> "DecisionStore | None":
@@ -134,8 +156,9 @@ class DecisionStore:
             pool_size=int(os.environ.get("STOKORA_DECISION_DB_POOL_SIZE", "8")),
         )
 
-    def _open_conn(self):
-        conn = pg_dbapi.connect(**self._conn_kwargs)
+    def _open_conn(self, timeout_s: float | None = None):
+        kwargs = self._conn_kwargs if timeout_s is None else {**self._conn_kwargs, "timeout": timeout_s}
+        conn = pg_dbapi.connect(**kwargs)
         conn.autocommit = False
         return conn
 
@@ -224,6 +247,33 @@ class DecisionStore:
         except Exception:
             return False
 
+    def probe(self) -> bool:
+        """Readiness probe: SELECT 1 on a fresh short-timeout connection, never through the request pool.
+
+        /health/ready is public, so the result is shared for PROBE_CACHE_S and probes are serialized: polling cannot
+        open more than one connection at a time, and a busy pool is not mistaken for an unreachable database.
+        """
+        if not self._probe_lock.acquire(timeout=PROBE_TIMEOUT_S):
+            return False
+        try:
+            if self._probe_result and monotonic() - self._probe_result[0] < PROBE_CACHE_S:
+                return self._probe_result[1]
+            conn = None
+            try:
+                conn = self._open_conn(PROBE_TIMEOUT_S)
+                cur = conn.cursor()
+                cur.execute("SELECT 1")
+                ok = cur.fetchone()[0] == 1
+            except Exception:  # refused, unresolved, timed out or authentication failure: not ready
+                ok = False
+            finally:
+                if conn is not None:
+                    self._discard(conn)
+            self._probe_result = (monotonic(), ok)
+            return ok
+        finally:
+            self._probe_lock.release()
+
     def create_scenario(
         self,
         *,
@@ -243,6 +293,7 @@ class DecisionStore:
         enforce_site_scope(principal, site_id)
         enforce_dataset_scope(principal, dataset)
         _enforce_scenario_products(principal, payload)
+        require_decision_currency(currency, *(p.get("currency") for p in payload.get("products", [])))
         with self.transaction() as (_conn, cur):
             # Ensure shared budget allocation exists (idempotent upsert without decreasing existing total)
             cur.execute(
@@ -254,6 +305,14 @@ class DecisionStore:
                 """,
                 (principal.tenant_id, site_id, budget_allocation_key, currency, budget_cap_minor),
             )
+            cur.execute(
+                """
+                SELECT currency FROM step09.budget_allocations
+                WHERE tenant_id = %s AND site_id = %s AND allocation_key = %s
+                """,
+                (principal.tenant_id, site_id, budget_allocation_key),
+            )
+            require_decision_currency(cur.fetchone()[0])  # a pre-existing allocation keeps its own currency
             cur.execute(
                 """
                 INSERT INTO step09.decision_scenarios
@@ -280,7 +339,7 @@ class DecisionStore:
                 ),
             )
             created_at = cur.fetchone()[0]
-            self.metrics["db_queries"] += 2
+            self.metrics["db_queries"] += 3
         return {
             "scenario_id": scenario_id,
             "tenant_id": principal.tenant_id,
@@ -590,7 +649,8 @@ class DecisionStore:
                        budget_allocation_key, input_digest, recommendation_digest,
                        status, solver_status, total_expenditure_minor, has_feasible_incumbent,
                        total_recommended_units, result_json->'recommendations', dataset,
-                       (SELECT s.payload_json FROM step09.decision_scenarios s WHERE s.scenario_id = decisions.scenario_id AND s.tenant_id = decisions.tenant_id)
+                       (SELECT s.payload_json FROM step09.decision_scenarios s WHERE s.scenario_id = decisions.scenario_id AND s.tenant_id = decisions.tenant_id),
+                       (SELECT s.currency FROM step09.decision_scenarios s WHERE s.scenario_id = decisions.scenario_id AND s.tenant_id = decisions.tenant_id)
                 FROM step09.decisions
                 WHERE decision_id = %s
                 FOR UPDATE
@@ -605,6 +665,7 @@ class DecisionStore:
             (
                 _did, scenario_id, tenant_id, site_id, snap_id, alloc_key,
                 in_dig, rec_dig, prev_status, solver_status, exp_minor, has_incumbent, total_units, rec_lines_raw, dataset, scenario_payload,
+                currency,
             ) = row
 
             if tenant_id != principal.tenant_id:
@@ -622,7 +683,8 @@ class DecisionStore:
                     detail={"code": "decision_already_decided", "message": f"Decision already in terminal state '{prev_status}'"},
                 )
 
-            if target_status == "approved":
+            if target_status == "approved":  # a legacy non-MAD decision can still be rejected, never approved
+                require_decision_currency(currency)
                 if not has_incumbent or solver_status not in ("OPTIMAL", "FEASIBLE", "TIME_LIMIT"):
                     raise HTTPException(
                         status_code=409,
@@ -667,7 +729,7 @@ class DecisionStore:
                 # Shared budget row lock to prevent concurrent budget oversubscription!
                 cur.execute(
                     """
-                    SELECT total_budget_minor, committed_minor
+                    SELECT total_budget_minor, committed_minor, currency
                     FROM step09.budget_allocations
                     WHERE tenant_id = %s AND site_id = %s AND allocation_key = %s
                     FOR UPDATE
@@ -678,6 +740,7 @@ class DecisionStore:
                 self.metrics["db_queries"] += 1
                 if b_row is None:
                     raise HTTPException(status_code=409, detail={"code": "budget_allocation_missing", "message": "Budget allocation record not found"})
+                require_decision_currency(b_row[2])
                 total_b, committed_b = int(b_row[0]), int(b_row[1])
                 if committed_b + int(exp_minor) > total_b:
                     raise HTTPException(
@@ -766,7 +829,8 @@ class DecisionStore:
                 SELECT decision_id, scenario_id, tenant_id, site_id, forecast_snapshot_id,
                        budget_allocation_key, input_digest, recommendation_digest, status, solver_status,
                        has_feasible_incumbent, total_budget_minor, row_version, result_json, dataset,
-                       (SELECT s.payload_json FROM step09.decision_scenarios s WHERE s.scenario_id = decisions.scenario_id AND s.tenant_id = decisions.tenant_id)
+                       (SELECT s.payload_json FROM step09.decision_scenarios s WHERE s.scenario_id = decisions.scenario_id AND s.tenant_id = decisions.tenant_id),
+                       (SELECT s.currency FROM step09.decision_scenarios s WHERE s.scenario_id = decisions.scenario_id AND s.tenant_id = decisions.tenant_id)
                 FROM step09.decisions
                 WHERE decision_id = %s
                 FOR UPDATE
@@ -780,6 +844,7 @@ class DecisionStore:
             (
                 _did, scenario_id, tenant_id, site_id, snap_id, alloc_key, in_dig, rec_dig,
                 prev_status, solver_status, has_incumbent, total_budget_minor, row_version, result_raw, dataset, scenario_payload,
+                currency,
             ) = row
             if tenant_id != principal.tenant_id:
                 raise HTTPException(status_code=403, detail={"code": "tenant_scope_denied", "message": "Cross-tenant modification forbidden"})
@@ -795,6 +860,7 @@ class DecisionStore:
                     status_code=409,
                     detail={"code": "decision_already_decided", "message": f"Decision already in terminal state '{prev_status}'"},
                 )
+            require_decision_currency(currency, *(r.get("currency") for r in result.get("recommendations", [])))
             if expected_recommendation_digest != rec_dig:
                 raise HTTPException(
                     status_code=409,
@@ -817,7 +883,7 @@ class DecisionStore:
 
             cur.execute(
                 """
-                SELECT total_budget_minor, committed_minor
+                SELECT total_budget_minor, committed_minor, currency
                 FROM step09.budget_allocations
                 WHERE tenant_id = %s AND site_id = %s AND allocation_key = %s
                 FOR UPDATE
@@ -828,6 +894,7 @@ class DecisionStore:
             self.metrics["db_queries"] += 1
             if b_row is None:
                 raise HTTPException(status_code=409, detail={"code": "budget_allocation_missing", "message": "Budget allocation record not found"})
+            require_decision_currency(b_row[2])
             total_b, committed_b = int(b_row[0]), int(b_row[1])
             if committed_b + plan["final_expenditure_minor"] > total_b:
                 raise HTTPException(

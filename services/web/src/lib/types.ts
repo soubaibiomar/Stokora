@@ -35,6 +35,7 @@ export interface HealthResponse {
   status: string;
   service: string;
   snapshot_ready: boolean | null;
+  components?: { snapshot: string; database: string } | null;
 }
 
 export interface FilterMetadataResponse extends ProvenanceEnvelope {

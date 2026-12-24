@@ -76,7 +76,7 @@ In `sales_event_metrics` (exposed by `GET /api/v1/sales/events`), rows are group
 | Method & Path | Auth | Purpose | Business Req |
 | :--- | :--- | :--- | :--- |
 | `GET /health/live` | Public | Process liveness probe | Ops |
-| `GET /health/ready` | Public | Gold snapshot readiness probe (`200` ready / `503` unavailable) | Ops |
+| `GET /health/ready` | Public | Readiness of the Gold snapshot and of the decision database, reported separately in `components` (`200` ready, database may be `not_configured` / `503` snapshot unavailable or database unreachable) | Ops |
 | `GET /api/v1/snapshots/current` | Bearer | Current committed Gold snapshot metadata (`snapshot_id`, `publish_attempt_id`, `published_at`) | Governance |
 | `GET /api/v1/metadata/filters` | Bearer | Tenant-scoped filter values (`sites`, `categories`, `products`, `seasons`, `event_types`, `period_months`) | A01 / A02 |
 | `GET /api/v1/dashboard/overview` | Bearer | Executive KPI summary (ratio-of-sums aggregates, top stockouts, top overstocks, event associations) | A01 / A02 |
