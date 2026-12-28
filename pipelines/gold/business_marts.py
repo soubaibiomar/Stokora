@@ -523,3 +523,86 @@ def business_view(spark, gold_root: Path, mart: str, snapshot_id: str, *, princi
             else:
                 raise ValueError(f"unsupported_filter:{k}")
     return df
+
+
+def build_analytical_cube(inv_daily):
+    """Compute a Spark SQL multidimensional OLAP cube over inventory_daily_metrics using explicit CUBE(...).
+
+    Preserves all existing Gold marts untouched while exposing all 2^3 = 8 grouping combinations of
+    (site_id, category_id, period_month) per (dataset, tenant_id, currency, is_simulated) with
+    GROUPING_ID bitmask and human-readable grouping_level.
+    """
+    spark = inv_daily.sparkSession
+    view_name = f"_stokora_cube_src_{uuid4().hex}"
+    inv_daily.createOrReplaceTempView(view_name)
+    try:
+        cube_df = spark.sql(
+            f"""
+            SELECT
+                dataset,
+                tenant_id,
+                currency,
+                is_simulated,
+                site_id,
+                category_id,
+                period_month,
+                GROUPING(site_id) AS grp_site,
+                GROUPING(category_id) AS grp_category,
+                GROUPING(period_month) AS grp_period,
+                GROUPING_ID(dataset, tenant_id, currency, is_simulated, site_id, category_id, period_month) AS grouping_id,
+                CASE GROUPING_ID(dataset, tenant_id, currency, is_simulated, site_id, category_id, period_month)
+                    WHEN 0 THEN 'site_category_month'
+                    WHEN 1 THEN 'site_category_all_months'
+                    WHEN 2 THEN 'site_all_categories_month'
+                    WHEN 3 THEN 'site_total'
+                    WHEN 4 THEN 'all_sites_category_month'
+                    WHEN 5 THEN 'category_total'
+                    WHEN 6 THEN 'month_total'
+                    WHEN 7 THEN 'tenant_grand_total'
+                END AS grouping_level,
+                COUNT(*) AS total_days,
+                SUM(CASE WHEN NOT COALESCE(is_missing_observation, true) THEN 1 ELSE 0 END) AS observed_days,
+                COALESCE(SUM(units_sold), 0) AS units_sold_total,
+                SUM(CASE WHEN is_stockout THEN 1 ELSE 0 END) AS stockout_days,
+                SUM(CASE WHEN is_overstock THEN 1 ELSE 0 END) AS overstock_days,
+                1.0 - (CAST(SUM(CASE WHEN is_stockout THEN 1 ELSE 0 END) AS DOUBLE) / CAST(COUNT(*) AS DOUBLE)) AS availability_rate,
+                AVG(CAST(inventory_value_at_cost AS DOUBLE)) AS avg_inventory_value_at_cost,
+                AVG(CASE WHEN is_overstock THEN CAST(inventory_value_at_cost AS DOUBLE) ELSE 0.0 END) AS immobilized_value_overstock
+            FROM {view_name}
+            GROUP BY
+                dataset,
+                tenant_id,
+                currency,
+                is_simulated,
+                CUBE(site_id, category_id, period_month)
+            """
+        )
+        return cube_df
+    finally:
+        spark.catalog.dropTempView(view_name)
+
+
+def query_analytical_cube(
+    spark,
+    gold_root: Path,
+    snapshot_id: str,
+    *,
+    principal: str,
+    grants: dict,
+    tenant: str,
+    dataset: str | None = None,
+    filters: dict | None = None,
+):
+    """Query the Spark SQL CUBE(site_id, category_id, period_month) through the authorized business_view barrier."""
+    inv_daily = business_view(
+        spark,
+        gold_root,
+        "inventory_daily_metrics",
+        snapshot_id,
+        principal=principal,
+        grants=grants,
+        tenant=tenant,
+        dataset=dataset,
+        filters=filters,
+    )
+    return build_analytical_cube(inv_daily)

@@ -13,6 +13,7 @@ from pyspark.sql.types import BooleanType, DateType, DecimalType, IntegerType, L
 from pyspark.sql.window import Window
 
 from pipelines.batch.import_business_sim import OBSERVABLE_TABLES
+from pipelines.quality.silver import validate_business_silver_gx
 
 QUARANTINE_SCHEMA = StructType([
     StructField("dataset", StringType(), True),
@@ -43,7 +44,16 @@ def _quarantine(df, source_table, key_expr, reason, tenant_col=None):
     )
 
 
-def build_silver_business(spark, bronze_root: Path, dataset_id: str, *, versions: dict[str, int] | None = None) -> dict:
+def build_silver_business(
+    spark,
+    bronze_root: Path,
+    dataset_id: str,
+    *,
+    versions: dict[str, int] | None = None,
+    quality_report_path: Path | None = None,
+    enforce_gx_gate: bool = False,
+    allow_quarantine: bool = False,
+) -> dict:
     """Build validated Silver DataFrames and quarantine from pinned Delta Bronze tables."""
     t0 = time.perf_counter()
     root = Path(bronze_root)
@@ -274,7 +284,7 @@ def build_silver_business(spark, bronze_root: Path, dataset_id: str, *, versions
         quarantine_df = quarantine_df.unionByName(qp)
     quarantine_df = quarantine_df.cache()
 
-    return {
+    bundle = {
         "sim_sites": silver_sites,
         "sim_calendar_events": silver_calendar,
         "sim_product_catalog": silver_catalog,
@@ -285,6 +295,14 @@ def build_silver_business(spark, bronze_root: Path, dataset_id: str, *, versions
         "quarantine": quarantine_df,
         "elapsed_s": round(time.perf_counter() - t0, 3),
     }
+    if quality_report_path is not None or enforce_gx_gate:
+        bundle["quality_report"] = validate_business_silver_gx(
+            bundle,
+            report_path=quality_report_path,
+            strict=enforce_gx_gate,
+            allow_quarantine=allow_quarantine,
+        )
+    return bundle
 
 
 def unpersist_silver(silver_bundle: dict):

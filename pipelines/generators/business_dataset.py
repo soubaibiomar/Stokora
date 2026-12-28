@@ -126,6 +126,13 @@ def _poisson(rng: random.Random, lam: float) -> int:
     return max(0, int(round(rng.gauss(lam, math.sqrt(lam)))))
 
 
+def compute_coverage_days(closing_inventory: int, expected_daily_demand: float) -> float | None:
+    """Compute stock coverage in days, returning None when expected daily demand <= 0 (zero-demand guard)."""
+    if expected_daily_demand <= 0.0:
+        return None
+    return round(closing_inventory / expected_daily_demand, 2)
+
+
 def _write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> dict:
     with path.open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames)
@@ -367,9 +374,9 @@ def generate_dataset(profile_name: str, out_dir: Path, *, seed: int = DEFAULT_SE
 
                     is_missing = rng.random() < cfg.missing_obs_rate
                     obs_units = "" if is_missing else str(fulfilled)
-                    cov_days = round(closing / max(0.5, base_lam), 2)
+                    cov_days = compute_coverage_days(closing, base_lam)
                     is_stockout = closing == 0 or unfulfilled > 0
-                    is_overstock = cov_days > cfg.overstock_days_threshold
+                    is_overstock = (cov_days is not None) and (cov_days > cfg.overstock_days_threshold)
                     # Point-in-time availability: end of business day UTC + 1 hour
                     avail_ts = datetime(d.year, d.month, d.day, 23, 59, tzinfo=timezone.utc).isoformat()
 
@@ -410,7 +417,7 @@ def generate_dataset(profile_name: str, out_dir: Path, *, seed: int = DEFAULT_SE
                         "closing_inventory": closing,
                         "expected_receipts": sum(pending_receipts.values()),
                         "safety_stock_units": safety_stock,
-                        "coverage_days": f"{cov_days:.2f}",
+                        "coverage_days": "" if cov_days is None else f"{cov_days:.2f}",
                         "is_stockout": "true" if is_stockout else "false",
                         "is_overstock": "true" if is_overstock else "false",
                         "is_simulated": "true",

@@ -66,7 +66,7 @@ _SYNTHETIC_FIELDS = {
 _SIMULATOR_TRANSFORMATIONS = {
     "units_sold": "Fulfilled demand, blank when the observation is missing",
     "closing_inventory": "Opening inventory + receipts + adjustments − fulfilled sales",
-    "coverage_days": "Closing inventory divided by the baseline daily demand rate floored at 0.5",
+    "coverage_days": "Closing inventory divided by the baseline daily demand rate (blank/NULL when expected daily demand is zero)",
     "is_stockout": "Closing inventory is zero or demand could not be fulfilled",
     "is_overstock": "Coverage exceeds the profile overstock threshold",
     "unit_acquisition_cost": "Seeded per-tenant and per-product cost, rounded to cents",

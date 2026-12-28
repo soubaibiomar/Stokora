@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from pipelines.generators.business_dataset import PROFILES, generate_dataset
+from pipelines.generators.business_dataset import PROFILES, compute_coverage_days, generate_dataset
 
 
 def _load_csv(path: Path) -> list[dict]:
@@ -155,6 +155,16 @@ class Data01BusinessDatasetTests(unittest.TestCase):
                 caps = {r["scenario_regime"]: Decimal(r["budget_cap"]) for r in bud if r["tenant_id"] == t and r["site_id"] == "SIM_SITE_1"}
                 self.assertGreater(caps["feasible"], caps["constrained"])
                 self.assertGreater(caps["constrained"], caps["infeasible"])
+
+    def test_coverage_days_zero_demand_guard(self):
+        # Zero or negative expected daily demand must yield None (NULL in Silver/Gold), never floored at 0.5
+        self.assertIsNone(compute_coverage_days(closing_inventory=25, expected_daily_demand=0.0))
+        self.assertIsNone(compute_coverage_days(closing_inventory=0, expected_daily_demand=0.0))
+        self.assertIsNone(compute_coverage_days(closing_inventory=10, expected_daily_demand=-1.0))
+        # Positive sub-0.5 demand must not be artificially floored at 0.5
+        self.assertEqual(compute_coverage_days(closing_inventory=10, expected_daily_demand=0.25), 40.0)
+        self.assertEqual(compute_coverage_days(closing_inventory=30, expected_daily_demand=2.0), 15.0)
+        self.assertEqual(compute_coverage_days(closing_inventory=0, expected_daily_demand=2.0), 0.0)
 
 
 if __name__ == "__main__":
